@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 local L = setmetatable({}, { __index = function(_, k) return ns.L[k] end })
 local MEDIA = ns.MEDIA
@@ -232,9 +233,16 @@ end
 
 -- The screen of an album complete (a: its achievement).
 function AD:Play(s, a)
+	-- (1.15.3: the pop-ups of Curator off in the options: said in the chat, UI/Toast.lua: T:On)
+	local T = ns.Toast
+	if T and T.On and not T:On() then
+		ns.Print(string.format(L["Album complete: %s"], ns.Collection:SeriesName(s)))
+		return
+	end
 	self:Build()
-	-- (the screen of a level, or of another album, first: this one waits for its end)
-	if (ns.LevelUp and ns.LevelUp:Showing()) or (self:Showing() and self.series ~= s) then
+	-- (the screen of a level, or of another album, first: this one waits for its end; 1.15.3: a fight, a dialog or a
+	-- window of the game too, UI/Toast.lua: T:Blocked)
+	if (ns.LevelUp and ns.LevelUp:Showing()) or (self:Showing() and self.series ~= s) or (T and T.Blocked and T:Blocked(true)) then
 		self.waiting = self.waiting or {}
 		self.waiting[CuratorOctoFull.Length(self.waiting) + 1] = { s, a }
 		self:Poll()
@@ -415,7 +423,7 @@ function AD:PaintReward(xp)
 		parts[CuratorOctoFull.Length(parts) + 1] = string.format((album and L["+%s XP: a whole level"] or L["+%s XP"]), ns.Num(AC:XP(a)))
 		-- (1.11.0) its rubies
 		if ns.Rubies and AC:Rubies(a) > 0 then
-			parts[CuratorOctoFull.Length(parts) + 1] = ns.Rubies.Gem(14) .. " " .. string.format(L["+%s rubies"], ns.Num(AC:Rubies(a)))
+			parts[CuratorOctoFull.Length(parts) + 1] = ns.Rubies.Plus(AC:Rubies(a), 14, true)
 		end
 	end
 	f.reward:SetText(table.concat(parts, "   ·   "))
@@ -524,7 +532,8 @@ function AD:Poll()
 	end
 	self.polling = true
 	local function step()
-		if (ns.LevelUp and ns.LevelUp:Showing()) or self:Showing() then
+		local T = ns.Toast
+		if (ns.LevelUp and ns.LevelUp:Showing()) or self:Showing() or (T and T.Blocked and T:Blocked(true)) then
 			ns.Delay(0.3, step, AD.waiting)
 			return
 		end

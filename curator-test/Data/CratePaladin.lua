@@ -1,5 +1,6 @@
--- Spells: the client data of OctoWoW (1.60.1.70245). Creatures and names: QuestieDB (Forever build); the figures of
--- another time of the game: their names in each language of the game. Pictures: the collection of CloudNine_Ex.
+-- Spells: the client data of WoW Forever (1.60.1.70245). Creatures and names: QuestieDB (Forever build); the figures of
+-- another time of the game: their names in each language of the game. Pictures: the collection of Clément Hudson.
+-- (1.15.0) The case of the Winter Veil Collection too (ns.Crates.veil1, below).
 local _, ns = "Curator", CuratorOctoFull
 ns.Crates = ns.Crates or {}
 
@@ -106,8 +107,213 @@ ns.Crates.paladin1 = {
 	},
 }
 
--- (its words in each language, for every texture of the addon that shows them: Core.lua, ns.CaseTexture)
+
+-- (1.15.0, his word of November 11: « j'ai fini toutes les vidéos d'entrée pour la prochaine caisse voile d'hiver ») The
+-- case of the Winter Veil Collection, its first edition: 19 cards of his, each its picture over all of the card, in the
+-- frames of the frost (UI/CrateCard.lua: CC.STYLES.veil); the snow of the Winter Veil falling where it is opened
+-- (art.fx: UI/Crate.lua, CR:Winter). Its figures are all of another time of the game (a number of their own, from
+-- 900101; no creature of theirs: their names and their titles here, their voices the game's: the creatures, the
+-- characters of the albums), each with its film (his entrance, as the ones of Arthas, Sulfuras and Thunderfury):
+-- filmOnce, his word: « les entrées en scène jouées qu'une fois : si le joueur a déjà la carte, l'entrée ne se joue
+-- pas » (UI/Crate.lua: CR:FilmOf). Their names: those of the game where it has them (QuestieDB, the Forever build:
+-- Great-father Winter, the Greench, the Winter Reindeer, Drek'Thar, Kel'Thuzad, Lady Jaina Proudmoore, the frost
+-- wolves, the Frostmaul, the helpers of Great-father Winter), the others in each language. Pictures and films: the
+-- collection of Clément Hudson.
+ns.Crates.veil1 = {
+	key = "veil1",
+	-- its name (Locale115s.lua); short, under a case or a key of the inventory
+	title = "Winter Veil Collection Case No. 1", short = "Winter Veil No. 1",
+	-- the icon of its keys (UI/CaseInventory.lua), of its cases (UI/CaseDetail.lua: a present of the Winter Veil)
+	keyIcon = "Interface\\Icons\\INV_Misc_Key_03", icon = "Interface\\Icons\\INV_Holiday_Christmas_Present_01",
+	-- its art: its case of crimson lacquer, its ribbons of gold, its silver frosted (Media/CrateVeil1Front, Side, Top);
+	-- the back of its cards (Media/CrateBackVeil1); its room (Media/CrateRoomVeil1: the frozen hall of his picture of
+	-- Frostmourne, 16:9); the style of its cards (the frames of the frost); fx: the effects of the Winter Veil where it is
+	-- opened (the snow falling, its gusts as the lid rises, the frost of its light, its bells)
+	art = { box = "CrateVeil1", back = "CrateBackVeil1", room = "CrateRoomVeil1", roomAspect = 16 / 9, roomDim = 0.3, style = "veil", fx = "winter",
+		-- (his word of November 11, 21 h 59: « ajoute le thème musical ») his theme of the Winter Veil, played while its case
+		-- is opened (UI/Crate.lua: CR:Theme; Media/VeilTheme.ogg, from his winter theme.mp3, 3 dB lower; its seconds);
+		-- (November 12, 0 h 04: « Winter theme 2, c'est une seconde musique pour l'ouverture des caisses ») his second one,
+		-- Media/VeilTheme2.ogg (from his Winter theme 2.mp3, 3 dB lower as the first): the two in turn
+		music = { "VeilTheme.ogg", "VeilTheme2.ogg" }, musicLength = { 186.2, 189.1 } },
+	-- its textures with words on them in each language of the game, Media/<name><suffix> (French: the texture itself):
+	-- the plaque of its front, the words of its lid, those of the back of its cards (make_crate_veil_art.py)
+	words = {
+		CrateVeil1Front = { enUS = "En", deDE = "De", esES = "Es", esMX = "Es", ptBR = "Pt", ruRU = "Ru", koKR = "Ko", zhCN = "Cn", zhTW = "Tw" },
+		CrateVeil1Top = { enUS = "En", deDE = "De", esES = "Es", esMX = "Es", ptBR = "Pt", ruRU = "Ru", koKR = "Ko", zhCN = "Cn", zhTW = "Tw" },
+		CrateBackVeil1 = { enUS = "En", deDE = "De", esES = "Es", esMX = "Es", ptBR = "Pt", ruRU = "Ru", koKR = "Ko", zhCN = "Cn", zhTW = "Tw" },
+	},
+	-- (his word: the entrance of a card played once, the first time it comes: UI/Crate.lua, CR:FilmOf)
+	filmOnce = true,
+	-- (1.15.0, his word of November 11: « une finition spéciale qui drop à 10 % des cas, Givrée par Jaina ») The frost of
+	-- Jaina: one card of this case in ten comes frosted, 1 to 100 % of it (the more the rarer), whatever its forged finish
+	-- (Cases.lua: DrawFrost; UI/CrateCard.lua: SetFrost, its frost over all of it)
+	frost = { chance = 0.10 },
+	-- Rare (rares), Restricted (restricted), Classified (heroes), Secret (covert): its figures, { number, nil, the sound of
+	-- its voice (a sound kit of the game) }; pic: its picture; fig: its figure cut out of it, over the frost of Jaina
+	-- (his word of November 11, 20 h 54: « personnage en premier plan pour cette caisse »; make_veil_figs.py); tile: the
+	-- part of it the tiles of the case show (its middle from its top, how much of its width); film: its entrance
+	-- (UI/CaseFilm.lua, as the one of Arthas: its last image his picture; into, the part of it the card shows; its sound,
+	-- as it is)
+	rares = {
+		{ 900101, nil, 428, pic = "VeilArtFrosty", fig = "VeilFigFrosty", tile = { 0.62, 0.7 }, film = { file = "VeilFilmFrosty", atlases = 3, frames = 96,
+			fps = 24, cols = 8, rows = 4, cell = 256, w = 256, h = 512, into = { 0, 1, 0.0586, 0.7671 }, sound = "VeilFilmFrosty.ogg" } },
+		{ 900102, nil, 390, pic = "VeilArtWolf", fig = "VeilFigWolf", tile = { 0.52, 0.8 }, film = { file = "VeilFilmWolf", atlases = 3, frames = 96,
+			fps = 24, cols = 8, rows = 4, cell = 256, w = 256, h = 512, into = { 0, 1, 0.0293, 0.7378 }, sound = "VeilFilmWolf.ogg" } },
+		{ 900103, nil, 478, pic = "VeilArtFrostmaul", fig = "VeilFigFrostmaul", tile = { 0.6, 0.7 }, film = { file = "VeilFilmFrostmaul", atlases = 3, frames = 96,
+			fps = 24, cols = 8, rows = 4, cell = 256, w = 256, h = 512, into = { 0, 1, 0.0977, 0.8062 }, sound = "VeilFilmFrostmaul.ogg" } },
+		{ 900104, nil, 379, pic = "VeilArtBoar", fig = "VeilFigBoar", tile = { 0.62, 0.9 }, film = { file = "VeilFilmBoar", atlases = 3, frames = 96,
+			fps = 24, cols = 8, rows = 4, cell = 256, w = 256, h = 512, into = { 0, 1, 0.0391, 0.7476 }, sound = "VeilFilmBoar.ogg" } },
+		{ 900105, nil, 5928, pic = "VeilArtRotten", fig = "VeilFigRotten", tile = { 0.45, 0.8 }, film = { file = "VeilFilmRotten", atlases = 3, frames = 96,
+			fps = 24, cols = 8, rows = 4, cell = 256, w = 256, h = 512, into = { 0, 1, 0.0732, 0.7817 }, sound = "VeilFilmRotten.ogg" } },
+		{ 900106, nil, 5922, pic = "VeilArtHelper", fig = "VeilFigHelper", tile = { 0.52, 0.8 }, film = { file = "VeilFilmHelper", atlases = 3, frames = 96,
+			fps = 24, cols = 8, rows = 4, cell = 256, w = 256, h = 512, into = { 0, 1, 0.0732, 0.7817 }, sound = "VeilFilmHelper.ogg" } },
+		{ 900107, nil, 4040, pic = "VeilArtFamiliar", fig = "VeilFigFamiliar", tile = { 0.66, 0.85 }, film = { file = "VeilFilmFamiliar", atlases = 3, frames = 96,
+			fps = 24, cols = 8, rows = 4, cell = 256, w = 256, h = 512, into = { 0, 1, 0.0732, 0.7817 }, sound = "VeilFilmFamiliar.ogg" } },
+		{ 900108, nil, 5937, pic = "VeilArtKinndy", fig = "VeilFigKinndy", tile = { 0.55, 0.8 }, film = { file = "VeilFilmKinndy", atlases = 3, frames = 96,
+			fps = 24, cols = 8, rows = 4, cell = 256, w = 256, h = 512, into = { 0, 1, 0.1123, 0.8208 }, sound = "VeilFilmKinndy.ogg" } },
+		{ 900109, nil, 1408, pic = "VeilArtTide", fig = "VeilFigTide", tile = { 0.62, 0.85 }, film = { file = "VeilFilmTide", atlases = 3, frames = 96,
+			fps = 24, cols = 8, rows = 4, cell = 256, w = 256, h = 512, into = { 0, 1, 0.0391, 0.7476 }, sound = "VeilFilmTide.ogg" } },
+		{ 900110, nil, 1243, pic = "VeilArtJyrra", fig = "VeilFigJyrra", tile = { 0.5, 0.8 }, film = { file = "VeilFilmJyrra", atlases = 3, frames = 96,
+			fps = 24, cols = 8, rows = 4, cell = 256, w = 256, h = 512, into = { 0, 1, 0.0732, 0.7817 }, sound = "VeilFilmJyrra.ogg" } },
+	},
+	restricted = {
+		{ 900111, nil, 6021, pic = "VeilArtWinter", fig = "VeilFigWinter", tile = { 0.65, 0.8 }, film = { file = "VeilFilmWinter", atlases = 4, frames = 120,
+			fps = 24, cols = 8, rows = 4, cell = 256, w = 256, h = 512, into = { 0, 1, 0.0635, 0.772 }, sound = "VeilFilmWinter.ogg" } },
+		{ 900112, nil, 729, pic = "VeilArtReindeer", fig = "VeilFigReindeer", tile = { 0.55, 0.9 }, film = { file = "VeilFilmReindeer", atlases = 4, frames = 120,
+			fps = 24, cols = 8, rows = 4, cell = 256, w = 256, h = 512, into = { 0, 1, 0.0488, 0.7573 }, sound = "VeilFilmReindeer.ogg" } },
+		{ 900113, nil, 3685, pic = "VeilArtGreench", fig = "VeilFigGreench", tile = { 0.57, 0.85 }, film = { file = "VeilFilmGreench", atlases = 4, frames = 120,
+			fps = 24, cols = 8, rows = 4, cell = 256, w = 256, h = 512, into = { 0, 1, 0.0488, 0.7573 }, sound = "VeilFilmGreench.ogg" } },
+		{ 900114, nil, 6629, pic = "VeilArtTrixxy", fig = "VeilFigTrixxy", tile = { 0.5, 0.8 }, film = { file = "VeilFilmTrixxy", atlases = 4, frames = 120,
+			fps = 24, cols = 8, rows = 4, cell = 256, w = 256, h = 512, into = { 0, 1, 0.1123, 0.8208 }, sound = "VeilFilmTrixxy.ogg" } },
+	},
+	heroes = {
+		{ 900115, nil, 3525, pic = "VeilArtKalecgos", fig = "VeilFigKalecgos", tile = { 0.57, 0.75 }, film = { file = "VeilFilmKalecgos", atlases = 5, frames = 144,
+			fps = 24, cols = 8, rows = 4, cell = 256, w = 256, h = 512, into = { 0, 1, 0.1123, 0.8208 }, sound = "VeilFilmKalecgos.ogg" } },
+		{ 900116, nil, 14475, pic = "VeilArtKelthuzad", fig = "VeilFigKelthuzad", tile = { 0.45, 0.8 }, film = { file = "VeilFilmKelthuzad", atlases = 7, frames = 180,
+			fps = 30, cols = 7, rows = 4, cell = 292, w = 288, h = 512, into = { 0.0588, 0.9438, 0.1478, 0.8532 }, sound = "VeilFilmKelthuzad.ogg" } },
+		{ 900117, nil, 6018, pic = "VeilArtDrekthar", fig = "VeilFigDrekthar", tile = { 0.55, 0.75 }, film = { file = "VeilFilmDrekthar", atlases = 5, frames = 144,
+			fps = 24, cols = 8, rows = 4, cell = 256, w = 256, h = 512, into = { 0, 1, 0.0977, 0.8062 }, sound = "VeilFilmDrekthar.ogg" } },
+	},
+	covert = {
+		{ 900118, nil, 7216, pic = "VeilArtJaina", fig = "VeilFigJaina", tile = { 0.48, 0.8 }, film = { file = "VeilFilmJaina", atlases = 17, frames = 450,
+			fps = 30, cols = 7, rows = 4, cell = 292, w = 288, h = 512, into = { 0.0588, 0.9438, 0.1624, 0.8678 }, sound = "VeilFilmJaina.ogg" } },
+	},
+	-- Priceless: Frostmourne, the blade of the Lich King, a weapon of its own (no item of the game: its number, its name in
+	-- each language, its icon here; UI/Crate.lua: CR.WEAPONS, its line); its picture (his layers of Frostmourne, the card
+	-- wider than his picture: its sides drawn on), its reflections as on a holographic card (Media/VeilShineFrostmourne1
+	-- to 4, make_veil_shine.py: as those of Sulfuras and Thunderfury), its blade over the frost of Jaina and its
+	-- reflections over its blade only (fig, figShine: make_veil_figs.py), its film (his entrance; the card shows its sides
+	-- past it)
+	priceless = {
+		{ 900201, pic = "VeilArtFrostmourne", shine = "VeilShineFrostmourne", icon = "VeilIconFrostmourne",
+			fig = "VeilFigFrostmourne", figShine = "VeilFigShineFrostmourne", film = { file = "VeilFilmFrostmourne", atlases = 17,
+			frames = 450, fps = 30, cols = 7, rows = 4, cell = 292, w = 288, h = 512, into = { -0.1271, 1.1227, 0.0019, 0.9976 },
+			sound = "VeilFilmFrostmourne.ogg" },
+			names = { enUS = "Frostmourne", frFR = "Deuillegivre", deDE = "Frostgram", esES = "Agonía de Escarcha", esMX = "Agonía de Escarcha",
+				ptBR = "Gélido Lamento", ruRU = "Ледяная Скорбь", koKR = "서리한", zhCN = "霜之哀伤", zhTW = "霜之哀傷" } },
+	},
+	names = {
+		enUS = { [900101] = "Frosty", [900102] = "Frost Wolf", [900103] = "Frostmaul", [900104] = "Frost Boar", [900105] = "Rotten Little Helper",
+			[900106] = "Father Winter's Helper", [900107] = "Archmage's Familiar", [900108] = "Kinndy Sparkshine", [900109] = "Jaina's Tide Elemental",
+			[900110] = "Jyrra \"Fuzzy Feet\" Coldsoar", [900111] = "Great-father Winter", [900112] = "Winter Reindeer",
+			[900113] = "The Abominable Greench", [900114] = "Stone Cold Trixxy", [900115] = "Kalecgos", [900116] = "Kel'Thuzad",
+			[900117] = "Farseer Drek'Thar", [900118] = "Lady Jaina Proudmoore" },
+		frFR = { [900101] = "Frosty", [900102] = "Loup des glaces", [900103] = "Cognegivre", [900104] = "Sanglier de givre", [900105] = "Petit assistant infect",
+			[900106] = "Assistant de Grand-père Hiver", [900107] = "Familier de l'archimage", [900108] = "Kinndy Sparkshine", [900109] = "Élémentaire des marées de Jaina",
+			[900110] = "Jyrra \"Fuzzy Feet\" Coldsoar", [900111] = "Grand-père Hiver", [900112] = "Renne de l'Hiver",
+			[900113] = "L'abominable Grinche", [900114] = "Stone Cold Trixxy", [900115] = "Kalecgos", [900116] = "Kel'Thuzad",
+			[900117] = "Clairvoyant Drek'Thar", [900118] = "Dame Jaina Proudmoore" },
+		deDE = { [900101] = "Frosty", [900102] = "Frostwolf", [900103] = "Frosthagel", [900104] = "Frosteber", [900105] = "Verdorbener kleiner Helfer",
+			[900106] = "Altvater Winters Helfer", [900107] = "Vertrauter des Erzmagiers", [900108] = "Kinndy Sparkshine", [900109] = "Jainas Gezeitenelementar",
+			[900110] = "Jyrra \"Fuzzy Feet\" Coldsoar", [900111] = "Altvater Winter", [900112] = "Winterrentier",
+			[900113] = "Der monströse Griesgram", [900114] = "Stone Cold Trixxy", [900115] = "Kalecgos", [900116] = "Kel'Thuzad",
+			[900117] = "Scharfseher Drek'Thar", [900118] = "Lady Jaina Proudmoore" },
+		esES = { [900101] = "Frosty", [900102] = "Lobo Gélido", [900103] = "Machacahielo", [900104] = "Jabalí de escarcha", [900105] = "Pequeño ayudante podrido",
+			[900106] = "Ayudante del Gran Padre Invierno", [900107] = "Familiar del archimago", [900108] = "Kinndy Sparkshine", [900109] = "Elemental de marea de Jaina",
+			[900110] = "Jyrra \"Fuzzy Feet\" Coldsoar", [900111] = "Gran Padre Invierno", [900112] = "Reno invernal",
+			[900113] = "Grinch el Abominable", [900114] = "Stone Cold Trixxy", [900115] = "Kalecgos", [900116] = "Kel'Thuzad",
+			[900117] = "Clarividente Drek'Thar", [900118] = "Lady Jaina Valiente" },
+		esMX = { [900101] = "Frosty", [900102] = "Lobo Gélido", [900103] = "Machacahielo", [900104] = "Jabalí de escarcha", [900105] = "Pequeño ayudante podrido",
+			[900106] = "Ayudante del Gran Padre Invierno", [900107] = "Familiar del archimago", [900108] = "Kinndy Sparkshine", [900109] = "Elemental de marea de Jaina",
+			[900110] = "Jyrra \"Fuzzy Feet\" Coldsoar", [900111] = "Gran Padre Invierno", [900112] = "Reno invernal",
+			[900113] = "Grinch el Abominable", [900114] = "Stone Cold Trixxy", [900115] = "Kalecgos", [900116] = "Kel'Thuzad",
+			[900117] = "Clarividente Drek'Thar", [900118] = "Lady Jaina Valiente" },
+		ptBR = { [900101] = "Frosty", [900102] = "Lobo do Gelo", [900103] = "Friomalho", [900104] = "Javali Gélido", [900105] = "Ajudantezinho Podre",
+			[900106] = "Ajudante do Papai Inverno", [900107] = "Familiar do Arquimago", [900108] = "Kinndy Sparkshine", [900109] = "Elemental da Maré de Jaina",
+			[900110] = "Jyrra \"Fuzzy Feet\" Coldsoar", [900111] = "Papai Inverno", [900112] = "Rena-do-inverno",
+			[900113] = "O Abominável Greench", [900114] = "Stone Cold Trixxy", [900115] = "Kalecgos", [900116] = "Kel'Thuzad",
+			[900117] = "Clarividente Drek'Thar", [900118] = "Grã-senhora Jaina Proudmore" },
+		ruRU = { [900101] = "Фрости", [900102] = "Северный волк", [900103] = "Ледяной Молот", [900104] = "Морозный вепрь", [900105] = "Гадкий маленький помощник",
+			[900106] = "Помощник дедушки Зимы", [900107] = "Фамильяр верховного мага", [900108] = "Кинди Спаркшайн", [900109] = "Элементаль приливов Джайны",
+			[900110] = "Джирра Колдсоар", [900111] = "Дедушка Зима", [900112] = "Северный олень",
+			[900113] = "Омерзительный Гринч", [900114] = "Ледяная Трикси", [900115] = "Калесгос", [900116] = "Кел'Тузад",
+			[900117] = "Провидец Дрек'Тар", [900118] = "Леди Джайна Праудмур" },
+		koKR = { [900101] = "프로스티", [900102] = "서리늑대", [900103] = "서리망치", [900104] = "서리 멧돼지", [900105] = "썩은 꼬마 도우미",
+			[900106] = "겨울 할아버지의 도우미", [900107] = "대마법사의 사역마", [900108] = "킨디 스파크샤인", [900109] = "제이나의 조수 정령",
+			[900110] = "지라 콜드소어", [900111] = "겨울 할아버지", [900112] = "겨울순록",
+			[900113] = "썩은내 그린치", [900114] = "얼음장 트릭시", [900115] = "칼렉고스", [900116] = "켈투자드",
+			[900117] = "선견자 드렉타르", [900118] = "여군주 제이나 프라우드무어" },
+		zhCN = { [900101] = "霜霜", [900102] = "霜狼", [900103] = "霜槌", [900104] = "冰霜野猪", [900105] = "坏心眼小助手",
+			[900106] = "冬天爷爷的助手", [900107] = "大法师的魔宠", [900108] = "金蒂·斯巴克夏恩", [900109] = "吉安娜的潮汐元素",
+			[900110] = "吉拉·寒翔", [900111] = "冬天爷爷", [900112] = "冬季驯鹿",
+			[900113] = "格林奇", [900114] = "冰冷的特里克茜", [900115] = "卡雷苟斯", [900116] = "克尔苏加德",
+			[900117] = "先知德雷克塔尔", [900118] = "吉安娜·普罗德摩尔" },
+		zhTW = { [900101] = "霜霜", [900102] = "霜狼", [900103] = "霜槌", [900104] = "冰霜野豬", [900105] = "壞心眼小助手",
+			[900106] = "冬天爺爺的助手", [900107] = "大法師的魔寵", [900108] = "金蒂·斯巴克夏恩", [900109] = "珍娜的潮汐元素",
+			[900110] = "吉拉·寒翔", [900111] = "冬天爺爺", [900112] = "冬天麋鹿",
+			[900113] = "可惡的格林奇", [900114] = "冰冷的特里克茜", [900115] = "卡雷苟斯", [900116] = "科爾蘇加德",
+			[900117] = "先知德雷克塔爾", [900118] = "珍娜·普勞德摩爾女士" },
+	},
+	-- (their titles: the game's where it has them, Drek'Thar and Jaina; else where their picture is, or what they are)
+	subs = {
+		enUS = { [900101] = "Winterspring", [900102] = "Alterac Valley", [900103] = "Winterspring", [900104] = "Alterac Valley", [900105] = "Winter Veil",
+			[900106] = "Winter Veil", [900107] = "Theramore", [900108] = "Jaina's Apprentice", [900109] = "Theramore", [900110] = "Winterspring",
+			[900111] = "Winter Veil", [900112] = "Winterspring", [900113] = "Alterac Mountains", [900114] = "Winterspring",
+			[900115] = "Aspect of Magic", [900116] = "Lord of Naxxramas", [900117] = "Frostwolf General", [900118] = "Ruler of Theramore" },
+		frFR = { [900101] = "Berceau-de-l'Hiver", [900102] = "Vallée d'Alterac", [900103] = "Berceau-de-l'Hiver", [900104] = "Vallée d'Alterac", [900105] = "Voile d'hiver",
+			[900106] = "Voile d'hiver", [900107] = "Theramore", [900108] = "Apprentie de Jaina", [900109] = "Theramore", [900110] = "Berceau-de-l'Hiver",
+			[900111] = "Voile d'hiver", [900112] = "Berceau-de-l'Hiver", [900113] = "Montagnes d'Alterac", [900114] = "Berceau-de-l'Hiver",
+			[900115] = "Aspect de la Magie", [900116] = "Seigneur de Naxxramas", [900117] = "Général Frostwolf", [900118] = "Dirigeante de Theramore" },
+		deDE = { [900101] = "Winterquell", [900102] = "Alteractal", [900103] = "Winterquell", [900104] = "Alteractal", [900105] = "Winterhauchfest",
+			[900106] = "Winterhauchfest", [900107] = "Theramore", [900108] = "Jainas Schülerin", [900109] = "Theramore", [900110] = "Winterquell",
+			[900111] = "Winterhauchfest", [900112] = "Winterquell", [900113] = "Alteracgebirge", [900114] = "Winterquell",
+			[900115] = "Aspekt der Magie", [900116] = "Herr von Naxxramas", [900117] = "General der Frostwolf", [900118] = "Herrscherin von Theramore" },
+		esES = { [900101] = "Cuna del Invierno", [900102] = "Valle de Alterac", [900103] = "Cuna del Invierno", [900104] = "Valle de Alterac", [900105] = "Festival de Invierno",
+			[900106] = "Festival de Invierno", [900107] = "Theramore", [900108] = "Aprendiz de Jaina", [900109] = "Theramore", [900110] = "Cuna del Invierno",
+			[900111] = "Festival de Invierno", [900112] = "Cuna del Invierno", [900113] = "Montañas de Alterac", [900114] = "Cuna del Invierno",
+			[900115] = "Aspecto de la Magia", [900116] = "Señor de Naxxramas", [900117] = "General Lobo Gélido", [900118] = "Gobernante de Theramore" },
+		esMX = { [900101] = "Cuna del Invierno", [900102] = "Valle de Alterac", [900103] = "Cuna del Invierno", [900104] = "Valle de Alterac", [900105] = "Festival de Invierno",
+			[900106] = "Festival de Invierno", [900107] = "Theramore", [900108] = "Aprendiz de Jaina", [900109] = "Theramore", [900110] = "Cuna del Invierno",
+			[900111] = "Festival de Invierno", [900112] = "Cuna del Invierno", [900113] = "Montañas de Alterac", [900114] = "Cuna del Invierno",
+			[900115] = "Aspecto de la Magia", [900116] = "Señor de Naxxramas", [900117] = "General Lobo Gélido", [900118] = "Gobernante de Theramore" },
+		ptBR = { [900101] = "Hibérnia", [900102] = "Vale Alterac", [900103] = "Hibérnia", [900104] = "Vale Alterac", [900105] = "Festa do Véu de Inverno",
+			[900106] = "Festa do Véu de Inverno", [900107] = "Theramore", [900108] = "Aprendiz de Jaina", [900109] = "Theramore", [900110] = "Hibérnia",
+			[900111] = "Festa do Véu de Inverno", [900112] = "Hibérnia", [900113] = "Montanhas de Alterac", [900114] = "Hibérnia",
+			[900115] = "Aspecto da Magia", [900116] = "Senhor de Naxxramas", [900117] = "General dos Lobo do Gelo", [900118] = "Governante de Theramore" },
+		ruRU = { [900101] = "Зимние Ключи", [900102] = "Альтеракская долина", [900103] = "Зимние Ключи", [900104] = "Альтеракская долина", [900105] = "Зимний Покров",
+			[900106] = "Зимний Покров", [900107] = "Терамор", [900108] = "Ученица Джайны", [900109] = "Терамор", [900110] = "Зимние Ключи",
+			[900111] = "Зимний Покров", [900112] = "Зимние Ключи", [900113] = "Альтеракские горы", [900114] = "Зимние Ключи",
+			[900115] = "Аспект магии", [900116] = "Владыка Наксрамаса", [900117] = "Генерал клана Северного Волка", [900118] = "Правительница Терамора" },
+		koKR = { [900101] = "여명의 설원", [900102] = "알터랙 계곡", [900103] = "여명의 설원", [900104] = "알터랙 계곡", [900105] = "겨울맞이 축제",
+			[900106] = "겨울맞이 축제", [900107] = "테라모어", [900108] = "제이나의 제자", [900109] = "테라모어", [900110] = "여명의 설원",
+			[900111] = "겨울맞이 축제", [900112] = "여명의 설원", [900113] = "알터랙 산맥", [900114] = "여명의 설원",
+			[900115] = "마법의 위상", [900116] = "낙스라마스의 군주", [900117] = "서리늑대 사령관", [900118] = "테라모어의 지배자" },
+		zhCN = { [900101] = "冬泉谷", [900102] = "奥特兰克山谷", [900103] = "冬泉谷", [900104] = "奥特兰克山谷", [900105] = "冬幕节",
+			[900106] = "冬幕节", [900107] = "塞拉摩", [900108] = "吉安娜的学徒", [900109] = "塞拉摩", [900110] = "冬泉谷",
+			[900111] = "冬幕节", [900112] = "冬泉谷", [900113] = "奥特兰克山脉", [900114] = "冬泉谷",
+			[900115] = "魔法守护者", [900116] = "纳克萨玛斯之主", [900117] = "霜狼将军", [900118] = "塞拉摩的统治者" },
+		zhTW = { [900101] = "冬泉谷", [900102] = "奧特蘭克山谷", [900103] = "冬泉谷", [900104] = "奧特蘭克山谷", [900105] = "冬幕節",
+			[900106] = "冬幕節", [900107] = "塞拉摩", [900108] = "珍娜的學徒", [900109] = "塞拉摩", [900110] = "冬泉谷",
+			[900111] = "冬幕節", [900112] = "冬泉谷", [900113] = "奧特蘭克山脈", [900114] = "冬泉谷",
+			[900115] = "魔法守護者", [900116] = "納克薩瑪斯之主", [900117] = "部落將軍", [900118] = "塞拉摩的統治者" },
+	},
+}
+
+-- (its words in each language, for every texture of the addon that shows them: Core.lua, ns.CaseTexture; 1.15.0: those
+-- of every case)
 ns.CaseWords = ns.CaseWords or {}
-for name, langs in pairs(ns.Crates.paladin1.words) do
-	ns.CaseWords[name] = langs
+for _, def in pairs(ns.Crates) do
+	for name, langs in pairs(type(def) == "table" and type(def.words) == "table" and def.words or {}) do
+		ns.CaseWords[name] = langs
+	end
 end

@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 local L = setmetatable({}, { __index = function(_, k) return ns.L[k] end })
 local MEDIA = ns.MEDIA
@@ -1068,7 +1069,9 @@ function A:ClaimRows(rows, only)
 	local first = from[done[1] or false]
 	if (rubies or 0) > 0 and first and f.wallet and f.wallet:IsVisible() then
 		ns.Delay(0.1, function()
-			Hud.Fly(ns.Rubies.ICON, first.ruby, f.wallet.gem, 24, 0.55, nil, ns.RubiesUI.GLOW)
+			-- (1.15.1: to the ruby of their highest part, as the purse shows it)
+			local icon, to, glow = ns.RubiesUI.FlyTo(f, rubies)
+			Hud.Fly(icon, first.ruby, to, 24, 0.55, nil, glow)
 		end, ANIM)
 	end
 	-- one flight a card, its experience together
@@ -1243,6 +1246,12 @@ local function AddAch(a, earned, member)
 	end
 	GameTooltip:AddLine(string.format(L["%d points"], a.pts) .. "   ·   " .. string.format(L["+%s XP"], ns.Num(AC:XP(a)))
 		.. (ns.Rubies and ("   ·   " .. ns.Rubies.Text(AC:Rubies(a), 13)) or ""), 1, 0.82, 0.25)
+	-- (1.15.1, his words of November 18: an achievement of an event, a case of its edition, Achievements.lua: AC:CaseOf)
+	local case = AC.CaseOf and AC:CaseOf(a)
+	if case then
+		local def = ns.Crates and ns.Crates[case]
+		GameTooltip:AddLine("+ " .. string.format(L["A case: %s"], L[(def and def.title) or "Test case"]), 1, 0.82, 0.25)
+	end
 	-- (1.14.0, his word: an album complete, a whole level of experience and a golden booster of an album to choose)
 	if AC:AlbumKind(a) then
 		GameTooltip:AddLine("+ " .. A:PackReward("golden", 1), 1, 0.82, 0.25)

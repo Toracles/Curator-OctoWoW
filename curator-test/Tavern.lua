@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 
 -------------------------------------------------------------------------------
@@ -34,13 +35,25 @@ ns.Tavern = T
 local I = ns.Inns
 
 T.RUMOR_RANK = 2 -- the rank of loyalty an innkeeper tells his rumors from (Regular)
--- the rarer creatures are talked about more (the mythic ones less: legends)
+-- the rarer creatures are talked about more (the mythic ones less: legends; 28 November, never in a rumor of the day now,
+-- T.HUNT)
 T.RUMOR_WEIGHT = { 1, 2, 3, 4, 5, 2 }
+-- (28 November, his words: « En vrai il faut rework ca pour que ça soit mieux quoi », the guaranteed lead chosen, then « y'a
+-- des pnj non tuable! ») A lead is a hunt now: each creature of its card defeated where it gives its card (Rewards.lua:
+-- R:Find) fills its bar, T.HUNT of them by the rarity of the card; full, the card is found for sure (its chance three times
+-- until then, as before). A rare of the world, long to come back: T.HUNT_RARE. A mythic card: no bar, twice its chance
+-- as before (the legends stay legends), never in a rumor of the day. A rumor only ever tells of a creature that gives its
+-- card when it is defeated (T.Huntable): never a character of the game, never a critter, within reach of the character.
+T.HUNT = { 10, 15, 20, 30, 50 }
+T.HUNT_RARE = 3
+T.HUNT_ABOVE = 5 -- the levels above the character a creature of a rumor may be, at most (its lowest level)
+local CRITTER = 8  -- (the type of creature of the critters: they give no experience, their card is never found on them)
 T.RUMOR_FIND = 3 -- the chance to find the card of a lead: three times (1.14.0; twice before)
 T.RUMOR_FIND_MYTHIC = 2 -- a mythic card: twice, as before
 T.LEAD_DAYS = 3 -- a lead holds the day it is heard and two more (1.14.0)
 T.LEAD_MAX = 6 -- the leads at once (a new one past them: the oldest one goes)
-T.ROUND = { xp = 150, rubies = 100 } -- the round of the innkeeper, for each lead followed to its card
+-- (1.15.0, his word: its rubies ten times; 100 before)
+T.ROUND = { xp = 150, rubies = 1000 } -- the round of the innkeeper, for each lead followed to its card
 -- the rarities a bet takes, and the best one it gives (1.14.0: up to epic; a legendary or a mythic card is never bet,
 -- and a bet never gives a legendary card: 5 before, a legendary card)
 T.BET_TOP = 4
@@ -137,9 +150,42 @@ local function Seeded(day, npc)
 	end
 end
 
+-- (28 November, his words: « y'a des pnj non tuable! ») The level of the character and the highest level of the creatures
+-- grey for him (nil: the game does not say).
+local function Reach()
+	local lv = UnitLevel and UnitLevel("player")
+	if type(lv) ~= "number" or (issecretvalue and issecretvalue(lv)) then
+		return nil, 0
+	end
+	local R = ns.Rewards
+	return lv, (R and R.GreyLevel) and R.GreyLevel(lv) or 0
+end
+
+-- Whether a card can be the card of a rumor: its creature defeated gives it (Rewards.lua: in its album, a creature that
+-- gives experience). Never a character of the game (card.friendly: the people of the cities and the roads), never a
+-- critter (no experience), never a boss of the world ("??"); for this character (lv, grey: Reach), not a grey creature
+-- (by its highest level), not one far above him (by its lowest level, T.HUNT_ABOVE levels at most).
+function T.Huntable(card, lv, grey)
+	if type(card) ~= "table" or card.friendly or card.type == CRITTER then
+		return false
+	end
+	local lo, hi = tonumber(card.lo), tonumber(card.hi)
+	if (lo and lo < 0) or (hi and hi < 0) then
+		return false
+	end
+	if hi and hi > 0 and hi <= (grey or 0) then
+		return false
+	end
+	if lv and lo and lo > lv + T.HUNT_ABOVE then
+		return false
+	end
+	return true
+end
+
 -- The card a rumor of this innkeeper tells of (day: today): a creature of the album of his inn that the
 -- collection is missing (not a friendly one: those are not defeated), the rarer ones talked about more;
--- with none missing, any creature of that album. Nil: none.
+-- with none missing, any creature of that album. Nil: none. (28 November: a creature that gives its card when it is
+-- defeated, within reach of the character, T.Huntable; never a mythic card.)
 function T:RumorCard(npc, day)
 	local album = I:Album(npc)
 	if not album then
@@ -147,8 +193,11 @@ function T:RumorCard(npc, day)
 	end
 	local C = ns.Collection
 	local missing, all = {}, {}
+	-- (1.15.3, a player's ticket: a rumor about a creature grey for him, whose card can no longer drop) only the creatures
+	-- that still give experience to this character (Rewards.lua: R:WouldGiveXP, the grey ones by their highest level)
+	local lv, grey = Reach()
 	for _, card in ipairs(album.list or {}) do
-		if not card.friendly then
+		if (card.rarity or 0) < 6 and T.Huntable(card, lv, grey) then
 			all[CuratorOctoFull.Length(all) + 1] = card
 			if not C:Owned(card) then
 				missing[CuratorOctoFull.Length(missing) + 1] = card
@@ -236,8 +285,10 @@ function T:SecondCard(npc, first)
 		return nil
 	end
 	local pool = {}
+	-- (28 November: as the first one, T.Huntable, never a mythic card)
+	local lv, grey = Reach()
 	for _, card in ipairs(album.list or {}) do
-		if not card.friendly and card ~= first and not ns.Collection:Owned(card) then
+		if card ~= first and (card.rarity or 0) < 6 and T.Huntable(card, lv, grey) and not ns.Collection:Owned(card) then
 			pool[CuratorOctoFull.Length(pool) + 1] = card
 		end
 	end
@@ -385,6 +436,57 @@ function T:AddLead(card, npc, why)
 	return l
 end
 
+-- (28 November) The bar of a lead: how many of its creature to defeat for its card (l: its lead, nil: as the leads of the
+-- album know it), nil for a mythic card (no bar). A rare of the world (Data/Rares.lua, or one the game said was rare when
+-- it was defeated: l.r), T.HUNT_RARE.
+function T:HuntNeed(card, l)
+	local r = type(card) == "table" and tonumber(card.rarity) or 0
+	if r < 1 or r >= 6 then
+		return nil
+	end
+	if (ns.RARE and ns.RARE[card.npc]) or (type(l) == "table" and l.r == 1) then
+		return self.HUNT_RARE
+	end
+	return self.HUNT[r] or self.HUNT[CuratorOctoFull.Length(self.HUNT)]
+end
+
+-- How far a lead is: its creatures defeated, how many its bar holds (nil: no bar).
+function T:HuntOf(card, l)
+	l = l or self:Lead(card)
+	local need = l and self:HuntNeed(card, l)
+	if not need then
+		return nil
+	end
+	return math.min(need, tonumber(l.k) or 0), need
+end
+
+-- A creature of a lead defeated where it gives its card (Rewards.lua: R:Find, ctx: what was defeated): its bar fills.
+-- True when it is full now: its card found for sure. Never a boss, never on a reroll (it waits for a character that earns
+-- everything), never a collection closed.
+function T:Hunt(card, ctx, boss)
+	if boss or Closed() or not (card and ns.db) then
+		return false
+	end
+	local RR = ns.Reroll
+	if RR and RR.IsReroll and RR:IsReroll() == true then
+		return false
+	end
+	local l = self:Lead(card)
+	if not l then
+		return false
+	end
+	if type(ctx) == "table" and ctx.rare then
+		l.r = 1
+	end
+	local need = self:HuntNeed(card, l)
+	if not need then
+		return false
+	end
+	l.k = math.min(need, (tonumber(l.k) or 0) + 1)
+	ns.Fire("TAVERN_HUNT", card, l.k, need)
+	return l.k >= need
+end
+
 -- The round owed: how many leads, their cards (keys).
 function T:Round()
 	local s = self:State()
@@ -486,8 +588,10 @@ function T:Wanted(npc)
 		return out
 	end
 	local C = ns.Collection
+	-- (28 November: a creature that gives its card when it is defeated, within reach of the character: T.Huntable)
+	local lv, grey = Reach()
 	for _, card in ipairs(album.list or {}) do
-		if not card.friendly and not C:Owned(card) then
+		if T.Huntable(card, lv, grey) and not C:Owned(card) then
 			out[CuratorOctoFull.Length(out) + 1] = card
 		end
 	end
@@ -514,7 +618,8 @@ function T:CanBuy(npc, card)
 		return false, "done"
 	end
 	if card then
-		if card.series ~= I:Album(npc) or card.friendly or ns.Collection:Owned(card) then
+		local lv, grey = Reach()
+		if card.series ~= I:Album(npc) or not T.Huntable(card, lv, grey) or ns.Collection:Owned(card) then
 			return false, "card"
 		end
 	elseif CuratorOctoFull.Length(self:Wanted(npc)) == 0 then
@@ -713,8 +818,8 @@ function T:BetToday()
 	if not s then
 		return false
 	end
-	local TL = ns.Talents
-	if TL and TL:Has("private") then
+	-- (1.15.1, the Croupier, a talent of the Gambler: a bet won, a second one offered now and then, that day)
+	if s.extra == I:Today() then
 		return s.bet == I:Today() and s.bet2 == I:Today()
 	end
 	return s.bet == I:Today()
@@ -758,8 +863,8 @@ function T:Bet(npc, rarity, stake, id)
 	end
 	local second = false
 	if s.bet == I:Today() then
-		local TL = ns.Talents
-		if TL and TL:Has("private") and s.bet2 ~= I:Today() then
+		-- (1.15.1: the second bet the Croupier offered)
+		if s.extra == I:Today() and s.bet2 ~= I:Today() then
 			second = true
 		else
 			return nil, "done"
@@ -856,6 +961,31 @@ function T:Pick(place)
 	for i = 1, n do
 		cards[i] = order[i] ~= self.TRAP and ns.Cards[order[i]] or false
 	end
+	-- (1.15.1, Martingale, a talent of the Gambler: each bet lost in a row, a chance more that the card picked wins; a card
+	-- of the rarity bet comes where the player picked, from a place the eye of the gambler did not tell)
+	local TL = ns.Talents
+	local turned = false
+	if not cards[place] and TL and TL.MartingaleChance and math.random() < TL:MartingaleChance() then
+		local from = {}
+		for i = 1, n do
+			if cards[i] and i ~= (eye and eye.p) then
+				from[CuratorOctoFull.Length(from) + 1] = i
+			end
+		end
+		local same = {}
+		for _, i in ipairs(from) do
+			if cards[i].rarity == d.r then
+				same[CuratorOctoFull.Length(same) + 1] = i
+			end
+		end
+		local pool = CuratorOctoFull.Length(same) > 0 and same or from
+		if CuratorOctoFull.Length(pool) > 0 then
+			local i = pool[math.random(CuratorOctoFull.Length(pool))]
+			order[i], order[place] = order[place], order[i]
+			cards[i], cards[place] = cards[place], cards[i]
+			turned = true
+		end
+	end
 	local won = cards[place] or nil
 	-- the duplicates go to the innkeeper (normal copies), his card comes (1.12.0: or nothing; 1.13.0: the copies bet, when
 	-- they are still that card's and free, else the least precious)
@@ -891,7 +1021,6 @@ function T:Pick(place)
 		new, count = ns.Collection:Grant(won, nil, "i")
 	end
 	-- (1.14.0, the Gambler: Sore Loser, the stake given back now and then; Kitty, rubies for a bet won)
-	local TL = ns.Talents
 	local back = false
 	if not won and TL and TL:Has("sore") and math.random() < TL:V("sore") then
 		back = true
@@ -904,7 +1033,7 @@ function T:Pick(place)
 		end
 	end
 	if won and TL and TL:Has("kitty") then
-		TL:Rubies(60 * TL:Rank("kitty"), "kitty")
+		TL:Rubies(600 * TL:Rank("kitty"), "kitty")
 	end
 	s.deal = nil
 	local st = ns.Stats()
@@ -919,8 +1048,14 @@ function T:Pick(place)
 	if ns.Level then
 		ns.Level:Gain(self.XP.bet, "inn")
 	end
+	-- (1.15.1: the bets lost in a row, for Martingale; a bet won, the Croupier's second bet of the day now and then)
+	local extra = false
+	if TL and TL.BetDone and TL:BetDone(won ~= nil, s.extra == I:Today()) then
+		s.extra = I:Today()
+		extra = true
+	end
 	local res = { card = won, trap = won == nil, new = new, count = count, stake = stake, m = m, cards = cards, place = place, rarity = d.r,
-		up = up, npc = d.n, back = back or nil }
+		up = up, npc = d.n, back = back or nil, turned = turned or nil, extra = extra or nil }
 	ns.Fire("TAVERN_BET", res)
 	ns.Fire("CHANGED")
 	return res

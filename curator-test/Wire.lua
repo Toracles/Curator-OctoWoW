@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 
 -------------------------------------------------------------------------------
@@ -19,7 +20,7 @@ local _, ns = "Curator", CuratorOctoFull
 -- deliver, in order: s the number, b the text, t when it was written, x when it gives up, k the tries),
 -- seen ([writer] = [number] = when it came), log (the last lines of the journal: /curator log).
 -------------------------------------------------------------------------------
-local W = { handlers = {}, acked = {}, lost = {}, due = {}, parts = {}, offline = {}, tokens = 8, filled = 0 }
+local W = { handlers = {}, acked = {}, lost = {}, due = {}, parts = {}, offline = {}, rounds = {}, tokens = 8, filled = 0 }
 ns.Wire = W
 
 W.PREFIX = "CuratorW"
@@ -322,6 +323,12 @@ function W:Raw(route, to, msg)
 		if route == "GUILD" then
 			ok, res = pcall(api.SendAddonMessage, self.PREFIX, msg, "GUILD")
 		else
+			-- (1.15.0: each try by whisper, the line of the game « no player of that name » hidden for a player offline,
+			-- as for the first one of a trade: Trade.lua, NotFound; the gifts wait days for their friends)
+			local T = ns.Trade
+			if T and T.whispered then
+				T.whispered[to] = GetTime and GetTime() or 0
+			end
 			ok, res = pcall(api.SendAddonMessage, self.PREFIX, msg, "WHISPER", to)
 		end
 	end
@@ -359,43 +366,77 @@ function W:Split(text)
 	return parts
 end
 
--- The first message in line for a player, once more.
+-- The first message in line for a player, once more. (28 November, the patch list, bug 24: a message of more parts than
+-- the game lets go at once, a gift with a long letter, a trade of many copies, waited for ever for tokens it could never
+-- have, and held back all those after it to the same player. It goes now in rounds: as many parts as the game lets go
+-- at once, then the next ones one by one as it lets them, by the same way; its receiver puts them together.)
 function W:Try(to, m)
 	if self:Locked() then
 		self.due[to] = Clock() + self.LOCKED_WAIT
 		return
 	end
 	local parts = self:Split(m.b)
+	local n = CuratorOctoFull.Length(parts)
 	self:Fill()
-	if self.tokens < CuratorOctoFull.Length(parts) then
-		self.due[to] = Clock() + self.FILL
-		return
+	local r = self.rounds[to]
+	if r and r.s ~= m.s then
+		r = nil
+		self.rounds[to] = nil
 	end
-	local routes = self:Routes(to)
-	-- (1.13.1: no way to them now: later, as for a player offline)
-	if CuratorOctoFull.Length(routes) == 0 then
-		self.due[to] = Clock() + self.OFFLINE_WAIT
-		return
+	if r then
+		-- (a long one on its way: its next part as soon as the game lets one go)
+		if self.tokens < 1 then
+			self.due[to] = Clock() + self.FILL
+			return
+		end
+	else
+		if self.tokens < math.min(n, self.BUCKET) then
+			self.due[to] = Clock() + self.FILL
+			return
+		end
+		local routes = self:Routes(to)
+		-- (1.13.1: no way to them now: later, as for a player offline)
+		if CuratorOctoFull.Length(routes) == 0 then
+			self.due[to] = Clock() + self.OFFLINE_WAIT
+			return
+		end
+		m.k = (tonumber(m.k) or 0) + 1
+		r = { s = m.s, i = 1, route = routes[(CuratorOctoFull.Mod((m.k - 1) , CuratorOctoFull.Length(routes))) + 1] }
 	end
-	m.k = (tonumber(m.k) or 0) + 1
-	local route = routes[(CuratorOctoFull.Mod((m.k - 1) , CuratorOctoFull.Length(routes))) + 1]
+	local route = r.route
 	local res = OK
-	for i, part in ipairs(parts) do
-		res = self:Raw(route, to, string.format(("M:%s:%d/%d:%s:%s"), m.s, i, CuratorOctoFull.Length(parts), route == "GUILD" and to or "", part))
+	while r.i <= n and self.tokens >= 1 do
+		res = self:Raw(route, to, string.format(("M:%s:%d/%d:%s:%s"), m.s, r.i, n, route == "GUILD" and to or "", parts[r.i]))
 		self.tokens = self.tokens - 1
 		if res ~= OK then
 			break
 		end
+		r.i = r.i + 1
 	end
 	local clock = Clock()
-	if res == LOCKDOWN then
-		m.k = m.k - 1
-		self.due[to] = clock + self.LOCKED_WAIT
-	elseif res == THROTTLE or res == CHANNEL_THROTTLE then
-		m.k = m.k - 1
+	if res == OK and r.i <= n then
+		-- (its next parts in a moment)
+		self.rounds[to] = r
+		self.due[to] = clock + self.FILL
+		return
+	end
+	if res == THROTTLE or res == CHANNEL_THROTTLE then
 		self.tokens = 0
 		self.filled = clock
 		self.due[to] = clock + 2
+		if r.i > 1 then
+			-- (cut short: on from the part the game held back)
+			self.rounds[to] = r
+		else
+			self.rounds[to] = nil
+			m.k = m.k - 1
+		end
+		return
+	end
+	self.rounds[to] = nil
+	if res == LOCKDOWN then
+		m.k = m.k - 1
+		self.due[to] = clock + self.LOCKED_WAIT
 	elseif res == OFFLINE then
 		self.offline[to] = clock
 		self.due[to] = clock + self.OFFLINE_WAIT
@@ -537,6 +578,23 @@ function W:Acked(sender, s)
 			end
 		end
 	end
+	-- (1.15.0: a name written with other small or capital letters, a gift to "bob": theirs, as the game names them)
+	if w and not Holds(q, s) and ns.Guild and ns.Guild.Fold then
+		local fold = ns.Guild.Fold
+		local f = fold(sender)
+		for key, aq in pairs(w.out) do
+			if key ~= sender and type(key) == "string" and fold(key) == f and Holds(aq, s) then
+				for _, m in ipairs(type(q) == "table" and q or {}) do
+					aq[CuratorOctoFull.Length(aq) + 1] = m
+				end
+				w.out[sender], w.out[key] = aq, nil
+				self.due[key] = nil
+				q = aq
+				self:Log("= %s: what waited for %s", Short(sender), Short(key))
+				break
+			end
+		end
+	end
 	if type(q) ~= "table" then
 		return
 	end
@@ -591,6 +649,8 @@ function W:OnMessage(text, channel, sender)
 			p.got[i] = part
 			p.c = p.c + 1
 		end
+		-- (28 November: a long one comes in rounds; its parts kept two minutes after the last one came)
+		p.t = Clock()
 		if p.c < n then
 			return
 		end

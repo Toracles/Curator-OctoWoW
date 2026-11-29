@@ -1,4 +1,5 @@
 local octoConstants = {}
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 local L = setmetatable({}, { __index = function(_, k) return ns.L[k] end })
 octoConstants.MEDIA = ns.MEDIA
@@ -687,7 +688,7 @@ function A:BuildContract()
 	mult.prev = S.Arrow(mult, -1, 22)
 	mult.prev:SetPoint("LEFT", 0, 0)
 	CuratorOctoFull.SetScript(mult.prev, "OnClick", function()
-		A:SetContractCount(A:Contract().n - 1)
+		A:SetContractCount(A:Contract().n - (IsShiftKeyDown() and 10 or 1))
 	end)
 	mult.text = U.Text(mult, 15, "")
 	mult.text:SetPoint("LEFT", mult.prev, "RIGHT", 4, 0)
@@ -696,7 +697,7 @@ function A:BuildContract()
 	mult.next = S.Arrow(mult, 1, 22)
 	mult.next:SetPoint("LEFT", mult.text, "RIGHT", 4, 0)
 	CuratorOctoFull.SetScript(mult.next, "OnClick", function()
-		A:SetContractCount(A:Contract().n + 1)
+		A:SetContractCount(A:Contract().n + (IsShiftKeyDown() and 10 or 1))
 	end)
 	mult.max = S.Button(mult, L["Max"], 50, 20)
 	mult.max:SetPoint("LEFT", mult.next, "RIGHT", 4, 0)
@@ -706,8 +707,7 @@ function A:BuildContract()
 	CuratorOctoFull.SetScript(mult.max, "OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_TOP")
 		GameTooltip:AddLine(L["Max"], 1, 1, 1)
-		GameTooltip:AddLine(K:Max() == K.MAX and L["As many contracts as your copies to spare make (five at most), filled at once."]
-			or string.format(L["As many contracts as your copies to spare make (%d at most), filled at once."], K:Max()), 0.85, 0.85, 0.85, true)
+		GameTooltip:AddLine(string.format(L["As many contracts as your copies to spare make (%d at most), filled at once."], K:Max()), 0.85, 0.85, 0.85, true)
 		GameTooltip:Show()
 	end)
 	CuratorOctoFull.SetScript(mult.max, "OnLeave", function()
@@ -2652,8 +2652,7 @@ function A:BuildDesk()
 	CuratorOctoFull.SetScript(mult.max, "OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_TOP")
 		GameTooltip:AddLine(L["Max"], 1, 1, 1)
-		GameTooltip:AddLine(K:Max() == K.MAX and L["As many contracts as your copies to spare make (five at most), filled at once."]
-			or string.format(L["As many contracts as your copies to spare make (%d at most), filled at once."], K:Max()), 0.85, 0.85, 0.85, true)
+		GameTooltip:AddLine(string.format(L["As many contracts as your copies to spare make (%d at most), filled at once."], K:Max()), 0.85, 0.85, 0.85, true)
 		GameTooltip:Show()
 	end)
 	CuratorOctoFull.SetScript(mult.max, "OnLeave", function()
@@ -2662,7 +2661,7 @@ function A:BuildDesk()
 	mult.next = S.Arrow(mult, 1, 22)
 	mult.next:SetPoint("RIGHT", mult.max, "LEFT", -6, 0)
 	CuratorOctoFull.SetScript(mult.next, "OnClick", function()
-		A:SetContractCount(A:Contract().n + 1)
+		A:SetContractCount(A:Contract().n + (IsShiftKeyDown() and 10 or 1))
 	end)
 	mult.text = Hud.Text(mult, 15, "OUTLINE")
 	mult.text:SetPoint("RIGHT", mult.next, "LEFT", -6, 0)
@@ -2670,7 +2669,7 @@ function A:BuildDesk()
 	mult.prev = S.Arrow(mult, -1, 22)
 	mult.prev:SetPoint("RIGHT", mult.text, "LEFT", -6, 0)
 	CuratorOctoFull.SetScript(mult.prev, "OnClick", function()
-		A:SetContractCount(A:Contract().n - 1)
+		A:SetContractCount(A:Contract().n - (IsShiftKeyDown() and 10 or 1))
 	end)
 	deed.mult = mult
 	-- beside the deed, on asking: the cards to choose, the register
@@ -3352,6 +3351,46 @@ function B:ContractReset()
 	s.pack:Show()
 end
 
+-- (1.15.0) The new cards of the contracts shown at once, ten: past them, the next ten after these.
+B.CT_PAGE = 10
+
+-- The next ten new cards of the contracts signed at once (B.ctAll), dealt as the first ones were; true when there were.
+function B:ContractNextPage()
+	local all = self.ctAll
+	if not all or not self.ctFrom then
+		return false
+	end
+	local from = self.ctFrom + B.CT_PAGE
+	if from > CuratorOctoFull.Length(all) then
+		return false
+	end
+	self.ctFrom = from
+	self.picks = {}
+	for i = from, math.min(CuratorOctoFull.Length(all), from + B.CT_PAGE - 1) do
+		self.picks[CuratorOctoFull.Length(self.picks) + 1] = all[i]
+	end
+	local s = self.frame
+	s.again:Hide()
+	s.album:SetAlpha(0)
+	s.close:SetAlpha(0)
+	s.summary:SetText("")
+	if s.redraw then
+		s.redraw:Hide()
+	end
+	if CuratorOctoFull.Length(self.picks) > CuratorOctoFull.Length(self.bigCards) then
+		self.cards = self:TenCards(CuratorOctoFull.Length(self.picks))
+	else
+		self.cards = self.bigCards
+	end
+	for _, c in ipairs(self.allCards) do
+		c:Hide()
+		c.revealed = nil
+	end
+	self.state = "contract"
+	self:Deal(octoConstants.CT_Y)
+	return true
+end
+
 function B:OpenContract(result)
 	self:Build()
 	local s = self.frame
@@ -3388,6 +3427,15 @@ function B:OpenContract(result)
 		self.picks[i] = { card = r.card, finish = r.finish, shiny = r.finish == "shiny", holo = r.finish == "holo",
 			new = r.new, count = r.count, look = C:FinishLook(r.card, r.finish), extra = r.extra, clause = r.clause,
 			pt = r.pt, wear = r.wear, ci = r.ci }
+	end
+	-- (1.15.0: up to a hundred contracts at once, his word: their new cards ten at a time, B:ContractNextPage)
+	self.ctAll, self.ctFrom = nil, nil
+	if CuratorOctoFull.Length(self.picks) > B.CT_PAGE then
+		self.ctAll, self.ctFrom = self.picks, 1
+		self.picks = {}
+		for i = 1, B.CT_PAGE do
+			self.picks[i] = self.ctAll[i]
+		end
 	end
 	-- (1.6.0: more than five new cards, the batches of the Merchant: the smaller cards, in two rows)
 	if CuratorOctoFull.Length(self.picks) > CuratorOctoFull.Length(self.bigCards) then

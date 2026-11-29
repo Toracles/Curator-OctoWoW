@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 local L = setmetatable({}, { __index = function(_, k) return ns.L[k] end })
 local S = ns.Skin
@@ -85,7 +86,7 @@ function UI:BuildAsk()
 		if not ok and left > 0 then
 			GameTooltip:SetOwner(self, "ANCHOR_TOP")
 			GameTooltip:SetText(L["Make it my main"], 1, 0.82, 0)
-			GameTooltip:AddLine(string.format(L["Your main changes once a month at most: again in %s."], ns.Duration(left)), 1, 1, 1, true)
+			GameTooltip:AddLine(string.format(L["Your main changes once a week at most: again in %s."], ns.Duration(left)), 1, 1, 1, true)
 			GameTooltip:Show()
 		end
 	end)
@@ -137,12 +138,12 @@ function UI:PaintAsk()
 		f.make:Hide()
 	elseif r:IsMain() then
 		f.text:SetText(string.format(L["%s is your main character: it earns everything from level 1."], MyName()))
-		f.note:SetText(string.format(L["Your other characters under level %d are rerolls: a quarter of everything, kept in their chest until level %d."], r.LEVEL, r.LEVEL))
+		f.note:SetText(string.format(L["Your other characters under level %d are rerolls: all they earn waits in their chest until level %d."], r.LEVEL, r.LEVEL))
 		f.keep:SetLabel(L["Close"])
 		f.make:Hide()
 	elseif r:IsReroll() then
 		local got = r:Contents()
-		f.text:SetText(string.format(L["This character is a reroll. Until level %d it earns a quarter of everything (boosters, cards found, rubies, experience), kept in its chest, which opens at level %d. Then it earns everything, like your main character, %s."], r.LEVEL, r.LEVEL, main))
+		f.text:SetText(string.format(L["This character is a reroll. Until level %d, all it earns (boosters, cards found, rubies, experience) waits in its chest, which opens at level %d. Then it earns as your main character, %s, does."], r.LEVEL, r.LEVEL, main))
 		-- (1.14.0, after its test, his word: what a reroll does not do at all, Reroll.lua: RR:Rules)
 		f.note:SetText(r:Rules(true) .. "\n" .. string.format(L["In its chest: %d boosters, %d cards."], got.boosters, got.cards))
 		f.keep:SetLabel(L["It is a reroll"])
@@ -158,7 +159,7 @@ function UI:PaintAsk()
 		end
 		CuratorOctoFull.SetEnabled(f.make, ok and true or false)
 		if not ok and left > 0 then
-			local more = string.format(L["Your main changes once a month at most: again in %s."], ns.Duration(left))
+			local more = string.format(L["Your main changes once a week at most: again in %s."], ns.Duration(left))
 			local was = f.note:GetText()
 			f.note:SetText((was and was ~= "") and (was .. "\n" .. more) or more)
 		end
@@ -167,7 +168,7 @@ function UI:PaintAsk()
 	f:SetHeight(math.max(200, math.floor(h + 0.5)))
 end
 
--- The button: a second click to be sure (the main changes once a month at most).
+-- The button: a second click to be sure (the main changes once a week at most).
 function UI:MakeMain()
 	local r = RR()
 	if not r or not r:CanChange() then
@@ -334,7 +335,7 @@ function UI.Lines(got)
 		t[CuratorOctoFull.Length(t) + 1] = string.format(L["Collector experience: %s XP"], ns.Num(got.xp))
 	end
 	if got.rubies > 0 then
-		t[CuratorOctoFull.Length(t) + 1] = string.format(L["Rubies: %s"], ns.Num(got.rubies))
+		t[CuratorOctoFull.Length(t) + 1] = string.format(L["Rubies: %s"], ns.Rubies.Amount(got.rubies, 12))
 	end
 	if CuratorOctoFull.Length(t) == 0 then
 		t[1] = L["Nothing yet."]
@@ -374,7 +375,7 @@ function UI:ShowChest(small)
 	CuratorOctoFull.SetDesaturated(f.icon, true)
 	f.head:SetText(string.format(L["Opens at level %d"], r.LEVEL))
 	f.text:SetText(UI.Lines(r:Contents()))
-	f.note:SetText(L["Until then, this character earns a quarter of everything, kept here. Deleted before, it takes its chest with it."])
+	f.note:SetText(L["Until then, all this character earns waits here. Deleted before, it takes its chest with it."])
 	f.go:Hide()
 	Fit(f)
 	f:Show()
@@ -602,13 +603,13 @@ function CP:Build(A)
 		local r = RR()
 		GameTooltip:SetOwner(self, "ANCHOR_TOP")
 		GameTooltip:SetText(L["Make it my main"], 1, 0.82, 0)
-		GameTooltip:AddLine(L["It earns everything from level 1, and its chest opens now. Your main changes once a month at most."], 1, 1, 1, true)
+		GameTooltip:AddLine(L["It earns everything from level 1, and its chest opens now. Your main changes once a week at most."], 1, 1, 1, true)
 		local ok, left = false, 0
 		if r then
 			ok, left = r:CanChange()
 		end
 		if not ok and left > 0 then
-			GameTooltip:AddLine(string.format(L["Your main changes once a month at most: again in %s."], ns.Duration(left)), 1, 0.45, 0.4, true)
+			GameTooltip:AddLine(string.format(L["Your main changes once a week at most: again in %s."], ns.Duration(left)), 1, 0.45, 0.4, true)
 		end
 		GameTooltip:Show()
 	end)
@@ -738,7 +739,7 @@ function CP:Build(A)
 	return page
 end
 
--- The button: a second click to be sure (the main changes once a month at most).
+-- The button: a second click to be sure (the main changes once a week at most).
 function CP:MakeMain()
 	local r = RR()
 	if not r or not r:CanChange() then
@@ -819,12 +820,12 @@ function CP:Paint(A)
 	CuratorOctoFull.SetEnabled(lf.make, ok and true or false)
 	lf.make:SetLabel(self.armed and L["Confirm: my main"] or L["Make it my main"])
 	if not ok and wait > 0 then
-		lf.note:SetText(string.format(L["Your main changes once a month at most: again in %s."], ns.Duration(wait)))
+		lf.note:SetText(string.format(L["Your main changes once a week at most: again in %s."], ns.Duration(wait)))
 	else
 		lf.note:SetText(string.format(L["Deleted before level %d, it takes its chest with it."], need))
 	end
 	-- what it holds
-	rf.sub:SetText(string.format(L["A quarter of everything this character earns, kept until level %d: then it all goes to your collection."], need))
+	rf.sub:SetText(string.format(L["All this character earns, kept until level %d: then it all goes to your collection."], need))
 	for _, t in ipairs(rf.tiles) do
 		local v = got[t.def.key] or 0
 		t.value:SetText(ns.Num(v))
@@ -930,7 +931,7 @@ function CP:Paint(A)
 	-- (1.14.0, after its test, his word: all that a reroll does not do, Reroll.lua: RR:Rules)
 	bars.rule:SetText(r:Rules())
 	-- the head of the window: the level toward the chest
-	A:SetTitle(L["Chest"], string.format(L["This character is a reroll: a quarter of everything, kept here until level %d."], need))
+	A:SetTitle(L["Chest"], string.format(L["This character is a reroll: all it earns waits here until level %d."], need))
 	A:SetBar(math.min(lv, need), need, string.format(L["Level %d / %d"], lv, need))
 end
 

@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 local L = setmetatable({}, { __index = function(_, k) return ns.L[k] end })
 local A = ns.Album
@@ -258,7 +259,7 @@ local function Smalls(g)
 		out[CuratorOctoFull.Length(out) + 1] = string.format(L["+%s XP"], ns.Num(g.xp))
 	end
 	if g.rubies > 0 then
-		out[CuratorOctoFull.Length(out) + 1] = string.format(L["+%s rubies"], ns.Num(g.rubies))
+		out[CuratorOctoFull.Length(out) + 1] = ns.Rubies.Plus(g.rubies, 12)
 	end
 	if g.pts >= 1 then
 		out[CuratorOctoFull.Length(out) + 1] = string.format(L["+%s pts"], ns.Num(math.floor(g.pts)))
@@ -755,8 +756,8 @@ function SV:Build(f)
 	b:SetFrameLevel(f.gear and f.gear:GetFrameLevel() or math.max(f:GetFrameLevel() + 520, f.CloseButton and (f.CloseButton:GetFrameLevel() + 2) or 0))
 	if f.gear then
 		b:SetPoint("RIGHT", f.gear, "LEFT", -8, 0)
-	elseif f.wallet then
-		b:SetPoint("RIGHT", f.wallet, "LEFT", -10, 0)
+	elseif f.diamonds or f.wallet then
+		b:SetPoint("RIGHT", f.diamonds or f.wallet, "LEFT", -10, 0)
 	elseif f.CloseButton then
 		b:SetPoint("RIGHT", f.CloseButton, "LEFT", -6, 0)
 	else

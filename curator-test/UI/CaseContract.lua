@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 local L = setmetatable({}, { __index = function(_, k) return ns.L[k] end })
 local MEDIA = ns.MEDIA
@@ -33,6 +34,8 @@ local BASE_W = ns.CARD_SIZES.small[1]
 local BASE_H = BASE_W * 717 / 512
 -- the gems of the ranks (UI/CaseDetail.lua: the same)
 local GEM = { { "Gem3" }, { "Gem4" }, { "Gem4", { 1, 0.6, 0.86 } }, { "Gem6" }, { "Gem5" } }
+-- (1.16.0: the industrial rank, its sapphire paler)
+GEM[0] = { "Gem3", { 0.62, 0.88, 1 } }
 local FIN_INK = { thunder = { 0.62, 0.84, 1 }, titan = { 1, 0.86, 0.46 } }
 local FIN_RANK = { titan = 2, thunder = 1 }
 -- why a contract is not signed
@@ -139,6 +142,12 @@ local function Said(w)
 		local fin = "|cff" .. Hex(FIN_INK[w.f]) .. L[CR.FINISH_NAME[w.f]] .. (ns.Mages and ns.Mages.Tag(w, true, true) and ("  ·  " .. ns.Mages.Tag(w, true, true)) or "") .. "|r"
 		text = text and (fin .. "  ·  " .. text) or fin
 	end
+	-- (1.15.0: frosted by Jaina, its share, first)
+	local fz = ns.Cases.Frost and ns.Cases.Frost(w)
+	if fz then
+		local frost = "|cff" .. Hex(CR.FROST_INK) .. string.format(L["Frosted by Jaina: %d %%"], fz) .. "|r"
+		text = text and (frost .. "  ·  " .. text) or frost
+	end
 	return text or L["Normal copy"]
 end
 
@@ -151,7 +160,8 @@ local function Number(desc)
 		m = {}
 		local own = ns.CrateItems and ns.CrateItems:Case(desc.case)
 		local n = 0
-		for r = 1, CR.TOP - 1 do
+		-- (1.16.0: the industrial rank, 0, first)
+		for r = 0, CR.TOP - 1 do
 			for _, e in ipairs(own and own[r] or {}) do
 				n = n + 1
 				m[e.key] = n
@@ -231,8 +241,9 @@ function A:CctSpare(rank, case, won)
 				by[k] = g
 			end
 			g.all = g.all + 1
-			-- (1 November: a card at an enchanter stays out of them, Restore.lua)
-			if not w.ap and type(w.aw) ~= "table" then
+			-- (1 November: a card at an enchanter stays out of them, Restore.lua; 1.15.0: one that waits its quarantine too, of
+			-- the Bourse or of a trade, Cases.lua: CS.Held)
+			if not w.ap and not (CS.Held and CS.Held(w)) then
 				g.free[CuratorOctoFull.Length(g.free) + 1] = w
 			end
 		end
@@ -244,11 +255,17 @@ function A:CctSpare(rank, case, won)
 		local n = math.max(0, math.min(CuratorOctoFull.Length(g.free), g.all - keep))
 		if n > 0 then
 			local list = {}
+			-- (the patch list, bug 3: zegema68, Sarah) plain: those the empty places take by themselves (A:CctFill: never a
+			-- forged one), what the contracts promised count; the forged ones go in by hand only
+			local plain = 0
 			for i = 1, n do
 				list[i] = g.free[i]
+				if not list[i].f then
+					plain = plain + 1
+				end
 			end
 			local desc = CD.DescOf(list[1])
-			out[CuratorOctoFull.Length(out) + 1] = { desc = desc, case = desc.case, tier = rank, list = list, spare = n }
+			out[CuratorOctoFull.Length(out) + 1] = { desc = desc, case = desc.case, tier = rank, list = list, spare = n, plain = plain }
 		end
 	end
 	return out
@@ -478,12 +495,21 @@ local function NewCaseTile(page, r, w)
 	b.deal:SetPoint("TOPLEFT", tx, -8)
 	b.deal:SetWidth(tw)
 	CuratorOctoFull.SetWordWrap(b.deal, false)
-	G.Fit(b.deal, string.format(("|cff%s%s|r |cff9a9aa4»|r |cff%s%s|r"), Hex(Words(r)), L[CR.RANKS[r].label], Hex(Words(to)), L[CR.RANKS[to].label]), 10, tw)
+	b.dealText = string.format(("|cff%s%s|r |cff9a9aa4»|r |cff%s%s|r"), Hex(Words(r)), L[CR.RANKS[r].label], Hex(Words(to)), L[CR.RANKS[to].label])
+	G.Fit(b.deal, b.dealText, 10, tw)
 	b.makes = S.Text(b, "GameFontHighlightSmall", "LEFT")
 	b.makes:SetPoint("TOPLEFT", b.deal, "BOTTOMLEFT", 0, -3)
 	b.makes:SetWidth(tw)
 	CuratorOctoFull.SetWordWrap(b.makes, false)
-	b.rank, b.tw = r, tw
+	b.rank, b.tw, b.tx = r, tw, tx
+	-- (1.16.0: laid again at another width, as many tiles as there are exchanges)
+	function b:Lay(width)
+		self:SetWidth(width)
+		self.tw = width - self.tx - 8
+		self.deal:SetWidth(self.tw)
+		self.makes:SetWidth(self.tw)
+		G.Fit(self.deal, self.dealText, 10, self.tw)
+	end
 	function b:SetSelected(on)
 		self.on = on
 		local k = on and 1 or 0.72
@@ -524,6 +550,9 @@ function A:BuildCaseDesk(page)
 		b:SetPoint("TOPLEFT", (r - 1) * (tw + D.TILE_GAP), -2)
 		page.caseRungs[r] = b
 	end
+	-- (1.16.0, the Weapon Case Classic) the exchange of the industrial rank for the rare one: a tile of its own, first,
+	-- while there are industrial cards (A:CctLadder lays them all again then)
+	page.caseRung0 = NewCaseTile(page, 0, tw)
 	-- (the name of before: the rail of their ladder, nothing to show)
 	page.caseRail = page:CreateTexture(nil, "BACKGROUND")
 	page.caseRail:Hide()
@@ -581,6 +610,10 @@ function A:BuildCaseDesk(page)
 			if b.on then
 				b.light:SetAlpha(0.45 + 0.2 * math.sin((self.t or 0) * 3))
 			end
+		end
+		local b0 = self.caseRung0
+		if b0 and b0:IsShown() and b0.on then
+			b0.light:SetAlpha(0.45 + 0.2 * math.sin((self.t or 0) * 3))
 		end
 	end)
 	-- the menu under the ring: the collections, or the albums
@@ -648,6 +681,9 @@ local function Pieces(page, on)
 	if page.caseRungs then
 		for _, b in ipairs(page.caseRungs) do
 			CuratorOctoFull.SetShown(b, on)
+		end
+		if page.caseRung0 then
+			CuratorOctoFull.SetShown(page.caseRung0, on and page.caseInd or false)
 		end
 		CuratorOctoFull.SetShown(page.caseNote, on)
 		if not on then
@@ -775,10 +811,11 @@ function A:CaseContractFor(desc, edition)
 	else
 		local won = CS:Won()
 		local best, most, mostN = nil, nil, 0
-		for r = 1, CS.CONTRACT_TOP - 1 do
+		for r = 0, CS.CONTRACT_TOP - 1 do
 			local n = 0
+			-- (bug 3: the copies the contract fills itself with, never a forged one)
 			for _, it in ipairs(self:CctSpare(r, edition, won)) do
-				n = n + it.spare
+				n = n + (it.plain or it.spare)
 			end
 			if n >= CS.CONTRACT and not best then
 				best = r
@@ -1108,13 +1145,54 @@ end
 -- the one chosen lit. In the place of the finishes, what never goes into a contract of the cases.
 function A:CctLadder(page, st, won)
 	local CS = ns.Cases
-	for r, b in ipairs(page.caseRungs) do
-		local n = 0
+	-- (1.16.0: the industrial exchange, while there are industrial cards; the tiles laid again, as many as are shown)
+	local b0 = page.caseRung0
+	local ind = false
+	if b0 then
+		for _, w in ipairs(won or ns.Cases:Won()) do
+			if tonumber(w.r) == 0 then
+				ind = true
+				break
+			end
+		end
+		ind = ind or st.rank == 0
+		if ind ~= page.caseInd then
+			page.caseInd = ind
+			local list = {}
+			if ind then
+				list[1] = b0
+			end
+			for _, b in ipairs(page.caseRungs) do
+				list[CuratorOctoFull.Length(list) + 1] = b
+			end
+			local D = A.CTB
+			local tw = (G.PAGE_W - (CuratorOctoFull.Length(list) - 1) * D.TILE_GAP) / CuratorOctoFull.Length(list)
+			for i, b in ipairs(list) do
+				b:Lay(tw)
+				b:ClearAllPoints()
+				b:SetPoint("TOPLEFT", (i - 1) * (tw + D.TILE_GAP), -2)
+			end
+		end
+		CuratorOctoFull.SetShown(b0, ind and page.caseOn and true or false)
+	end
+	local tiles = {}
+	if ind then
+		tiles[1] = b0
+	end
+	for _, b in ipairs(page.caseRungs) do
+		tiles[CuratorOctoFull.Length(tiles) + 1] = b
+	end
+	for _, b in ipairs(tiles) do
+		local r = b.rank
+		local n, plain = 0, 0
 		for _, it in ipairs(self:CctSpare(r, nil, won)) do
 			n = n + it.spare
+			plain = plain + (it.plain or it.spare)
 		end
 		b.found = n
-		local text, enough = G.Makes(n, CS.CONTRACT)
+		-- (the patch list, bug 3: ticket of zegema68, Sarah: « 1 contract » for ever, the contract stuck at 9/10) the contracts
+		-- its copies make as the empty places are filled by themselves: never with a forged copy, which goes in by hand
+		local text, enough = G.Makes(plain, CS.CONTRACT)
 		G.Fit(b.makes, text, 10, b.tw)
 		if enough then
 			b.makes:SetTextColor(G.GOLDEN[1], G.GOLDEN[2], G.GOLDEN[3])
@@ -1289,7 +1367,18 @@ function A:CctDeed(page, st, byId)
 	for _, x in ipairs(fins or {}) do
 		fp[x[1]] = x[2]
 	end
-	deed.clause:SetText(cond .. "\n\n" .. string.format(L["Its finish, drawn as a case draws it: titanforged %s, thunderforged %s."], Pct(fp.titan or 0), Pct(fp.thunder or 0)))
+	-- (1.15.1, his words of November 20: titanforged only, the thunderforged ones no longer come)
+	local fin = string.format(L["Its finish, drawn as a case draws it: titanforged %s."], Pct(fp.titan or 0))
+	-- (1.15.0, his word: a card of an edition frosted by Jaina now and then, its chance first)
+	local fz
+	for _, w in ipairs(ws) do
+		local c = w and CS.FrostChance and CS:FrostChance(w.c)
+		fz = (c and (not fz or c > fz)) and c or fz
+	end
+	if fz then
+		fin = string.format(L["Frosted by Jaina: %s (a card of the Winter Veil)."], Pct(fz)) .. " " .. fin
+	end
+	deed.clause:SetText(cond .. "\n\n" .. fin)
 	deed.clause:SetTextColor(G.INK_SOFT[1], G.INK_SOFT[2], G.INK_SOFT[3])
 	deed.clause.ok = false
 	deed.cond:SetText("")
@@ -1751,7 +1840,8 @@ function B:OpenCaseContract(rec, given)
 	self.picks = {}
 	local CD = ns.CaseDetail
 	local up = tonumber(rec.r) or 2
-	local rank = math.max(1, up - 1)
+	-- (1.16.0: a rare card out of ten industrial ones, 0)
+	local rank = math.max(0, up - 1)
 	local desc = CD.DescOf(rec)
 	-- (its copies now: one, a new card)
 	local copies = CuratorOctoFull.Length(CD:Copies(desc))
@@ -1983,6 +2073,11 @@ function B:CaseTold()
 	local what = "|cff" .. Hex(Words(tier)) .. (ns.CaseDetail.Name(res.desc) or "?") .. "|r"
 	-- (31 October: its finish, its grade when it came appraised; never its condition in words)
 	local parts = {}
+	-- (1.15.0: frosted by Jaina, its share, first)
+	local fz = ns.Cases.Frost and ns.Cases.Frost(rec)
+	if fz then
+		parts[CuratorOctoFull.Length(parts) + 1] = string.format(L["Frosted by Jaina: %d %%"], fz)
+	end
 	if rec.f and CR.FINISH_NAME[rec.f] then
 		parts[CuratorOctoFull.Length(parts) + 1] = L[CR.FINISH_NAME[rec.f]] .. (ns.Mages and ns.Mages.Tag(rec, true, true) and ("  ·  " .. ns.Mages.Tag(rec, true, true)) or "")
 	end

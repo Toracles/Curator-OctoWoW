@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 local L = setmetatable({}, { __index = function(_, k) return ns.L[k] end })
 
@@ -8,7 +9,7 @@ local L = setmetatable({}, { __index = function(_, k) return ns.L[k] end })
 --   limited edition, while its event lasts), and (after the first test of 1.13.0) of a dungeon or of a raid, far dearer
 --   (their boosters come a few a day); never of the Hardcup Saison 3 (an album of no booster).
 -- * Where they come from: the gift codes of the author (Gifts.lua: a line "displays <album> <n>"), the reseller (his
---   tab of the displays: D.PRICE rubies, D.PRICE_LIMITED for a limited edition, D.PRICE_DUNGEON, D.PRICE_RAID; his
+--   tab of the displays: D.DIAMONDS, diamonds since 1.15.1, a limited edition, a dungeon, a raid dearer; his
 --   shop changes every D.SHOP_DAYS days: three albums of the zones the player knows, a dungeon, a raid he knows, two
 --   albums drawn among all of them, and the display of an event while it lasts), and now and then (D.BONUS) a quest of
 --   the month claimed or a golden quest turned in (a display of the album of the golden booster, else of the place
@@ -32,10 +33,27 @@ D.SIZE = 16              -- the boosters of a display
 -- most, Rubies.lua; a limited edition 65 000 before, a dungeon 150 000, a raid 1 000 000)
 -- (1 November, 14 h 20, his choice « C » after the simulation of the rubies: a display of a zone a week of a player of
 -- three hours a day again, the rubies of the 1.14.0 come in more than before; 25 000 and 50 000 before)
-D.PRICE = 35000          -- a display at the reseller (an album of the zones)
-D.PRICE_LIMITED = 60000  -- a display of a limited edition (an album of an event, while it lasts)
-D.PRICE_DUNGEON = 100000 -- a display of a dungeon (about a month of rubies)
-D.PRICE_RAID = 300000    -- a display of a raid (about a season)
+-- (1.15.1, his words of November 19: « l'achat de booster/display/caisse uniquement via des diamants », then his choice:
+-- « Zone 7, événement 12, donjon 20, raid 60 ») In diamonds only (Diamonds.lua); in rubies before: 35 000, 60 000,
+-- 100 000 and 300 000.
+D.DIAMONDS = { zone = 7, event = 12, dungeon = 20, raid = 60 }
+-- (18 h 33, his words: « retirons de la 1.15.1 les diamants »: kept for a later version, Core.lua: ns.DIAMONDS; meanwhile
+-- in rubies. 19 h 09, his words: « Mets plus cher les display stp », then his choice « ×2 »: twice what they were
+-- before the diamonds, 35 000, 60 000, 100 000 and 300 000; the values of reference of the Bourse, Market.lua: MK.DEFAULT)
+D.RUBIES = { zone = 70000, event = 120000, dungeon = 200000, raid = 600000 }
+
+-- The coin of the displays: "diamond", else "ruby" (the diamonds kept for later).
+function D.Coin()
+	return (ns.Diamonds and ns.Diamonds.ON) and "diamond" or "ruby"
+end
+
+-- A price of a display in its coin, for a text.
+function D.PriceText(n, size)
+	if D.Coin() == "diamond" then
+		return ns.Diamonds.Text(n, size)
+	end
+	return ns.Rubies.Text(n, size)
+end
 D.SHOP_DAYS = 3          -- the shop of the reseller changes every three days
 D.SHOP = { zone = 3, dungeon = 1, raid = 1, any = 2 } -- its albums: of the zones, a dungeon, a raid (known), drawn
 D.CASE_DISPLAY = 2500    -- a display in its case, at a banker
@@ -229,10 +247,19 @@ end
 -- At the reseller
 -------------------------------------------------------------------------------
 -- What a display costs, by its kind (a limited edition, a dungeon, a raid: dearer; the talents can lower it: RB:Price).
+-- The price of a display of an album, in diamonds (after Rebate, a talent of the Smuggler: Diamonds.lua, DM:Price).
 function D:Price(s)
-	local k = self.Kind(s)
-	local base = (k == "event" and self.PRICE_LIMITED) or (k == "dungeon" and self.PRICE_DUNGEON) or (k == "raid" and self.PRICE_RAID) or self.PRICE
-	return ns.Rubies and ns.Rubies:Price(base, "display") or base
+	return self:PriceOf(self.Kind(s))
+end
+
+-- (1.15.1) The price of a display of a kind ("zone", "event", "dungeon", "raid"), in diamonds.
+function D:PriceOf(k)
+	if self.Coin() == "ruby" then
+		local base = self.RUBIES[k or ""] or self.RUBIES.zone
+		return ns.Rubies and ns.Rubies:Price(base, "display") or base
+	end
+	local base = self.DIAMONDS[k or ""] or self.DIAMONDS.zone
+	return ns.Diamonds and ns.Diamonds:Price(base, "display") or base
 end
 
 -- (the shop: a number of a text, the same text the same number; then drawn after it, Park and Miller)
@@ -381,20 +408,30 @@ function D:CanBuy(s)
 	if not (ns.Reseller and ns.Reseller.here) then
 		return false, "here"
 	end
-	if not (ns.Rubies and ns.Rubies:Has(self:Price(s))) then
-		return false, "rubies"
+	if self.Coin() == "ruby" then
+		if not (ns.Rubies and ns.Rubies:Has(self:Price(s))) then
+			return false, "rubies"
+		end
+	elseif not (ns.Diamonds and ns.Diamonds:Has(self:Price(s))) then
+		return false, "diamonds"
 	end
 	return true
 end
 
--- A display bought: its rubies paid, it waits to be opened. True and the price; or false and why.
+-- A display bought: its diamonds paid (1.15.1; its rubies before), it waits to be opened. True and the price; or false
+-- and why.
 function D:Buy(s)
 	local ok, why = self:CanBuy(s)
 	if not ok then
 		return false, why
 	end
 	local price = self:Price(s)
-	local paid, err = ns.Rubies:Spend(price, "display")
+	local paid, err
+	if self.Coin() == "ruby" then
+		paid, err = ns.Rubies:Spend(price, "display")
+	else
+		paid, err = ns.Diamonds:Spend(price, "display")
+	end
 	if not paid then
 		return false, err
 	end
@@ -606,7 +643,7 @@ do
 	if claim then
 		function Q:Claim(board, q, auto)
 			local before = q and q.claimed
-			local a, b, c, d, e = claim(self, board, q, auto)
+			local a, b, c, d, e, f = claim(self, board, q, auto)
 			if board and q and not before and q.claimed then
 				if board.period == "month" then
 					D:Bonus(nil, "quest")
@@ -614,7 +651,8 @@ do
 					D:Bonus(ns.Hallow and ns.Hallow:Series(), "hallow")
 				end
 			end
-			return a, b, c, d, e
+			-- (1.15.1: its diamonds too, Quests.lua)
+			return a, b, c, d, e, f
 		end
 	end
 end
@@ -679,4 +717,32 @@ if AC and AC.After1130 and AC.Define then
 			value = function(_, db) return Stat(db, "cased") end,
 			desc = function() return L["Put a display in its protective case, at a banker."] end })
 	end)
+end
+
+
+-- Annual availability of Hallow's End displays; existing stock stays openable.
+-- Reuse the quest calendar so Paris daylight saving and the 05:00 reset agree.
+function D.HallowSeason(now)
+    local Q = ns.Quests
+    if not (Q and Q.ParisOffset and Q.CivilFromDays) then return false end
+    now = now or CuratorOctoFull.ServerTime()
+    local wall = now + Q.ParisOffset(now)
+    local civilDay = math.floor(wall / 86400)
+    local _, month, day = Q.CivilFromDays(civilDay)
+    local seconds = wall - civilDay * 86400
+    return month == 10 and day >= 16 and (day < 29 or (day == 29 and seconds < 5 * 3600))
+end
+
+local otherEventOn = D.EventOn
+function D.EventOn(s)
+    if s and s.event == "hallow" then return D.HallowSeason() end
+    return otherEventOn(s)
+end
+
+-- Natural bonus drops obey the same season; gifts and existing trades retain
+-- their own delivery/escrow rules through Add, Take and Put.
+local bonusEligible = D.BonusEligible
+function D.BonusEligible(s)
+    if s and s.event == "hallow" and not D.HallowSeason() then return false end
+    return bonusEligible(s)
 end

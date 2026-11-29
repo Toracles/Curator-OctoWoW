@@ -5,7 +5,7 @@ ns.Series[CuratorOctoFull.Length(ns.Series) + 1] = {
 	key = "diremaul", kind = "dungeon", instance = 429, area = 2557,
 	levels = { 56, 60 }, side = "C",
 	-- bosses (a kill fills the gauge), the last one completes the dungeon
-	bosses = { 14327, 11490, 11492, 14324, 11488, 11489, 14325, 11486, 11496, 11501 }, final = 11501,
+	bosses = { 14327, 11490, 11492, 14324, 11488, 11489, 14325, 11486, 11496, 11501 }, final = 11501, finals = { 11492, 11486, 11501 },
 	name = "Dire Maul",
 	title = { frFR = "Hache-tripes", deDE = "Düsterbruch", esES = "La Masacre", esMX = "La Masacre", ptBR = "Gládio Cruel", ruRU = "Забытый Город", koKR = "혈투의 전장", zhCN = "厄运之槌" },
 	tint = { 0.12, 0.28, 0.34 }, glow = { 0.59, 0.84, 0.94 },

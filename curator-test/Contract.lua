@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 
 -- Exchange contracts: ten copies of one rarity and one finish, taken from any albums, for one card
@@ -9,10 +10,9 @@ local _, ns = "Curator", CuratorOctoFull
 -- (1.13.0, after its second test) Redone: a legendary card at most (K.TOP: a mythic card is earned, in the boosters,
 -- never exchanged); the clause of the collection (every copy given from one album: the new card is one that album is
 -- missing, K:Clause); the register of the last contracts signed (db.kLog, K:Log).
-local K = { SIZE = 10, MAX = 5 }
+-- (1.15.0, his word: up to a hundred contracts at once; before, five)
+local K = { SIZE = 10, MAX = 100 }
 ns.Contract = K
--- (1.14.0) Each card a contract gave, as it gave it (K:Redraw)
-local SIGNED = setmetatable({}, { __mode = "k" })
 local C = ns.Collection
 
 K.FINISHES = { "normal", "shiny", "holo" }
@@ -852,8 +852,9 @@ function K:Sign(ct, keep)
 	-- (31 October, Fine Print, a talent of the Smuggler: its worst mark a step better now and then, its grade with it)
 	local fine = false
 	if avgM and TL and TL.FinePrint and TL:FinePrint() then
-		local lo = 1
-		for k = 2, 4 do
+		-- (1.15.1, his word of November 17: three marks now, its corners, its edges, its surface: the lowest of them)
+		local lo = 2
+		for k = 3, 4 do
 			if avgM[k] < avgM[lo] then
 				lo = k
 			end
@@ -861,10 +862,8 @@ function K:Sign(ct, keep)
 		if avgM[lo] < 10 then
 			avgM[lo] = avgM[lo] + 1
 			fine = true
-			avgG = math.max(1, math.min(10, math.floor((avgM[1] + avgM[2] + avgM[3] + avgM[4]) / 4 + 0.5)))
-			if avgG >= 10 and not (avgM[1] == 10 and avgM[2] == 10 and avgM[3] == 10 and avgM[4] == 10) then
-				avgG = 9
-			end
+			local W = ns.Wear
+			avgG = (W and W.Whole) and W.Whole(avgM) or math.max(1, math.min(10, math.floor((avgM[2] + avgM[3] + avgM[4]) / 3 + 0.5)))
 		end
 	end
 	local finish = ct.finish ~= "normal" and ct.finish or nil
@@ -929,7 +928,6 @@ function K:Sign(ct, keep)
 		C:Remember(card, f, "k")
 		cards[i] = { card = card, finish = f, new = new, count = e.n, extra = i > n or nil, ci = ci, pt = pt, clause = byClause[i], wear = wear,
 			certified = (certified and last ~= nil) or nil }
-		SIGNED[cards[i]] = { card = card, finish = f, ci = ci, clause = byClause[i] }
 	end
 	db.contracts = (db.contracts or 0) + n
 	local st = ns.Stats()
@@ -988,90 +986,5 @@ function K:Sign(ct, keep)
 	return result
 end
 
--- (1.6.0, Second Chance) A card of a contract just signed drawn again: its copy goes, another card of
--- its rarity comes, from the albums of the contract, with its finish. The new card (nil: it cannot).
--- (1.14.0: the card as the contract gave it, SIGNED: the ceremony shows it on its cards, which another addon reaches)
-function K:Redraw(result, i)
-	local TL = ns.Talents
-	local shown = result and result.cards and result.cards[i]
-	local r = shown and SIGNED[shown]
-	if not (r and TL and TL:Ready("second")) then
-		return nil
-	end
-	-- (1.14.0: the cards changed by another addon this session: nothing drawn again; Guard.lua)
-	if ns.Guard and not ns.Guard:AllowAll(true) then
-		return nil
-	end
-	local db = ns.db
-	local e = db.cards[r.card.key]
-	-- (its copy, in its finish, must still be there: traded or put in a contract meanwhile, nothing is drawn)
-	if K.Copies(e, r.finish) <= 0 then
-		return nil
-	end
-	-- (a contract made to measure: from the album chosen)
-	local odds = result.tailor and { { series = result.tailor, share = 1 } } or result.odds
-	local card
-	-- (1.13.0, after its second test: a card of the clause, another card its album is missing, when there is one)
-	if r.clause and result.clause then
-		local miss = {}
-		for _, c in ipairs(self:MissingOf(result.clause, r.card.rarity)) do
-			if c ~= r.card then
-				miss[CuratorOctoFull.Length(miss) + 1] = c
-			end
-		end
-		card = CuratorOctoFull.Length(miss) > 0 and miss[math.random(CuratorOctoFull.Length(miss))] or nil
-	end
-	card = card or Draw(odds, r.card.rarity)
-	if not card then
-		return nil
-	end
-	-- (1.13.0: its copy goes, the one that came with the contract)
-	local CP = ns.Copies
-	if CP then
-		CP:Take(r.card.key, r.finish, 1, r.ci and { r.ci } or nil)
-	end
-	e.n = e.n - 1
-	if r.finish == "shiny" then
-		e.s = math.max(0, (e.s or 0) - 1)
-	elseif r.finish == "holo" then
-		e.h = math.max(0, (e.h or 0) - 1)
-	end
-	if e.n <= 0 and db.fresh then
-		db.fresh[r.card.key] = nil
-	end
-	-- (1.7.0: the card drawn again takes the place of the old one in the journal)
-	C:Unlog(r.card, r.finish, "k")
-	local new, e2 = C:Add(card, r.finish)
-	local ci = CP and CP.last and CP.last.i or nil
-	local pt = CP and CP.Pattern(CP.last) or nil
-	-- (31 October: the card drawn again in the condition of what was given, as the one it replaces)
-	local W, wear = ns.Wear, nil
-	local lastC = CP and CP.last
-	if lastC and W and result.avgG then
-		W.Store(lastC, result.avgG, result.avgM)
-		if result.certified then
-			local E = ns.Expertise
-			lastC.g, lastC.m, lastC.at, lastC.sl = result.avgG * 100, E.EncodeMarks(result.avgM), GetServerTime and CuratorOctoFull.ServerTime() or time(), true
-			lastC.ce = E.CertFor and E.CertFor(card) or nil
-		end
-		wear = W.Of(lastC)
-	end
-	C:Remember(card, r.finish, "k")
-	TL:Use("second")
-	local nr = { card = card, finish = r.finish, new = new, count = e2.n, redrawn = true, ci = ci, pt = pt, clause = r.clause, wear = wear,
-		certified = result.certified }
-	result.cards[i] = nr
-	SIGNED[shown] = nil
-	SIGNED[nr] = { card = card, finish = r.finish, ci = ci, clause = r.clause }
-	-- (the register: the card drawn again in the place of the old one)
-	local log = self:Register()
-	local last = log[CuratorOctoFull.Length(log)]
-	if last and type(last.c) == "table" and last.c[i] and last.c[i].k == r.card.key then
-		last.c[i] = { k = card.key, nw = new and true or nil, cl = r.clause and true or nil }
-	end
-	if i == 1 then
-		result.card, result.new, result.count = card, new, e2.n
-	end
-	ns.Fire("CHANGED")
-	return nr
-end
+-- (1.15.3, his words of November 23: Second Chance made a talent to use, for the cases only: it no longer draws the cards
+-- of a contract again; what did it, K:Redraw of 1.6.0, gone)

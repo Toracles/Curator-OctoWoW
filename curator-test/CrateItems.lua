@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 local L = setmetatable({}, { __index = function(_, k) return ns.L[k] end })
 
@@ -10,9 +11,12 @@ local L = setmetatable({}, { __index = function(_, k) return ns.L[k] end })
 -- * a figure of the game (Restricted: the masters of the capitals; Classified: the great figures): its creature, alive;
 --   its name and its title in the language of the game (QuestieDB); where it is; its voice;
 -- * an armour (Covert): the character of the player wearing it, turning; its name (the game's), where it comes from;
---   the sound of heavy metal put down.
--- Each card is an entry: { kind ("spell", "npc", "set"), key (its own in the case), def (the case) } and what its kind
--- needs.
+--   the sound of heavy metal put down;
+-- * (1.16.0, the Weapon Case Classic) a weapon of the game (any rank, the industrial one too): its picture, its name and
+--   its tooltip the game's (in the language of the game), what it is (where it is held, its kind: the game's words); the
+--   sound of heavy metal picked up and put down.
+-- Each card is an entry: { kind ("spell", "npc", "set", "item"), key (its own in the case), def (the case) } and what
+-- its kind needs.
 -- (1.14.0, the Paladin collection redone by its author) A card may come with its picture (pic: Media/<pic>, the whole
 -- card under its frame, UI/CrateCard.lua) and the part of it the tiles of the case show (tile: { its middle from its top,
 -- 0 to 1; how much of its width }): a figure of another time of the game then (no creature of its own in it: its name and
@@ -21,6 +25,9 @@ local L = setmetatable({}, { __index = function(_, k) return ns.L[k] end })
 local CI = {}
 ns.CrateItems = CI
 
+-- (1.16.0) the part of the picture of a weapon a small card shows: its middle, all its width (the weapon on the diagonal
+-- of the card, over the band of its name)
+CI.ARMS_TILE = { 0.43, 1 }
 -- the trees of the talents of the paladin, in the order of the cards of its spells
 CI.TREES = { "Holy", "Protection", "Retribution" }
 -- the seconds between the sound of the cast of a spell and the one of what it does
@@ -45,7 +52,8 @@ local function Safe(fn, ...)
 	end
 end
 
--- The cards of a case (its key: Data/Crate*.lua), by rank (1 to 4), in the order of its data; made once. Nil: no such
+-- The cards of a case (its key: Data/Crate*.lua), by rank (1 to 4; 1.16.0: 0, the industrial one, too), in the order of
+-- its data; made once. Nil: no such
 -- case.
 function CI:Case(key)
 	self.cases = self.cases or {}
@@ -57,7 +65,17 @@ function CI:Case(key)
 	if type(def) ~= "table" then
 		return nil
 	end
-	c = { def = def, key = key, {}, {}, {}, {} }
+	c = { def = def, key = key, [0] = {}, {}, {}, {}, {} }
+	-- (1.16.0, the Weapon Case Classic) its weapons, by rank (0, the industrial one, to 4): an item of the game each, its
+	-- name and its tooltip the game's; its picture, its tile (the weapon lying, its background clear); its figure and the
+	-- light round it for its titanforged card (UI/CrateCard.lua: TitanFig)
+	for r = 0, 4 do
+		for _, a in ipairs(type(def.arms) == "table" and def.arms[r] or {}) do
+			local t = c[r]
+			t[CuratorOctoFull.Length(t) + 1] = { kind = "item", key = "i" .. a[1], id = a[1], en = a.en, def = def, pic = a.pic, tilePic = a.tilePic,
+				tile = a.tile or CI.ARMS_TILE, fig = a.fig, figGlow = a.figGlow }
+		end
+	end
 	for _, s in ipairs(def.spells or {}) do
 		local t = c[1]
 		t[CuratorOctoFull.Length(t) + 1] = { kind = "spell", key = "s" .. s[1], id = s[1], tree = s[2], cast = s[3], effect = s[4], en = s[5], def = def,
@@ -68,12 +86,16 @@ function CI:Case(key)
 		t[CuratorOctoFull.Length(t) + 1] = { kind = "npc", key = "n" .. m[1], npc = m[1], display = m[2], sound = m[3], map = m[4], master = true, def = def,
 			pic = m.pic, tile = m.tile }
 	end
-	-- (the heroes, the classified rank; the figures of the covert rank, as they are; film: its entrance, UI/CaseFilm.lua)
-	for r, list in pairs({ [3] = def.heroes, [4] = def.covert }) do
+	-- (the heroes, the classified rank; the figures of the covert rank, as they are; film: its entrance, UI/CaseFilm.lua.
+	-- 1.15.0, the Winter Veil Collection: figures of the rare rank and of the restricted one too, as the heroes)
+	-- (in the order of the ranks: the rare figures after the spells of a case that would have both) (1.15.0: fig, its
+	-- figure cut out of its picture, over the frost of Jaina: UI/CrateCard.lua)
+	for r = 1, 4 do
+		local list = ({ def.rares, def.restricted, def.heroes, def.covert })[r]
 		for _, h in ipairs(list or {}) do
 			local t = c[r]
 			t[CuratorOctoFull.Length(t) + 1] = { kind = "npc", key = "n" .. h[1], npc = h[1], display = h[2], sound = h[3], map = h.map, inst = h.inst,
-				def = def, pic = h.pic, tile = h.tile, film = h.film }
+				def = def, pic = h.pic, fig = h.fig, tile = h.tile, film = h.film }
 		end
 	end
 	for _, s in ipairs(def.sets or {}) do
@@ -107,6 +129,36 @@ local function SetName(id)
 	if type(n) == "string" and n ~= "" then
 		return n
 	end
+end
+
+-- (1.16.0) The name of an item in the language of the game (nil while the game does not know it yet).
+local function ItemName(id)
+	local n = C_Item and C_Item.GetItemNameByID and Safe(C_Item.GetItemNameByID, id)
+	if not (type(n) == "string" and n ~= "") and GetItemInfo then
+		n = Safe(GetItemInfo, id)
+	end
+	if type(n) == "string" and n ~= "" then
+		return n
+	end
+end
+CI.ItemName = ItemName
+
+-- What an item is, in the words of the game: where it is held (One-Hand, Two-Hand, Off Hand, Ranged...) and its kind
+-- (Swords, Bows, Shields...), as the game tells them at once (nil: nothing known of it).
+function CI:ItemKind(id)
+	local f = C_Item and C_Item.GetItemInfoInstant or GetItemInfoInstant
+	local _, _, sub, loc = Safe(f, id)
+	local slot = type(loc) == "string" and loc ~= "" and _G[loc] or nil
+	if type(slot) ~= "string" or slot == "" then
+		slot = nil
+	end
+	if type(sub) ~= "string" or sub == "" then
+		sub = nil
+	end
+	if slot and sub then
+		return slot .. "  ·  " .. sub
+	end
+	return slot or sub
 end
 
 -- (the game names the instances by their map once GetRealZoneText takes one: two of them told apart)
@@ -171,6 +223,8 @@ function CI:Name(e)
 		return (own and own[e.npc]) or (names.enUS and names.enUS[e.npc]) or "?"
 	elseif e.kind == "set" then
 		return SetName(e.id) or e.en or "?"
+	elseif e.kind == "item" then
+		return ItemName(e.id) or e.en or "?"
 	end
 	return "?"
 end
@@ -223,6 +277,8 @@ function CI:Sub(e)
 		return self:PlaceName(e.map, e.inst) or ""
 	elseif e.kind == "set" then
 		return self:Source(e) or ""
+	elseif e.kind == "item" then
+		return self:ItemKind(e.id) or ""
 	end
 	return ""
 end
@@ -247,6 +303,8 @@ function CI:From(e)
 		return title and (title .. "  ·  " .. place) or place
 	elseif e.kind == "set" then
 		return self:Source(e) or ""
+	elseif e.kind == "item" then
+		return self:ItemKind(e.id) or ""
 	end
 	return ""
 end
@@ -257,6 +315,18 @@ end
 local ART_W, ART_H = 492, 697
 function CI:Pic(e)
 	return e and e.pic and (ns.MEDIA .. e.pic) or nil
+end
+
+-- (1.16.0) The part of the tile of a weapon a tile of tw x th points shows: the weapon lying in the top of its texture
+-- (256 x 192 of 256 x 256), its middle kept, cut to the shape of the tile.
+function CI.ArmsTileCoords(tw, th)
+	local a = (tw or 4) / math.max(1, th or 3)
+	if a >= 4 / 3 then
+		local half = 0.75 * (4 / 3) / a / 2
+		return 0, 1, 0.375 - half, 0.375 + half
+	end
+	local half = (a / (4 / 3)) / 2
+	return 0.5 - half, 0.5 + half, 0, 0.75
 end
 
 function CI.TileCoords(tile, tw, th, spell)
@@ -285,6 +355,12 @@ function CI:Icon(e)
 		local icon = C_Spell and C_Spell.GetSpellTexture and Safe(C_Spell.GetSpellTexture, e.id)
 		if not icon and GetSpellTexture then
 			icon = Safe(GetSpellTexture, e.id)
+		end
+		return icon
+	elseif e.kind == "item" then
+		local icon = C_Item and C_Item.GetItemIconByID and Safe(C_Item.GetItemIconByID, e.id)
+		if not icon and GetItemIcon then
+			icon = Safe(GetItemIcon, e.id)
 		end
 		return icon
 	elseif e.kind == "set" then
@@ -316,6 +392,30 @@ function CI:Description(e)
 	return nil
 end
 
+-- (1.16.0, his word: « Pour les pièces d'équipements, voir le tooltips ») The tooltip of the game of a weapon, beside a
+-- frame (the card held, inspected): on its right, else on its left when the screen has no room there. False: not an
+-- item, or the game cannot show it.
+function CI:ItemTip(e, frame)
+	if not (e and e.kind == "item" and frame and GameTooltip and GameTooltip.SetItemByID) then
+		return false
+	end
+	GameTooltip:SetOwner(frame, "ANCHOR_NONE")
+	GameTooltip:ClearAllPoints()
+	local right = (frame:GetRight() or 0) + 340 < (UIParent and UIParent:GetRight() or 9999)
+	if right then
+		GameTooltip:SetPoint("LEFT", frame, "RIGHT", 18, 0)
+	else
+		GameTooltip:SetPoint("RIGHT", frame, "LEFT", -18, 0)
+	end
+	local ok = pcall(GameTooltip.SetItemByID, GameTooltip, e.id)
+	if not (ok and GameTooltip:NumLines() > 0) then
+		GameTooltip:Hide()
+		return false
+	end
+	GameTooltip:Show()
+	return true
+end
+
 -- The game asked for what it does not have yet: a spell, the pieces of an armour.
 function CI:Ask(e)
 	if not e then
@@ -328,6 +428,12 @@ function CI:Ask(e)
 	elseif e.kind == "set" and C_Item and C_Item.RequestLoadItemDataByID then
 		for _, id in ipairs(e.items or {}) do
 			Safe(C_Item.RequestLoadItemDataByID, id)
+		end
+	elseif e.kind == "item" and not ItemName(e.id) then
+		if C_Item and C_Item.RequestLoadItemDataByID then
+			Safe(C_Item.RequestLoadItemDataByID, e.id)
+		elseif GetItemInfo then
+			Safe(GetItemInfo, e.id)
 		end
 	end
 end
@@ -352,7 +458,7 @@ function CI:Play(e, owner)
 		end
 	elseif e.kind == "npc" then
 		ns.Play(e.sound)
-	elseif e.kind == "set" then
+	elseif e.kind == "set" or e.kind == "item" then
 		ns.Play(self.ARMOUR[1])
 		ns.Delay(self.ARMOUR_DELAY, function()
 			ns.Play(self.ARMOUR[2])
@@ -373,7 +479,7 @@ function CI:Find(key, word, tier)
 	end
 	local q = Plain(word)
 	local best, bestTier
-	for r = 1, 4 do
+	for r = 0, 4 do
 		if not tier or tier == r then
 			for _, e in ipairs(c[r]) do
 				local names = { Plain(self:Name(e)) }

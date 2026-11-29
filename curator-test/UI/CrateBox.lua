@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 local MEDIA = ns.MEDIA
 
@@ -72,6 +73,15 @@ local UV = {
 }
 -- the latches on its front (across it), where they meet its lid
 CB.LATCHES = { 292 / 1024, 732 / 1024 }
+-- (1.15.4, his words of November 23, 23 h 14: the souvenir package as those of CS2, « Pour la DA 3D de la caisse souvenir
+-- je veux un truc comme ça ») The shapes of a case, by its art (case:SetArt): its width, the height of its body and of its
+-- lid, its depth, in widths of its frame; its latches across its front. A case of no shape of its own as it always was;
+-- the souvenir package long and low, a case of black lacquer (Media/CrateSouv1Front, Side, Top: make_souv_case.py).
+local BASE = { cw = CW, bh = BH, lh = LH, cd = CD, latches = CB.LATCHES,
+	shadow = { -0.50, -0.31, 1.00, 0.64 }, contact = { -0.36, -0.21, 0.72, 0.44 } }
+CB.SHAPES = {
+	CrateSouv1 = { cw = 0.86, bh = 0.20, lh = 0.055, cd = 0.18, latches = { 0.095, 0.905 } },
+}
 
 local function Set(v, x, y, z)
 	v[1], v[2], v[3] = x, y, z
@@ -153,14 +163,45 @@ local function ShowLayer(L, on)
 end
 
 -------------------------------------------------------------------------------
--- The model: where each face is, for its lid and its float
+-- The model: where each face is, for its shape, its lid and its float
 -------------------------------------------------------------------------------
+-- (1.15.4) Each face of the case where its shape puts it, the case closed: its corner, its width across, its height down;
+-- its shadow and where it stands as much wider and deeper than it as those of the case of always.
+local function Lay(box)
+	local s = box.shape or BASE
+	local cw, bh, lh, cd = s.cw, s.bh, s.lh, s.cd
+	local y0 = -(bh + lh) / 2
+	local y1 = y0 + bh
+	local y2 = y1 + lh
+	box.y1, box.cd = y1, cd
+	local F = box.face
+	local function At(key, o, u, v)
+		local face = F[key]
+		if face then
+			face.o0, face.u0, face.v0 = o, u, v
+		end
+	end
+	local sh = s.shadow or { -(cw / 2 + 0.19), -(cd / 2 + 0.13), cw + 0.38, cd + 0.28 }
+	local ct = s.contact or { -(cw / 2 + 0.05), -(cd / 2 + 0.03), cw + 0.10, cd + 0.08 }
+	At("shadow", { sh[1], y0 - 0.003, sh[2] }, { sh[3], 0, 0 }, { 0, 0, sh[4] })
+	At("contact", { ct[1], y0 - 0.002, ct[2] }, { ct[3], 0, 0 }, { 0, 0, ct[4] })
+	At("front", { -cw / 2, y1, cd / 2 }, { cw, 0, 0 }, { 0, -bh, 0 })
+	At("left", { -cw / 2, y1, -cd / 2 }, { 0, 0, cd }, { 0, -bh, 0 })
+	At("right", { cw / 2, y1, cd / 2 }, { 0, 0, -cd }, { 0, -bh, 0 })
+	At("mouth", { -cw / 2, y1, -cd / 2 }, { cw, 0, 0 }, { 0, 0, cd })
+	At("lidTop", { -cw / 2, y2, -cd / 2 }, { cw, 0, 0 }, { 0, 0, cd })
+	At("lidFront", { -cw / 2, y2, cd / 2 }, { cw, 0, 0 }, { 0, -lh, 0 })
+	At("lidLeft", { -cw / 2, y2, -cd / 2 }, { 0, 0, cd }, { 0, -lh, 0 })
+	At("lidRight", { cw / 2, y2, cd / 2 }, { 0, 0, -cd }, { 0, -lh, 0 })
+	At("lidUnder", { -cw / 2, y1, cd / 2 }, { cw, 0, 0 }, { 0, 0, -cd })
+end
+
 local function Place(box)
 	local a = OPEN * box.lidK
 	local sa, ca = math.sin(a), math.cos(a)
 	local lift = (box.lift or 0) + (box.dropLift or 0)
 	-- (the hinge of the lid, at the back of its seam: a point of the lid turned about it, the front of the lid rising)
-	local hy, hz = Y1, -CD / 2
+	local hy, hz = box.y1 or Y1, -(box.cd or CD) / 2
 	for _, face in ipairs(box.faces) do
 		local o0, u0, v0 = face.o0, face.u0, face.v0
 		if face.lid and a > 0 then
@@ -428,6 +469,8 @@ function CB.New(parent, width)
 	for k, fn in pairs(CB.methods) do
 		f[k] = fn
 	end
+	-- (1.15.4: each face where the shape of the case puts it)
+	Lay(f)
 	-- where each cell rests: where the case at rest puts it
 	Paint(f, true)
 	Paint(f)
@@ -452,6 +495,8 @@ function M:SetArt(art)
 		return
 	end
 	self.art = art
+	-- (1.15.4: the shape of its art, the souvenir package long and low; any other as it always was)
+	self:SetShape(art and CB.SHAPES[art] or nil)
 	for _, face in ipairs(self.faces) do
 		for _, L in ipairs(face.layers) do
 			if L.role then
@@ -463,6 +508,26 @@ function M:SetArt(art)
 			end
 		end
 	end
+	Paint(self)
+end
+
+-- (1.15.4) Its shape (CB.SHAPES: one of them; nil, the case of always): each face laid again, where each of its cells
+-- rests found again as the case at rest puts it (as it was made: seen from its view of rest, shut, still).
+function M:SetShape(shape)
+	if self.shape == shape then
+		return
+	end
+	self.shape = shape
+	Lay(self)
+	local yaw, pitch, lid, lift, drop, glint = self.yaw, self.pitch, self.lidK, self.lift, self.dropLift, self.glint
+	if self.flat then
+		self.yaw, self.pitch = 0, 0.30
+	else
+		self.yaw, self.pitch = CB.YAW, CB.PITCH
+	end
+	self.lidK, self.lift, self.dropLift, self.glint = 0, 0, nil, nil
+	Paint(self, true)
+	self.yaw, self.pitch, self.lidK, self.lift, self.dropLift, self.glint = yaw, pitch, lid, lift, drop, glint
 	Paint(self)
 end
 
@@ -513,7 +578,7 @@ end
 function M:LatchScreen(i)
 	Matrix(self)
 	Place(self)
-	return Point(self, self.face.front, CB.LATCHES[i or 1], 0.02)
+	return Point(self, self.face.front, ((self.shape and self.shape.latches) or CB.LATCHES)[i or 1], 0.02)
 end
 
 function M:MouthScreen()

@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 local L = setmetatable({}, { __index = function(_, k) return ns.L[k] end })
 local MEDIA = ns.MEDIA
@@ -288,7 +289,8 @@ local function TabText(mode)
 	elseif mode == "quests" then
 		return L["Quests of the day, the week and the month, of the dungeons, the raids and PvP. They give experience and boosters."]
 	elseif mode == "talents" then
-		return string.format(L["From level %d, choose one of the five specializations for your account: each collector level gives a point to place in its talent tree."], ns.Talents and ns.Talents.CHOOSE or 5)
+		-- (1.15.1: the three trees, used at the same time)
+		return string.format(L["From level %d, each collector level gives a talent point to place in the three trees, used at the same time: the Explorator, the Bounty Hunter and the Gambler."], ns.Talents and ns.Talents.CHOOSE or 5)
 	elseif mode == "inns" then
 		-- (1.8.0)
 		return L["Talk to the innkeepers: a stamp a day on your loyalty card, a visa for each inn in your travel passport, and the loyalty of each innkeeper. Seven stamps make a booster."]

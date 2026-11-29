@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 local L = setmetatable({}, { __index = function(_, k) return ns.L[k] end })
 local C = ns.Collection
@@ -13,11 +14,11 @@ ns.Achievements = AC
 -- (1.14.0, after the test of the cases, his word: the PvP gone until its rework, its achievements with it, those of its
 -- quests among the quests; the cases, a category of their own; the secret ones, "?" and their riddle, a category of
 -- their own, out of the feats)
-AC.CATEGORIES = { "boosters", "collection", "rarity", "finish", "albums", "bestiary", "contracts", "adventure", "quests", "cases", "social", "feats", "secret" }
+AC.CATEGORIES = { "boosters", "collection", "rarity", "finish", "albums", "bestiary", "contracts", "adventure", "quests", "cases", "veil", "social", "feats", "secret" }
 AC.LABEL = {
 	boosters = "Boosters", collection = "Collection", rarity = "Rarities", finish = "Finishes", albums = "Albums",
 	bestiary = "Bestiary", contracts = "Contracts", adventure = "Adventure", quests = "Quests", pvp = "PvP", social = "Social", feats = "Feats",
-	cases = "Cases", secret = "Secret",
+	cases = "Cases", secret = "Secret", veil = "Winter Veil",
 }
 
 -- The icons: an icon of the game, or a texture of the addon's media (its crop, its colour).
@@ -230,11 +231,12 @@ local function Feat(id, pts, name, icon, desc)
 		desc = function() return L[desc] end })
 end
 Feat("lucky", 10, "Beginner's luck", { "Gem5" }, "A legendary card or better in your first 10 boosters.")
-Feat("double", 25, "Double", ICON.shiny, "Two cards with a finish (thunderforged, titanforged) in the same booster.")
+-- (1.15.1, his words of November 20: the thunderforged ones no longer come; the corrupted ones of the events count too)
+Feat("double", 25, "Double", ICON.shiny, "Two cards with a finish (titanforged, corrupted) in the same booster.")
 Feat("pity", 5, "At last!", { "Gem4" }, "The epic card of the guarantee, after 11 boosters without one.")
 -- (1.2: no more epic card sure to come; shown only to those who earned it)
 AC.byId.pity.onlyEarned = true
-Feat("jackpot", 50, "Jackpot", ICON.holo, "A legendary card or better with a finish (thunderforged, titanforged), in a booster.")
+Feat("jackpot", 50, "Jackpot", ICON.holo, "A legendary card or better with a finish (titanforged, corrupted), in a booster.")
 
 -- The trades (0.22): the players traded with, a gift, a card looked for that came, a mythic card traded.
 Later(function()
@@ -362,6 +364,11 @@ Last(function()
 		{ "all", 100, "Every legend", function(sn) return sn.rarSize[5] end, function() return L["Every legendary card."] end } })
 	More("r6", { { 25, 50, "Mythographer" }, { 50, 50, "Olympus" } })
 	More("s", { { 100, 25, "Thunderstruck" }, { 250, 50, "Eye of the storm" } })
+	-- (1.15.1, his words of November 20: « Les forgés par la foudre ne sont plus dropable nul part »: their achievements
+	-- shown only to those who earned them, kept by them)
+	for _, a in ipairs(AC.GROUPS.s.list) do
+		a.onlyEarned = true
+	end
 	More("h", { { 25, 25, "Chosen of the titans" }, { 50, 50, "Heir of the titans" } })
 	More("k", { { 100, 25, "Magistrate" }, { 250, 50, "High chancellor" } })
 	More("f", { { 100, 25, "Treasure seeker" }, { 250, 50, "Nothing escapes me" } })
@@ -1029,10 +1036,11 @@ After1110(function()
 	end
 	local RUBY = { "Ruby" }
 	-- (1.13.0, after its second test: ten times as many, the economy redone; 1 000, 10 000 and 50 000 before, their ids
-	-- as they were, so that those earned stay)
+	-- as they were, so that those earned stay. 1.15.0, his word: the rubies ten times again, the rubies earned too; 10 000,
+	-- 100 000 and 500 000 before. The rubies spent as they were: the prices did not move.)
 	Steps("adventure", "rbe", RUBY, {
-		{ 10000, 10, "A Handful of Rubies", nil, "rbe:1000" }, { 100000, 25, "Ruby Hoard", nil, "rbe:10000" },
-		{ 500000, 50, "A Dragon's Hoard", nil, "rbe:50000" },
+		{ 100000, 10, "A Handful of Rubies", nil, "rbe:1000" }, { 1000000, 25, "Ruby Hoard", nil, "rbe:10000" },
+		{ 5000000, 50, "A Dragon's Hoard", nil, "rbe:50000" },
 	}, St("rubyEarned"), Text("Rubies earned: %d"), "Rubies earned")
 	Steps("adventure", "rbs", RUBY, {
 		{ 10000, 10, "Big Spender", nil, "rbs:1000" }, { 100000, 25, "Patron of the Collectors", nil, "rbs:10000" },
@@ -1094,33 +1102,36 @@ end
 -- (1.14.0) The summits of the five trees of the talents (Talents.lua): the first time each works, its achievement and
 -- its title of prestige. Last of all.
 local after1140 = {}
-AC.TALENTS = { "tTerra", "tExped", "tHead", "tLegend", "tWheel", "tGrand", "tOrder", "tBaron", "tChef", "tConserv" }
+-- (1.15.1, the trees redone: three of them, Talents.lua) Those of the talents gone stay where they are, for the bits of the
+-- others, seen only by a collection that has them; Gold Rush, the summit of the Explorator, comes after the discovery of
+-- the Weapon Case Classic (after1151).
+AC.TALENTS = { "tTerra", "tRush", "tLegend", "tWheel" }
 after1140[1] = function()
-	local function Talent(id, name, icon, desc)
-		return Def({ id = id, cat = "feats", pts = 25, name = name, icon = icon, goal = 1,
+	local function Talent(id, name, icon, desc, gone)
+		return Def({ id = id, cat = "feats", pts = 25, name = name, icon = icon, goal = 1, onlyEarned = gone or nil,
 			value = function(_, db) return db.stats[id] and 1 or 0 end,
 			desc = function() return L[desc] end })
 	end
 	Talent("tTerra", "Pathfinder", { "Interface\\Icons\\Spell_Nature_SpiritArmor" },
-		"A card from Terra Incognita, a summit of the Cartographer.")
+		"A card from Terra Incognita, a talent of the Explorator.")
 	Talent("tExped", "Expedition Leader", { "Interface\\Icons\\INV_Misc_Spyglass_03" },
-		"An epic card or better found during an Expedition, a summit of the Cartographer.")
+		"An epic card or better found during an Expedition, a summit of the Cartographer.", true)
 	Talent("tHead", "Headhunter", { "Interface\\Icons\\INV_Misc_Bone_HumanSkull_01" },
-		"A card from the Contract of the Day, a summit of the Bounty Hunter.")
+		"A card from the Contract of the Day, a summit of the Bounty Hunter.", true)
 	Talent("tLegend", "Legend Slayer", { "Interface\\Icons\\INV_Misc_Head_Dragon_Red" },
-		"A card from a Legendary Head, a summit of the Bounty Hunter.")
+		"A card or a booster of a dungeon from a Legendary Head, a summit of the Bounty Hunter.")
 	Talent("tWheel", "Darling of the Faire", { "Interface\\Icons\\INV_Misc_Ticket_Tarot_Stack_01" },
 		"The Darkmoon Wheel stopped on the booster of a dungeon, a summit of the Gambler.")
 	Talent("tGrand", "High Roller", { "Interface\\Icons\\Spell_Arcane_Arcane04" },
-		"A booster of legend from the Great Game, a summit of the Gambler.")
+		"A booster of legend from the Great Game, a summit of the Gambler.", true)
 	Talent("tOrder", "Fixer", { "Interface\\Icons\\INV_Letter_09" },
-		"A card from a Special Order, a summit of the Smuggler.")
+		"A card from a Special Order, a summit of the Smuggler.", true)
 	Talent("tBaron", "Baron of Booty Bay", { "Interface\\Icons\\INV_Jewelry_Ring_03" },
-		"A card of the stall of the reseller at the price he buys it back, a summit of the Smuggler.")
+		"A card of the stall of the reseller at the price he buys it back, a summit of the Smuggler.", true)
 	Talent("tChef", "Master Restorer", { "Interface\\Icons\\INV_Enchant_ShardBrilliantLarge" },
-		"A copy restored to 10 by a Masterpiece, a summit of the Archivist.")
+		"A copy restored to 10 by a Masterpiece, a summit of the Archivist.", true)
 	Talent("tConserv", "Grand Conservator", { "Interface\\Icons\\Spell_Holy_MindSooth" },
-		"A 10 from an appraisal of the Grand Conservator, a summit of the Archivist.")
+		"A 10 from an appraisal of the Grand Conservator, a summit of the Archivist.", true)
 end
 -- (1.14.0, after its test, his word: the innkeeper redone) The leads followed to their card, the dishes of the day
 -- tasted, the rest of the collector (Tavern.lua, Lodging.lua): after the summits, last of all (the bits of the others
@@ -1234,16 +1245,20 @@ after1140[4] = function()
 		local w = { rank = {}, thunder = 0, titan = 0, ten = 0 }
 		local CS = ns.Cases
 		for _, x in ipairs((CS and CS.Won and CS:Won()) or {}) do
-			local r = tonumber(x.r) or 0
+			-- (1.15.0: those come in a trade that wait their quarantine, counted once free, as the cards of the boosters:
+			-- Cases.lua, CS.Held)
+			local r = (CS.Held and CS.Held(x) == "locked") and 0 or (tonumber(x.r) or 0)
 			for k = 1, r do
 				w.rank[k] = (w.rank[k] or 0) + 1
 			end
-			if x.f == "thunder" then
+			if r == 0 then
+				-- (waits)
+			elseif x.f == "thunder" then
 				w.thunder = w.thunder + 1
 			elseif x.f == "titan" then
 				w.titan = w.titan + 1
 			end
-			if x.ap and tonumber(x.g) == 10 then
+			if r > 0 and x.ap and tonumber(x.g) == 10 then
 				w.ten = w.ten + 1
 			end
 		end
@@ -1257,7 +1272,7 @@ after1140[4] = function()
 		if not (CS and CS.Progress) then
 			return 0, 20
 		end
-		local got, all = CS:Progress(ns.Discovery and ns.Discovery.CASE or nil)
+		local got, all = CS:Progress(ns.Discovery and ns.Discovery.CASE or nil, true)
 		return tonumber(got) or 0, math.max(1, tonumber(all) or 20)
 	end
 	-- the cases
@@ -1297,7 +1312,8 @@ after1140[4] = function()
 		value = function() return (Collection()) end,
 		goalOf = function() return CuratorOctoFull.Select(2, Collection()) end,
 		desc = function() return L["Every card of the Paladin Collection, the weapons of legend aside."] end })
-	Def({ id = "cthunder", cat = "cases", pts = 10, name = "Case Struck by Lightning", icon = { "Interface\\Icons\\Spell_Nature_Lightning" }, goal = 1,
+	-- (1.15.1: the thunderforged ones no longer come: only for those who earned it)
+	Def({ id = "cthunder", cat = "cases", pts = 10, name = "Case Struck by Lightning", icon = { "Interface\\Icons\\Spell_Nature_Lightning" }, goal = 1, onlyEarned = true,
 		value = function(sn) return math.min(1, Won(sn).thunder) end,
 		desc = function() return L["A thunderforged card out of a case."] end })
 	Def({ id = "ctitan", cat = "cases", pts = 25, name = "Forged in the Case", icon = { "Interface\\Icons\\INV_Enchant_ShardPrismaticLarge" }, goal = 1,
@@ -1500,6 +1516,255 @@ after1140[5] = function()
 		desc = function() return L["A mark left on a card by the work of an enchanter."] end })
 end
 
+-- (1.15.0, his words of November 12, 0 h 57: « C'est parfait pour moi ! ») The Winter Veil (Discovery.lua: ns.Veil): its gifts,
+-- its tree, its cases and its quests, and its secret ones; an event: once it is over, only for those who earned them. After
+-- every other one, last of all (the bits of the others where they were).
+after1140[6] = function()
+	local PRESENT = { "Interface\\Icons\\INV_Holiday_Christmas_Present_01" }
+	local PRESENT2 = { "Interface\\Icons\\INV_Holiday_Christmas_Present_02" }
+	local PRESENT3 = { "Interface\\Icons\\INV_Holiday_Christmas_Present_03" }
+	local WRAP = { "Interface\\Icons\\INV_Holiday_Christmas_Wrapping_01" }
+	local SNOW = { "Interface\\Icons\\Spell_Frost_FrostShock" }
+	local TREE = { "VeilTreeIcon" }
+	local RUBY = { "Interface\\Icons\\INV_Misc_Gem_Ruby_01" }
+	local V = ns.Veil
+	local function St(key)
+		return V and V:Stat(key) or 0
+	end
+	local function Flag(key)
+		local v = V and V:Db()
+		return (v and v.st[key]) and 1 or 0
+	end
+	-- (1.15.3, 14 h 02) the gifts sent: only those given for good, never one sealed then taken back (Discovery.lua:
+	-- V:ForGood)
+	local function Given(key)
+		local t = V and V.ForGood and V:ForGood()
+		return t and tonumber(t[key]) or 0
+	end
+	local list = {}
+	local function D(t)
+		t.cat = t.cat or "veil"
+		t.veil = true
+		local a = Def(t)
+		list[CuratorOctoFull.Length(list) + 1] = a
+		return a
+	end
+	local function S(prefix, icon, tiers, value, desc, title)
+		local g = Steps("veil", prefix, icon, tiers, value, desc, title)
+		for _, a in ipairs(g.list) do
+			a.veil = true
+			list[CuratorOctoFull.Length(list) + 1] = a
+		end
+		return g
+	end
+	-- its gifts
+	S("wvsent", PRESENT, { { 1, 10, "First Parcel" }, { 5, 10, "Greatfather Winter's Helper" }, { 15, 25, "Greatfather Winter Himself" } },
+		function() return Given("sent") end,
+		function(a) return a.goal == 1 and L["A gift of the Winter Veil sent."] or string.format(L["Gifts of the Winter Veil sent: %d"], a.goal) end,
+		"Gifts sent")
+	D({ id = "wvfriends", pts = 25, name = "Nobody Forgotten", icon = PRESENT2, goal = 5,
+		value = function() return Given("friends") end,
+		desc = function() return string.format(L["Gifts sent to %d different friends."], 5) end })
+	D({ id = "wvfull", pts = 10, name = "A Full Sack", icon = PRESENT3, goal = 1,
+		value = function() return Given("full") end,
+		desc = function() return string.format(L["A gift holding %d things sent."], 5) end })
+	-- (his words of November 12, 8 h 35: the block of ice gone; the most precious chest of the game instead)
+	D({ id = "wvlegend", pts = 25, name = "A Parcel of Legend", icon = { "Interface\\Icons\\INV_Box_02" }, goal = 1,
+		value = function() return Given("legend") end,
+		desc = function() return L["A gift sent in the Chest of Ahn'Qiraj."] end })
+	D({ id = "wvfx10", pts = 10, name = "Fireworks Galore", icon = { "Interface\\Icons\\INV_Misc_MissileSmall_Red" }, goal = 1,
+		value = function() return Given("fx10") end,
+		desc = function() return string.format(L["A gift sent with %d effects of opening."], 10) end })
+	-- (1.15.3, his words of November 23, 14 h 02: « Améliore aussi les hauts fait ») its letters, its Christmas Market, its
+	-- pallets and its buffs given (Discovery.lua: V:Seal, their counters)
+	S("wvletter", { "Interface\\Icons\\INV_Misc_Note_01" }, { { 1, 10, "Dear Friend" }, { 5, 25, "A Faithful Correspondent" } },
+		function() return Given("letters") end,
+		function(a) return a.goal == 1 and L["A gift sent with a letter."] or string.format(L["Gifts sent with a letter: %d"], a.goal) end,
+		"Letters sent")
+	S("wvgoods", { "Interface\\Icons\\INV_Misc_Bag_10" }, { { 1, 10, "Christmas Shopping" }, { 10, 25, "Regular of the Christmas Market" } },
+		function() return Given("goods") end,
+		function(a)
+			return a.goal == 1 and L["A good of the Christmas Market given."] or string.format(L["Goods of the Christmas Market given: %d"], a.goal)
+		end, "Goods of the Christmas Market given")
+	D({ id = "wvpallet", pts = 25, name = "A Whole Pallet", icon = { "PalletIcon" }, goal = 1,
+		value = function() return math.min(1, Given("pallets")) end,
+		desc = function() return L["A pallet given in a gift."] end })
+	S("wvbuffs", { "Interface\\Icons\\INV_Misc_Ticket_Tarot_Stack_01" }, { { 1, 10, "A Stroke of Luck" }, { 10, 25, "Bringer of Luck" } },
+		function() return Given("buffs") end,
+		function(a) return a.goal == 1 and L["A buff given in a gift."] or string.format(L["Buffs given in gifts: %d"], a.goal) end,
+		"Buffs given")
+	S("wvgiven", RUBY, { { 100000, 25, "An Open Hand" }, { 1000000, 50, "Heart of Gold" } },
+		function() return Given("given") end,
+		function(a) return string.format(L["Rubies given in gifts: %s"], ns.Rubies and ns.Rubies.Amount and ns.Rubies.Amount(a.goal, 12) or ns.Num(a.goal)) end, "Rubies given")
+	S("wvgot", WRAP, { { 1, 10, "Under the Tree" }, { 5, 25, "Much Awaited" } },
+		function() return St("got") end,
+		function(a) return a.goal == 1 and L["A gift received under your tree."] or string.format(L["Gifts received under your tree: %d"], a.goal) end,
+		"Gifts received")
+	D({ id = "wvxmas", pts = 10, name = "Patience Rewarded", icon = PRESENT, goal = 1,
+		value = function() return Flag("xmas") end,
+		desc = function() return L["A gift opened on December 25."] end })
+	-- (1.15.3) the gifts opened; a buff of a friend used
+	D({ id = "wvopened", pts = 25, name = "A Mountain of Paper", icon = WRAP, goal = 10,
+		value = function() return St("opened") end,
+		desc = function() return string.format(L["Gifts opened: %d"], 10) end })
+	D({ id = "wvbuffused", pts = 10, name = "Luck Is With Me", icon = { "Interface\\Icons\\INV_Misc_Book_09" }, goal = 1,
+		value = function() return math.min(1, St("buffsUsed")) end,
+		desc = function() return L["A buff received in a gift, used."] end })
+	-- its trees (his words of November 12, 8 h 17: the trees the game has, its decorations gone)
+	D({ id = "wvtree", pts = 25, name = "An Exceptional Tree", icon = TREE, goal = 1,
+		value = function()
+			for _, it in ipairs(V and V.CATS.tree or {}) do
+				if it.price >= 150000 and V:Owned(it.id) > 0 then
+					return 1
+				end
+			end
+			return 0
+		end,
+		desc = function() return string.format(L["A tree of %s rubies or more."], ns.Num(150000)) end })
+	D({ id = "wvkings", pts = 50, name = "The Tree of Kings", icon = { "Interface\\Icons\\Spell_Holy_HolyBolt" }, goal = 1,
+		value = function() return (V and (V:Owned("t12") > 0 or V:Owned("t13") > 0)) and 1 or 0 end,
+		desc = function() return L["The great tree of Ironforge or of Orgrimmar."] end })
+	D({ id = "wvtrees", pts = 50, name = "All the Firs of Azeroth", icon = TREE,
+		value = function()
+			local n = 0
+			for _, it in ipairs(V and V.CATS.tree or {}) do
+				n = n + ((V:Owned(it.id) > 0) and 1 or 0)
+			end
+			return n
+		end,
+		goalOf = function()
+			return math.max(1, CuratorOctoFull.Length((V and V.CATS.tree or {})))
+		end,
+		desc = function() return string.format(L["Every tree of the Winter Veil: %d"], CuratorOctoFull.Length((V and V.CATS.tree or {}))) end })
+	-- its cases and its quests
+	S("wvopen", { "CrateVeil1Top", { 0.209, 0.791, 0, 0.582 } }, { { 1, 5, "Merry Winter Veil" }, { 10, 10, "Merrier Winter Veil" }, { 50, 25, "Merriest Winter Veil" } },
+		function() return St("cases") end,
+		function(a) return a.goal == 1 and L["A case of the Winter Veil opened."] or string.format(L["Cases of the Winter Veil opened: %d"], a.goal) end,
+		"Cases of the Winter Veil opened")
+	D({ id = "wvfrost", pts = 50, name = "Eternal Frost", icon = SNOW, goal = 1,
+		value = function() return Flag("frost100") end,
+		desc = function() return L["A card frosted at 100 %% out of a case."] end })
+	D({ id = "wvall", pts = 50, name = "The Whole Winter Veil", icon = { "CrateVeil1Top", { 0.209, 0.791, 0, 0.582 } },
+		value = function()
+			local CS = ns.Cases
+			return CS and CS.Progress and (tonumber((CS:Progress("veil1", true))) or 0) or 0
+		end,
+		goalOf = function()
+			local CS = ns.Cases
+			local _, all = CS and CS.Progress and CS:Progress("veil1")
+			return math.max(1, tonumber(all) or 19)
+		end,
+		desc = function() return L["Every card of the Winter Veil Collection, the weapon of legend aside."] end })
+	S("wvquest", SNOW, { { 10, 10, "Spirit of the Winter Veil" }, { 25, 25, "Heart of the Winter Veil" }, { 50, 50, "Soul of the Winter Veil" } },
+		function(_, db) return Stat(db, "q_veil") end,
+		function(a) return string.format(L["Quests of the Winter Veil completed: %d"], a.goal) end, "Quests of the Winter Veil")
+	-- its secrets
+	local function Secret(id, pts, name, icon, desc, hint, value)
+		return D({ id = id, cat = "feats", pts = pts, name = name, icon = icon, goal = 1, secret = true, hint = hint,
+			value = value, desc = function() return L[desc] end })
+	end
+	Secret("wvearly", 10, "Not Before the 25th!", PRESENT, "A gift you tried to open before December 25.", "Too impatient.",
+		function() return Flag("early") end)
+	Secret("wvoneruby", 10, "Nothing but a Ruby", RUBY, "A gift holding a single ruby sent.", "Small but sincere.",
+		function() return Given("oneRuby") end)
+	Secret("wvmidnight", 25, "Midnight Sharp", { "Interface\\Icons\\INV_Misc_PocketWatch_01" },
+		"A gift opened between midnight and five past on December 25.", "The first second of Christmas.",
+		function() return Flag("midnight") end)
+	-- (his words of November 12, 8 h 35: the effects are the spells of the game; the laughs were not: the red and the green
+	-- of the Winter Veil instead, its two fireworks)
+	Secret("wvcolors", 10, "Red and Green", { "Interface\\Icons\\INV_Misc_MissileSmall_Green" },
+		"A gift opened to a red firework and a green firework.", "The colors of the Winter Veil.",
+		function() return Flag("colors") end)
+	for _, a in ipairs(list) do
+		a.event = "veil"
+	end
+	AC.VEIL = list
+end
+
+-- (1.15.1, his words of November 18, 22 h 12: « créer un onglet, avec des quêtes, haut fait, etc », « avec les haut fait
+-- l'onglet « découverte de la caisse d'arme classic » ») The discovery of the Weapon Case Classic (Discovery.lua:
+-- ns.ArmsDiscovery): its quests, its cases opened, its collection, its covert cards; an event (a case of it each, his
+-- choice of the same evening; earned while it lasts, Achievements.lua: AC:Earnable; once it is over, only for those who
+-- earned them). After the albums of 1.15.0, last of all (the bits of the others where they were).
+local after1151 = {}
+after1151[1] = function()
+	local CASE = { "CrateArms1Top", { 0.209, 0.791, 0, 0.582 } }
+	local KEY = { "Interface\\Icons\\INV_Misc_Key_11" }
+	local SWORD = { "Interface\\Icons\\INV_Sword_27" }
+	local list = {}
+	local function Keep(a)
+		a.event = "arms"
+		list[CuratorOctoFull.Length(list) + 1] = a
+		return a
+	end
+	local function Collection()
+		local CS = ns.Cases
+		if not (CS and CS.Progress) then
+			return 0, 40
+		end
+		local got, all = CS:Progress("arms1", true)
+		return tonumber(got) or 0, math.max(1, tonumber(all) or 40)
+	end
+	-- its quests
+	local g = Steps("quests", "qarms", SWORD, {
+		{ 1, 10, "Fresh Recruit" }, { 10, 10, "Weapon Bearer" }, { 25, 25, "Man-at-Arms" }, { 50, 25, "Weapon Master" },
+		{ 100, 50, "Lord of the Armory" },
+	}, function(_, db)
+		return Stat(db, "q_arms")
+	end, function(a)
+		return string.format(L["Quests of the discovery of the Weapon Case Classic completed: %d"], a.goal)
+	end, "Quests of the Weapon Case Classic")
+	for _, a in ipairs(g.list) do
+		Keep(a)
+	end
+	-- its cases opened
+	g = Steps("cases", "aopen", KEY, {
+		{ 1, 5, "First Draw" }, { 10, 10, "Stocked Armory" }, { 50, 25, "Quartermaster" },
+	}, function()
+		local CS = ns.Cases
+		return CS and CS.Opened and CS:Opened("arms1") or 0
+	end, function(a)
+		return a.goal == 1 and L["A Weapon Case Classic opened."] or string.format(L["Weapon Cases Classic opened: %d"], a.goal)
+	end, "Weapon Cases Classic opened")
+	for _, a in ipairs(g.list) do
+		Keep(a)
+	end
+	-- its collection
+	Keep(Def({ id = "acoll:10", cat = "cases", pts = 10, name = "Weapon Rack", icon = CASE, goal = 10,
+		value = function() return (Collection()) end,
+		desc = function() return string.format(L["%d different cards of the Weapon Case Classic Collection."], 10) end }))
+	Keep(Def({ id = "acoll:25", cat = "cases", pts = 25, name = "Arsenal", icon = CASE, goal = 25,
+		value = function() return (Collection()) end,
+		desc = function() return string.format(L["%d different cards of the Weapon Case Classic Collection."], 25) end }))
+	Keep(Def({ id = "acollall", cat = "cases", pts = 50, name = "The Whole Armory", icon = CASE,
+		value = function() return (Collection()) end,
+		goalOf = function() return CuratorOctoFull.Select(2, Collection()) end,
+		desc = function() return L["Every card of the Weapon Case Classic Collection, the weapons of legend aside."] end }))
+	-- a card of the Covert rank or better out of it
+	Keep(Def({ id = "acovert", cat = "cases", pts = 25, name = "Covert Operations", icon = { "Gem6" }, goal = 1,
+		value = function()
+			local CS = ns.Cases
+			for _, x in ipairs((CS and CS.Won and CS:Won()) or {}) do
+				local held = CS.Held and CS.Held(x) == "locked"
+				if type(x) == "table" and x.c == "arms1" and not held and (tonumber(x.r) or 0) >= 4 then
+					return 1
+				end
+			end
+			return 0
+		end,
+		desc = function() return L["A card of the Covert rank or better, out of a Weapon Case Classic."] end }))
+	AC.ARMS = list
+end
+
+-- (1.15.1, the trees of the talents redone, his word of November 19: the Explorator) Gold Rush, the summit of his tree: a
+-- booster earned during it, the first time (Talents.lua: TL:WorldBoosters), its achievement and its title of prestige.
+-- After the discovery of the Weapon Case Classic (the bits of the others where they were).
+after1151[2] = function()
+	Def({ id = "tRush", cat = "feats", pts = 25, name = "Gold Seeker", icon = { "Interface\\Icons\\INV_Misc_Coin_02" }, goal = 1,
+		value = function(_, db) return db.stats.tRush and 1 or 0 end,
+		desc = function() return L["A booster earned during a Gold Rush, a summit of the Explorator."] end })
+end
+
 After1131(function()
 	Def({ id = "kclause", cat = "contracts", pts = 10, name = "Collector's clause", icon = { "Interface\\Icons\\INV_Scroll_03" }, goal = 1,
 		value = function(_, db) return math.min(1, tonumber(db.stats.kClause) or 0) end,
@@ -1508,6 +1773,85 @@ After1131(function()
 		value = function(_, db) return tonumber(db.stats.kClause) or 0 end,
 		desc = function() return L["25 cards your albums were missing, from contracts of their copies alone."] end })
 end)
+-- (1.15.5, his words of November 24, 15 h 28: « ajout dans tour de force des haut fait concernant les cartes souvenir »)
+-- The feats of the souvenirs (Souvenirs.lua): the souvenir packages opened, the lives of the souvenirs, a Classified one,
+-- the card of the streamer, a souvenir appraised 10, the luck of the bonus roll. Among the feats; after every achievement
+-- of before, last of all (the bits of the others where they were). Out of the player's own packages: a souvenir that
+-- came from another player (a trade, the Exchange) counts for none of them (their counters kept as the packages open and
+-- the souvenirs are appraised, Souvenirs.lua: SV:Open, SV:Appraise; the souvenirs of before, as they are kept).
+local after1155 = {}
+after1155[1] = function()
+	-- (mine, out of my own packages: never one that came from another player)
+	local function Own(test)
+		local SV = ns.Souvenirs
+		local c = SV and SV:Db()
+		for _, w in ipairs(c and c.won or {}) do
+			if type(w) == "table" and not w.o and test(w, SV) then
+				return true
+			end
+		end
+		return false
+	end
+	-- the different lives of my souvenirs: those of the packages opened (Souvenirs.lua: svDays), those kept of before
+	local function Lives(db)
+		local seen, n = {}, 0
+		local function See(d)
+			d = tonumber(d)
+			if d and not seen[d] then
+				seen[d] = true
+				n = n + 1
+			end
+		end
+		local st = type(db.stats) == "table" and db.stats or {}
+		for d in pairs(type(st.svDays) == "table" and st.svDays or {}) do
+			See(d)
+		end
+		Own(function(w)
+			See(w.d)
+			return false
+		end)
+		return n
+	end
+	Steps("feats", "svopen", { "SouvMedal" }, {
+		{ 1, 10, "Front Row" }, { 10, 25, "Season Ticket" }, { 50, 50, "Superfan" },
+	}, function(_, db)
+		return Stat(db, "souvenirsOpened")
+	end, function(a)
+		return a.goal == 1 and L["A souvenir package opened."] or string.format(L["Souvenir packages opened: %d"], a.goal)
+	end, "Souvenir packages opened")
+	Steps("feats", "svlive", { "Interface\\Icons\\Spell_Holy_MindVision" }, {
+		{ 3, 10, "Regular Viewer" }, { 10, 25, "Faithful Viewer" },
+	}, function(_, db)
+		return Lives(db)
+	end, function(a)
+		return string.format(L["Souvenirs of %d different lives."], a.goal)
+	end, "Lives of your souvenirs")
+	Def({ id = "svclass", cat = "feats", pts = 25, name = "Classified Memory", icon = { "Gem4", nil, { 1, 0.6, 0.86 } }, goal = 1,
+		value = function(_, db)
+			return (Stat(db, "souvBest") >= 5 or Own(function(w) return (tonumber(w.g) or 0) >= 5 end)) and 1 or 0
+		end,
+		desc = function() return L["A Classified souvenir or better, out of a souvenir package."] end })
+	-- (28 November, his words: « y'a des cartes hudson qui ont été drop avec un taux de drop trop haut [...] je veux que
+	-- c'est carte soit mis en qualité Industriel. Puis la nouvelle carte Hudson soit en secret »: the Secret one only,
+	-- Souvenirs.lua: SV.HUDSON_SECRET; those of before, Industrial, count for none)
+	Def({ id = "svstreamer", cat = "feats", pts = 50, name = "The Streamer's Own", icon = { "Gem6" }, goal = 1,
+		value = function(_, db)
+			return (Stat(db, "souvenirStreamer") > 0
+				or Own(function(w, SV) return w.s == SV.HUDSON and (tonumber(w.g) or 0) >= SV.TOP end)) and 1 or 0
+		end,
+		desc = function() return L["The card of the streamer, out of a souvenir package."] end })
+	Def({ id = "svmint", cat = "feats", pts = 25, name = "Untouched Memory", icon = { "Interface\\Icons\\INV_Misc_Gem_Diamond_02" }, goal = 1,
+		value = function(_, db)
+			return (Stat(db, "souvMint") > 0 or Own(function(w) return w.ap == true and (tonumber(w.ag) or 0) >= 10 end)) and 1 or 0
+		end,
+		desc = function() return L["A souvenir appraised 10 at a banker."] end })
+	Def({ id = "svluck", cat = "feats", pts = 25, name = "The Lucky Reel", icon = { "Interface\\Icons\\INV_Misc_Ticket_Tarot_Stack_01" }, goal = 1,
+		value = function(_, db)
+			return Stat(db, "souvLuck") > 0 and 1 or 0
+		end,
+		desc = function() return L["The rarest bonus roll of a souvenir package: a buff of luck in the boosters and the cases."] end })
+end
+
 After1130(function()
 	-- (its players: the cards of the event brought from WoW Classic with the gift code of the website, Gifts.lua)
 	Def({ id = "hardcup", gone = true })
@@ -1558,6 +1902,8 @@ AC.SPECIAL = {
 	{ key = "conservator", ach = "tConserv", name = "Grand Conservator" },
 	-- (1.14.0: a hundred sales at the Steamwheedle Exchange)
 	{ key = "auctioneer", ach = "msold100", name = "Auctioneer" },
+	-- (1.15.1: Gold Rush, the summit of the Explorator)
+	{ key = "goldseeker", ach = "tRush", name = "Gold Seeker" },
 }
 AC.SPECIAL_BY = {}
 for _, x in ipairs(AC.SPECIAL) do
@@ -1593,6 +1939,13 @@ local AFTER_1110 = Version("1.11.0")
 -- (1.13.0: the albums of 1.13.0 and later after every achievement before them, Hallow's End's too: the profiles shared
 -- tell the achievements by their place in the list)
 local AFTER_1130 = Version("1.13.0")
+-- (1.15.0: the albums of the lands of Forever after Zephras Isle, Data/Zephras.lua, after every achievement before them)
+local AFTER_1150 = Version("1.15.0")
+-- (1.15.1: the achievements of the discovery of the Weapon Case Classic after those albums; the albums of later versions
+-- after them, in their turn)
+local AFTER_1151 = Version("1.15.1")
+-- (1.15.5: the feats of the souvenirs after the albums of 1.15.1 to 1.15.4; those of later versions after them)
+local AFTER_1155 = Version("1.15.5")
 
 function AC:Build()
 	if self.built or not (ns.Series and ns.Series[1] and ns.Series[1].list) then
@@ -1662,9 +2015,9 @@ function AC:Build()
 	for _, fn in ipairs(after1120) do
 		fn()
 	end
-	-- (1.13.0) the albums of 1.13.0 and later (the Hardcup Saison 3), last
+	-- (1.13.0) the albums of 1.13.0 (the Hardcup Saison 3)
 	for _, s in ipairs(ns.Series) do
-		if s.since and Version(s.since) >= AFTER_1130 then
+		if s.since and Version(s.since) >= AFTER_1130 and Version(s.since) < AFTER_1150 then
 			AlbumAch(s)
 		end
 	end
@@ -1677,9 +2030,35 @@ function AC:Build()
 	for _, fn in ipairs(after1131) do
 		fn()
 	end
-	-- (1.14.0) the summits of the five trees of the talents, last
+	-- (1.14.0) the summits of the five trees of the talents, last (1.15.0: then the Winter Veil's)
 	for _, fn in ipairs(after1140) do
 		fn()
+	end
+	-- (1.15.0) the albums of 1.15.0 (Riverglades, Mount Hyjal, Shen'dralas: Data/Zephras.lua), after all of them
+	for _, s in ipairs(ns.Series) do
+		if s.since and Version(s.since) >= AFTER_1150 and Version(s.since) < AFTER_1151 then
+			AlbumAch(s)
+		end
+	end
+	-- (1.15.1) the discovery of the Weapon Case Classic, after them
+	for _, fn in ipairs(after1151) do
+		fn()
+	end
+	-- the albums of 1.15.1 to 1.15.4, after all of them
+	for _, s in ipairs(ns.Series) do
+		if s.since and Version(s.since) >= AFTER_1151 and Version(s.since) < AFTER_1155 then
+			AlbumAch(s)
+		end
+	end
+	-- (1.15.5) the feats of the souvenirs, after them
+	for _, fn in ipairs(after1155) do
+		fn()
+	end
+	-- the albums of 1.15.5 and later, after all of them
+	for _, s in ipairs(ns.Series) do
+		if s.since and Version(s.since) >= AFTER_1155 then
+			AlbumAch(s)
+		end
 	end
 	-- (1.14.0, after the test of the cases, his word) every secret achievement in the category of the secret ones (out of
 	-- the feats); the PvP gone until its rework: its achievements stay in the list for the bits of the others, shown to
@@ -2018,7 +2397,7 @@ function AC:Check(silent)
 	local new = {}
 	local before = (self:Points(db.ach))
 	for _, a in ipairs(self.list) do
-		if not db.ach[a.id] and not a.gone then
+		if not db.ach[a.id] and not a.gone and self:Earnable(a) then
 			local goal = self:Goal(a, sn)
 			if goal > 0 and a.value(sn, db) >= goal then
 				db.ach[a.id] = now
@@ -2127,10 +2506,15 @@ function AC:Claim(list)
 	db.achClaimed = db.achClaimed or {}
 	local now = CuratorOctoFull.ServerTime()
 	local xp, done, rubies = 0, {}, 0
-	local golden = {}
+	local golden, cases = {}, {}
 	for _, a in ipairs(list or self:Claimable()) do
 		if self:Waiting(a) then
 			local x = self:XP(a)
+			-- (1.15.1: an achievement of an event, a case of its edition, AC:CaseOf)
+			local case = self:CaseOf(a)
+			if case then
+				cases[case] = (cases[case] or 0) + 1
+			end
 			-- (1.14.0: an album complete, its level of experience kept as given, and its golden booster)
 			if self:AlbumKind(a) then
 				db.achXP = type(db.achXP) == "table" and db.achXP or {}
@@ -2150,6 +2534,12 @@ function AC:Claim(list)
 		end
 	end
 	if CuratorOctoFull.Length(done) > 0 then
+		-- (1.15.1: the cases of the achievements of an event, the account's)
+		for case, n in pairs(cases) do
+			if ns.Cases then
+				ns.Cases:Give("ach", n, case, true)
+			end
+		end
 		ns.Fire("ACH_CLAIMED", done, xp, rubies)
 		if rubies > 0 and ns.Rubies then
 			rubies = ns.Rubies:Gain(rubies, "ach")
@@ -2170,7 +2560,38 @@ function AC:Shown(a, earned)
 	-- (1.12.0: the album of an event, once it is over: only for those who completed it; 1.14.0: the event of each)
 	local ev = a.event or (a.series ~= nil and a.series.event ~= nil and "hallow") or nil
 	local only = a.onlyEarned or (ev ~= nil and self:EventOver(ev))
+	-- (1.15.1: the discovery of the Weapon Case Classic, seen once it has begun: from this version on, until January 2)
+	if ev == "arms" and not (ns.ArmsDiscovery and ns.ArmsDiscovery:Begun()) then
+		only = true
+	end
 	return not only or (earned or self:Earned())[a.id] ~= nil
+end
+
+-- (1.15.1, his words of November 18) Whether an achievement can be earned now: those of the Winter Veil not before it
+-- begins (« Pas possible avant le 1 décembre : faire les haut fait »), those of the discovery of the Paladin Collection
+-- no more once it is over (« les haut fait ne sont plus gagnable »).
+function AC:Earnable(a)
+	if a.event == "veil" then
+		return not (ns.Veil and ns.Veil.Soon and ns.Veil:Soon())
+	elseif a.event == "paladin" then
+		return not self:EventOver("paladin")
+	elseif a.event == "arms" then
+		-- (1.15.1: the discovery of the Weapon Case Classic, while it lasts)
+		return ns.ArmsDiscovery ~= nil and ns.ArmsDiscovery:On()
+	end
+	return true
+end
+
+-- (1.15.1, his words of November 18: « avec les haut fait de la voile d'hiver ») The cases an achievement gives with its
+-- rewards: those of an event, a case of its edition each (his choice of the same evening: one each); nil, none.
+AC.EVENT_CASE = { veil = "veil1", arms = "arms1" }
+function AC:CaseOf(a)
+	local case = a and a.event and self.EVENT_CASE[a.event]
+	local CS = ns.Cases
+	if case and CS and CS:Known(case) then
+		return case
+	end
+	return nil
 end
 
 -- (1.14.0) Whether an event is over: Hallow's End (Hallow.lua), the discovery of the Paladin Collection Case No. 1
@@ -2178,6 +2599,14 @@ end
 function AC:EventOver(ev)
 	if ev == "paladin" then
 		return ns.Discovery ~= nil and ns.Discovery:Over()
+	end
+	-- (1.15.0) the Winter Veil
+	if ev == "veil" then
+		return ns.Veil ~= nil and ns.Veil:Over()
+	end
+	-- (1.15.1) the discovery of the Weapon Case Classic
+	if ev == "arms" then
+		return ns.ArmsDiscovery ~= nil and ns.ArmsDiscovery:Over()
 	end
 	return ns.Hallow ~= nil and ns.Hallow:Over()
 end
@@ -2248,6 +2677,11 @@ function AC:Queue(delay)
 		-- (1.11.0: an appraisal being shown, its grade saved before its verdict: UI/Expertise.lua)
 		local XU = ns.ExpertiseUI
 		if XU and (XU.cer or XU.busy) then
+			return AC:Queue(1)
+		end
+		-- (1.15.5: a case or a souvenir package being opened, what came saved before its band stops: UI/Crate.lua, CR:Hiding)
+		local CR = ns.CrateUI
+		if CR and CR.Hiding and CR:Hiding() then
 			return AC:Queue(1)
 		end
 		AC:Check()
@@ -2342,7 +2776,9 @@ end
 -------------------------------------------------------------------------------
 -- (1.9.0: a quest done, experience gained, a battleground over)
 -- (1.14.0: the cases found, opened, appraised, their keys)
-for _, e in ipairs({ "CHANGED", "CONTRACT_SIGNED", "CARD_FOUND", "PACK_EARNED", "SEEN", "QUEST_DONE", "XP_GAINED", "BG_DONE", "CASES_CHANGED" }) do
+-- (1.15.5: the souvenirs, their packages opened, Souvenirs.lua)
+for _, e in ipairs({ "CHANGED", "CONTRACT_SIGNED", "CARD_FOUND", "PACK_EARNED", "SEEN", "QUEST_DONE", "XP_GAINED", "BG_DONE", "CASES_CHANGED",
+	"SOUVENIRS_CHANGED" }) do
 	local _, e = _, e; ns.On(e, function()
 		if AC.ready then
 			AC:Queue()

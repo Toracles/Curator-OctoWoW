@@ -27,3 +27,10 @@ for id in CuratorOctoFull.Gmatch(([[
 ]]), "%d+") do
 	ns.RARE[tonumber(id)] = true
 end
+-- (1.15.0) Those of the lands of Forever after Zephras Isle (Riverglades, Mount Hyjal, Shen'dralas: Data/Zephras.lua),
+-- the same way (the friendly ones the game calls rare left out).
+for id in CuratorOctoFull.Gmatch(([[
+249226 249238 256830 256892 257034 258032 259758 260823 263141 266901
+]]), "%d+") do
+	ns.RARE[tonumber(id)] = true
+end

@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 local L = setmetatable({}, { __index = function(_, k) return ns.L[k] end })
 local S = ns.Skin
@@ -36,15 +37,16 @@ local WHY = {
 local TABS = {
 	{ key = "sale", label = "His cards" },
 	{ key = "buy", label = "He buys back" },
-	-- (1.14.0: the talents of the Smuggler, Black Market, Special Order, Pawnbroker: for them only)
+	-- (1.14.0: the talents of the Smuggler; 1.15.1, the trees redone: those of the Gambler, Mystery Box and Coin Flip, for
+	-- them only)
 	{ key = "counter", label = "Under the counter", smuggler = true },
 }
 local TAB_ICON = { sale = "Interface\\Icons\\INV_Misc_Ticket_Tarot_Stack_01", buy = "Interface\\Icons\\INV_Misc_Coin_02",
 	counter = "Interface\\Icons\\INV_Misc_Bag_10" }
--- (1.14.0) The tab of the talents of the Smuggler shows when one of them is learned.
+-- The tab under the counter shows when one of the talents of the Gambler at the reseller is learned.
 local function Counter()
 	local TL = ns.Talents
-	return TL ~= nil and (TL:Has("blackmarket") or TL:Has("order") or TL:Has("pawn"))
+	return TL ~= nil and (TL:Has("mystery") or TL:Has("coinflip"))
 end
 RUI.Counter = Counter
 
@@ -375,7 +377,7 @@ function RUI:Paint()
 	if not (f and f:IsShown()) then
 		return
 	end
-	f.have:SetText(RB.Text(RB:Balance(), 15))
+	f.have:SetText(RB.Purse(15))
 	-- (the copies he takes now, and what they would bring: on his tab, on his page)
 	local IU = ns.InventoryUI
 	self.takes, self.worth = 0, 0
@@ -412,14 +414,14 @@ function RUI:Paint()
 			count = ns.Num(self.takes)
 		elseif b.key == "counter" then
 			local TL = ns.Talents
-			count = (TL and TL:BlackMarket()) and "!" or ""
+			count = (TL and (TL:Ready("mystery") or TL:Ready("coinflip"))) and "!" or ""
 		end
 		b:Paint(b.key == self.tab, L[TABS[i].label], count, 0)
 	end
 	local nextIn = (ns.Inns and ns.Inns.NextIn) and ns.Inns:NextIn() or nil
 	if self.tab == "counter" then
-		f.say:SetText(L["\"Between us, then. What is under my counter never was here.\""])
-		self:Foot(L["The talents of the Smuggler: Black Market, Special Order, Pawnbroker."])
+		f.say:SetText(L["\"Feeling lucky? Under my counter, a little game or two. The house always keeps a little.\""])
+		self:Foot(L["The talents of the Gambler: Mystery Box, Coin Flip."])
 		self:PaintCounter()
 	elseif self.tab == "buy" then
 		f.say:SetText(L["\"Your copies to spare? I take them, for what they are worth to me. Not much.\""])
@@ -626,6 +628,7 @@ function RUI:PaintBuy()
 	if b.guard then
 		local RUBI = ns.RubiesUI
 		b.guard:SetText(RUBI and RUBI.GuardLine and RUBI:GuardLine() or "")
+		-- (1.15.0: no guard, the line empty)
 		b.guard:SetTextColor(0.8, 0.8, 0.84)
 	end
 	CuratorOctoFull.SetEnabled(b.open, IU ~= nil and IU.OpenSeller ~= nil and not (ns.Beta and ns.Beta:Over()))
@@ -649,8 +652,16 @@ function RUI:TabButton()
 		return self.tabButton
 	end
 	local parent = _G.MerchantFrame or UIParent
+	-- (1.15.1, his words of November 19: « je veux la même avec l'autre marchand »: his goods in a window of a merchant of
+	-- the game, UI/Merchant.lua; this one for what is under his counter)
 	local t = S.SideTab(parent, ICON, L["The reseller (Curator)"], function()
-		RUI:Toggle()
+		local MC = ns.Merchant
+		if MC and MC.ToggleReseller then
+			MC:ToggleReseller()
+			RUI:ShowTab(true)
+		else
+			RUI:Toggle()
+		end
 	end)
 	t:Hide()
 	self.tabButton = t
@@ -667,7 +678,8 @@ function RUI:ShowTab(on)
 		t:SetPoint("LEFT", UIParent, "LEFT", 10, 120)
 	end
 	CuratorOctoFull.SetShown(t, on and true or false)
-	t:SetChecked(on and self.frame and self.frame:IsShown() or false)
+	local MC = ns.Merchant
+	t:SetChecked(on and ((self.frame and self.frame:IsShown()) or (MC and MC.Showing and MC:Showing("reseller"))) or false)
 end
 
 -- the reseller there, or no longer
@@ -685,7 +697,7 @@ ns.On("RESELLER", function(here)
 	end
 end)
 
-for _, event in ipairs({ "RUBIES_CHANGED", "CHANGED" }) do
+for _, event in ipairs({ "RUBIES_CHANGED", "DIAMONDS_CHANGED", "CHANGED" }) do
 	ns.On(event, function()
 		if RUI.frame and RUI.frame:IsShown() then
 			RUI:Paint()
@@ -759,12 +771,12 @@ function RUI:Baron(slot)
 end
 
 -------------------------------------------------------------------------------
--- (1.14.0) Under the counter: Black Market (the card he brings out, rare or epic, cheaper), Special Order (a card the
--- collection misses, epic at most, at its full price: chosen in a list of his albums), Pawnbroker (the copies sold in
--- the last three days, bought back at what he paid)
+-- (1.15.1, the trees of the talents redone, his word of November 19: « Idem pour Gambler, il faut vraiment jouer sur le
+-- côté gambling ») Under the counter: the Mystery Box (once a day, a card drawn by chance for 10 000 rubies) and the Coin
+-- Flip (once a day, a copy sold on the toss of a coin: twice its price, or nothing), the talents of the Gambler.
 -------------------------------------------------------------------------------
-local COL_W = math.floor((W - 14 - 2 * 8) / 3)
-local PICK_ROWS, PICK_COLS = 7, 2
+local COL_W = math.floor((W - 14 - 8) / 2)
+local FLIP_ROWS = 6
 
 local function Column(parent, i, title, icon)
 	local c = CreateFrame("Frame", nil, parent)
@@ -807,48 +819,38 @@ function RUI:BuildCounter(f)
 	local function Name(id)
 		return TL and TL.BY[id] and TL:Name(id) or id
 	end
-	-- the Black Market
-	local bm = Column(co, 1, Name("blackmarket"), "Interface\\Icons\\INV_Misc_Bag_10")
-	bm.card = ns.NewCard(bm, "small")
-	bm.card:SetScale(0.62)
-	bm.card:SetPoint("TOP", bm, "TOP", 0, -84 / 0.62)
-	bm.card:Hide()
-	CuratorOctoFull.SetScript(bm.card, "OnEnter", function(self)
-		local card = TL and TL:BlackMarket()
+	-- the Mystery Box
+	local mb = Column(co, 1, Name("mystery"), "Interface\\Icons\\INV_Box_01")
+	mb.card = ns.NewCard(mb, "small")
+	mb.card:SetScale(0.62)
+	mb.card:SetPoint("TOP", mb, "TOP", 0, -96 / 0.62)
+	mb.card:Hide()
+	CuratorOctoFull.SetScript(mb.card, "OnEnter", function(self)
+		local card = RUI.mystery
 		if card then
 			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 			ns.Booster:CardTooltip(card, nil)
 			GameTooltip:Show()
 		end
 	end)
-	CuratorOctoFull.SetScript(bm.card, "OnLeave", function()
+	CuratorOctoFull.SetScript(mb.card, "OnLeave", function()
 		GameTooltip:Hide()
 	end)
-	bm.crate = bm:CreateTexture(nil, "ARTWORK")
-	bm.crate:SetTexture("Interface\\Icons\\INV_Crate_04")
-	CuratorOctoFull.SetSize(bm.crate, 64, 64)
-	bm.crate:SetPoint("CENTER", 0, -10)
-	bm.price = S.Text(bm, "GameFontNormal")
-	bm.price:SetPoint("BOTTOM", bm.btn, "TOP", 0, 6)
-	CuratorOctoFull.SetScript(bm.btn, "OnClick", function()
-		RUI:BlackMarketClick()
+	mb.box = mb:CreateTexture(nil, "ARTWORK")
+	mb.box:SetTexture("Interface\\Icons\\INV_Box_01")
+	CuratorOctoFull.SetSize(mb.box, 64, 64)
+	mb.box:SetPoint("CENTER", 0, -16)
+	mb.price = S.Text(mb, "GameFontNormal")
+	mb.price:SetPoint("BOTTOM", mb.btn, "TOP", 0, 6)
+	CuratorOctoFull.SetScript(mb.btn, "OnClick", function()
+		RUI:MysteryClick()
 	end)
-	co.bm = bm
-	-- the Special Order
-	local od = Column(co, 2, Name("order"), "Interface\\Icons\\INV_Letter_09")
-	od.seal = od:CreateTexture(nil, "ARTWORK")
-	od.seal:SetTexture(ns.MEDIA .. "Seal")
-	CuratorOctoFull.SetSize(od.seal, 70, 70)
-	od.seal:SetPoint("CENTER", 0, -14)
-	CuratorOctoFull.SetScript(od.btn, "OnClick", function()
-		RUI:StartPicking()
-	end)
-	co.od = od
-	-- the Pawnbroker
-	local pw = Column(co, 3, Name("pawn"), "Interface\\Icons\\INV_Misc_Bag_11")
-	pw.rows = {}
-	for i = 1, 6 do
-		local i = i; local r = CreateFrame("Button", nil, pw)
+	co.mb = mb
+	-- the Coin Flip: the copies he takes that bring the most, to bet one of them
+	local cf = Column(co, 2, Name("coinflip"), "Interface\\Icons\\INV_Misc_Coin_05")
+	cf.rows = {}
+	for i = 1, FLIP_ROWS do
+		local i = i; local r = CreateFrame("Button", nil, cf)
 		CuratorOctoFull.SetSize(r, COL_W - 16, 25)
 		r:SetPoint("TOPLEFT", 8, -84 - (i - 1) * 26)
 		r.hl = r:CreateTexture(nil, "HIGHLIGHT")
@@ -864,177 +866,40 @@ function RUI:BuildCounter(f)
 		CuratorOctoFull.SetWordWrap(r.sub, false)
 		r.sub:SetTextColor(DIM[1], DIM[2], DIM[3])
 		CuratorOctoFull.SetScript(r, "OnClick", function(self)
-			RUI:BuyBackClick(self)
+			RUI:FlipClick(self)
 		end)
 		CuratorOctoFull.SetScript(r, "OnEnter", function(self)
-			RUI:PawnTooltip(self)
+			RUI:FlipTooltip(self)
 		end)
 		CuratorOctoFull.SetScript(r, "OnLeave", function()
 			GameTooltip:Hide()
 		end)
-		pw.rows[i] = r
+		cf.rows[i] = r
 	end
-	pw.btn:Hide()
-	co.pw = pw
-	-- the list of a Special Order: the albums he sells, the cards of each the collection misses (epic at most)
-	local pk = CreateFrame("Frame", nil, co)
-	pk:SetAllPoints()
-	pk:SetFrameLevel(co:GetFrameLevel() + 10)
-	Hud.Panel(pk, 260)
-	pk.prev = S.Arrow(pk, -1, 24)
-	pk.prev:SetPoint("TOPLEFT", 10, -8)
-	CuratorOctoFull.SetScript(pk.prev, "OnClick", function()
-		RUI:TurnPick(-1)
-	end)
-	pk.next = S.Arrow(pk, 1, 24)
-	pk.next:SetPoint("TOPRIGHT", -10, -8)
-	CuratorOctoFull.SetScript(pk.next, "OnClick", function()
-		RUI:TurnPick(1)
-	end)
-	pk.album = S.Text(pk, "GameFontNormal")
-	pk.album:SetPoint("TOP", 0, -12)
-	pk.album:SetWidth(W - 120)
-	pk.rows = {}
-	local rw = math.floor((W - 14 - 30) / PICK_COLS)
-	for i = 1, PICK_ROWS * PICK_COLS do
-		local i = i; local r = CreateFrame("Button", nil, pk)
-		CuratorOctoFull.SetSize(r, rw - 6, 24)
-		local col, row = CuratorOctoFull.Mod((i - 1) , PICK_COLS), math.floor((i - 1) / PICK_COLS)
-		r:SetPoint("TOPLEFT", 12 + col * rw, -40 - row * 26)
-		r.shade = r:CreateTexture(nil, "BACKGROUND")
-		r.shade:SetAllPoints()
-		CuratorOctoFull.ColorTexture(r.shade, 1, 1, 1, 0.04)
-		r.hl = r:CreateTexture(nil, "HIGHLIGHT")
-		r.hl:SetAllPoints()
-		CuratorOctoFull.ColorTexture(r.hl, 1, 0.9, 0.6, 0.1)
-		r.gem = r:CreateTexture(nil, "ARTWORK")
-		CuratorOctoFull.SetSize(r.gem, 14, 14)
-		r.gem:SetPoint("LEFT", 4, 0)
-		r.name = S.Text(r, "GameFontHighlightSmall", "LEFT")
-		r.name:SetPoint("LEFT", r.gem, "RIGHT", 6, 0)
-		r.name:SetWidth(rw - 120)
-		CuratorOctoFull.SetWordWrap(r.name, false)
-		r.price = S.Text(r, "GameFontHighlightSmall", "RIGHT")
-		r.price:SetPoint("RIGHT", -6, 0)
-		CuratorOctoFull.SetScript(r, "OnClick", function(self)
-			RUI:OrderClick(self)
-		end)
-		CuratorOctoFull.SetScript(r, "OnEnter", function(self)
-			if self.card then
-				GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-				ns.Booster:CardTooltip(self.card, nil)
-				GameTooltip:AddLine(" ")
-				GameTooltip:AddLine(self.armed and GetTime() - self.armed < ARM and L["Click again to confirm."] or L["Click, then click again to confirm."], 0.3, 1, 0.3)
-				GameTooltip:Show()
-			end
-		end)
-		CuratorOctoFull.SetScript(r, "OnLeave", function()
-			GameTooltip:Hide()
-		end)
-		pk.rows[i] = r
-	end
-	pk.page = S.Text(pk, "GameFontHighlightSmall")
-	pk.page:SetPoint("BOTTOM", 0, 14)
-	pk.pprev = S.Arrow(pk, -1, 20)
-	pk.pprev:SetPoint("RIGHT", pk.page, "LEFT", -8, 0)
-	CuratorOctoFull.SetScript(pk.pprev, "OnClick", function()
-		RUI.pickPage = math.max(1, (RUI.pickPage or 1) - 1)
-		ns.Play(ns.SND.page)
-		RUI:PaintCounter()
-	end)
-	pk.pnext = S.Arrow(pk, 1, 20)
-	pk.pnext:SetPoint("LEFT", pk.page, "RIGHT", 8, 0)
-	CuratorOctoFull.SetScript(pk.pnext, "OnClick", function()
-		RUI.pickPage = (RUI.pickPage or 1) + 1
-		ns.Play(ns.SND.page)
-		RUI:PaintCounter()
-	end)
-	S.PageArrows(pk.pprev, pk.pnext)
-	pk.back = S.Button(pk, L["Back"], 110, 22)
-	pk.back:SetPoint("BOTTOMLEFT", 12, 10)
-	CuratorOctoFull.SetScript(pk.back, "OnClick", function()
-		ns.Play(ns.SND.page)
-		RUI.picking = nil
-		RUI:PaintCounter()
-	end)
-	pk.empty = S.Text(pk, "GameFontHighlight")
-	pk.empty:SetPoint("CENTER", 0, 0)
-	pk.empty:SetWidth(W - 80)
-	pk.empty:SetTextColor(DIM[1], DIM[2], DIM[3])
-	pk:Hide()
-	co.pick = pk
+	cf.coin = cf:CreateTexture(nil, "ARTWORK")
+	cf.coin:SetTexture("Interface\\Icons\\INV_Misc_Coin_05")
+	CuratorOctoFull.SetSize(cf.coin, 64, 64)
+	cf.coin:SetPoint("CENTER", 0, -16)
+	cf.coin:Hide()
+	cf.btn:Hide()
+	co.cf = cf
 end
 
--- The albums he sells whose cards (epic at most) the collection misses, and those cards of one, in their order.
-function RUI:OrderAlbums()
-	local TL = ns.Talents
-	local by, list = {}, {}
-	for _, card in ipairs(RV:Pool() or {}) do
-		local s = card.series
-		if s and not s.event and not s.limited and card.rarity <= 4 and TL.Missing(card) then
-			if not by[s] then
-				by[s] = {}
-				list[CuratorOctoFull.Length(list) + 1] = s
-			end
-			CuratorOctoFull.Insert(by[s], card)
+-- The copies a coin can be tossed for: those he takes, the ones that bring the most first.
+function RUI:FlipCopies()
+	local out = {}
+	for _, x in ipairs(RV:Spares()) do
+		if x.offer > 0 and RV:CanSell(x.card, x.finish) then
+			out[CuratorOctoFull.Length(out) + 1] = x
 		end
 	end
-	local order = {}
-	for i, s in ipairs(ns.Series or {}) do
-		order[s] = i
-	end
-	table.sort(list, function(a, b)
-		return (order[a] or 0) < (order[b] or 0)
+	table.sort(out, function(a, b)
+		if a.offer ~= b.offer then
+			return a.offer > b.offer
+		end
+		return (a.card.key or "") < (b.card.key or "")
 	end)
-	for _, s in ipairs(list) do
-		table.sort(by[s], function(a, b)
-			if a.rarity ~= b.rarity then
-				return a.rarity > b.rarity
-			end
-			return C:Name(a) < C:Name(b)
-		end)
-	end
-	return list, by
-end
-
-function RUI:StartPicking()
-	local TL = ns.Talents
-	if not (TL and TL:Ready("order")) then
-		ns.Play(ns.SND.close)
-		return
-	end
-	ns.Play(ns.SND.page)
-	self.picking = true
-	self.pickPage = 1
-	local list = self:OrderAlbums()
-	-- (the album of this place first, when he sells it)
-	local here = ns.Rewards and ns.Rewards:ZoneSeries()
-	self.pickAlbum = nil
-	for _, s in ipairs(list) do
-		if s == here then
-			self.pickAlbum = s
-		end
-	end
-	self.pickAlbum = self.pickAlbum or list[1]
-	self:PaintCounter()
-end
-
-function RUI:TurnPick(dir)
-	local list = self:OrderAlbums()
-	if CuratorOctoFull.Length(list) == 0 then
-		return
-	end
-	local at = 1
-	for i, s in ipairs(list) do
-		if s == self.pickAlbum then
-			at = i
-		end
-	end
-	at = CuratorOctoFull.Mod((at - 1 + dir) , CuratorOctoFull.Length(list)) + 1
-	self.pickAlbum = list[at]
-	self.pickPage = 1
-	ns.Play(ns.SND.page)
-	self:PaintCounter()
+	return out
 end
 
 function RUI:PaintCounter()
@@ -1044,262 +909,171 @@ function RUI:PaintCounter()
 	if not (co and co:IsShown() and TL) then
 		return
 	end
-	local pk = co.pick
-	CuratorOctoFull.SetShown(pk, self.picking and true or false)
-	CuratorOctoFull.SetShown(co.bm, not self.picking)
-	CuratorOctoFull.SetShown(co.od, not self.picking)
-	CuratorOctoFull.SetShown(co.pw, not self.picking)
-	if self.picking then
-		return self:PaintPicking()
-	end
-	-- the Black Market
-	local bm = co.bm
-	local has = TL:Has("blackmarket")
-	local card, price = TL:BlackMarket()
-	CuratorOctoFull.SetShown(bm.card, has and card ~= nil)
-	CuratorOctoFull.SetShown(bm.crate, has and card == nil)
-	CuratorOctoFull.SetShown(bm.price, has and card ~= nil)
-	CuratorOctoFull.SetShown(bm.btn, has)
-	CuratorOctoFull.SetShown(bm.none, not has)
-	bm.none:SetText(not has and L["A talent of the Smuggler, at the third tier of his tree."] or "")
+	-- the Mystery Box
+	local mb = co.mb
+	local has = TL:Has("mystery")
+	local ready = has and TL:Ready("mystery")
+	local day = ns.db and TL:Day() or {}
+	local card = self.mystery or (day.mysteryCard and ns.Cards[day.mysteryCard]) or nil
+	CuratorOctoFull.SetShown(mb.card, has and card ~= nil and not ready)
+	CuratorOctoFull.SetShown(mb.box, has and (card == nil or ready))
+	CuratorOctoFull.SetShown(mb.price, has and ready)
+	CuratorOctoFull.SetShown(mb.btn, has)
+	CuratorOctoFull.SetShown(mb.none, not has)
+	mb.none:SetText(not has and L["A talent of the Gambler, at the third tier of his tree."] or "")
 	if has then
-		if card then
-			if bm.shown ~= card then
-				bm.shown = card
-				bm.card:SetCard(card, { owned = true })
-				bm.card:ShowSide("front")
-			end
-			bm.text:SetText(string.format(L["He brings it out from under his counter: %s cheaper than its price."], ns.Pct(TL:BlackMarketOff())))
-			bm.price:SetText(RB.Text(price, 13))
-			local armed = self.bmArmed and GetTime() - self.bmArmed < ARM
-			bm.btn:SetLabel(armed and L["Confirm"] or L["Buy it"])
-			CuratorOctoFull.SetEnabled(bm.btn, RB:Has(price))
-		elseif TL:Ready("blackmarket") then
-			bm.text:SetText(L["\"I may have something you are missing, rare or epic. For you, a price.\""])
-			CuratorOctoFull.SetDesaturated(bm.crate, false)
-			bm.btn:SetLabel(L["Ask him"])
-			CuratorOctoFull.SetEnabled(bm.btn, true)
+		if ready then
+			mb.text:SetText(L["\"A card of an album I will not tell. Common, most of the time. Legendary, once in a hundred.\""])
+			CuratorOctoFull.SetDesaturated(mb.box, false)
+			mb.price:SetText(RB.Text(TL.MYSTERY_PRICE, 13))
+			local armed = self.mbArmed and GetTime() - self.mbArmed < ARM
+			mb.btn:SetLabel(armed and L["Confirm"] or L["Open it"])
+			CuratorOctoFull.SetEnabled(mb.btn, RB:Has(TL.MYSTERY_PRICE))
 		else
-			bm.text:SetText(L["Nothing under his counter for now."])
-			CuratorOctoFull.SetDesaturated(bm.crate, true)
-			bm.btn:SetLabel(string.format(L["Again in %s"], ns.Duration(TL:Left("blackmarket"))))
-			CuratorOctoFull.SetEnabled(bm.btn, false)
+			if card then
+				if mb.shown ~= card then
+					mb.shown = card
+					mb.card:SetCard(card, { owned = true })
+					mb.card:ShowSide("front")
+				end
+				mb.text:SetText(string.format(L["Today's mystery card: %s."], C:Name(card)))
+			else
+				mb.text:SetText(L["The box of the day is opened."])
+				CuratorOctoFull.SetDesaturated(mb.box, true)
+			end
+			mb.btn:SetLabel(string.format(L["Again in %s"], ns.Duration(TL:Left("mystery"))))
+			CuratorOctoFull.SetEnabled(mb.btn, false)
 		end
-	end
-	-- the Special Order
-	local od = co.od
-	local hasO = TL:Has("order")
-	CuratorOctoFull.SetShown(od.btn, hasO)
-	CuratorOctoFull.SetShown(od.seal, hasO)
-	CuratorOctoFull.SetShown(od.none, not hasO)
-	od.none:SetText(not hasO and L["A summit of the tree of the Smuggler, at its seventh tier."] or "")
-	if hasO then
-		local ready = TL:Ready("order")
-		od.text:SetText(L["Once a day, a card you are missing, epic at most, of the albums he sells: at its full price."])
-		CuratorOctoFull.SetDesaturated(od.seal, not ready)
-		od.btn:SetLabel(ready and L["Choose a card"] or string.format(L["Again in %s"], ns.Duration(TL:Left("order"))))
-		CuratorOctoFull.SetEnabled(od.btn, ready)
 	else
-		od.text:SetText("")
+		mb.text:SetText("")
 	end
-	-- the Pawnbroker
-	local pw = co.pw
-	local hasP = TL:Has("pawn")
-	local pawns = hasP and RV:Pawns() or {}
-	CuratorOctoFull.SetShown(pw.none, not hasP or CuratorOctoFull.Length(pawns) == 0)
-	pw.none:SetText(not hasP and L["A talent of the Smuggler, at the ninth tier of his tree."] or L["No copy sold in the last 3 days."])
-	pw.text:SetText(hasP and L["Your copies sold in the last 3 days: bought back at what he paid."] or "")
-	local now = (GetServerTime and CuratorOctoFull.ServerTime()) or time()
-	for i, r in ipairs(pw.rows) do
-		-- (the last ones first)
-		local at = CuratorOctoFull.Length(pawns) - i + 1
-		local x = pawns[at]
-		r.at = at
-		CuratorOctoFull.SetShown(r, x ~= nil)
-		if x then
-			local c = ns.Cards[x.k]
-			local rr = ns.RARITY[c.rarity].text
-			local fin = (x.f == "shiny" or x.f == "holo") and (" · " .. C:FinishName(c, x.f)) or ""
-			r.name:SetText(C:Name(c) .. fin)
-			r.name:SetTextColor(rr[1], rr[2], rr[3])
-			local armed = r.armed and GetTime() - r.armed < ARM
-			r.sub:SetText(armed and L["Click again to confirm."] or string.format(L["%s · %s left"], RB.Text(RV:BuyBackPrice(x), 11), ns.Duration(RV.PAWN_TIME - (now - (tonumber(x.t) or 0)))))
+	-- the Coin Flip
+	local cf = co.cf
+	local hasF = TL:Has("coinflip")
+	local readyF = hasF and TL:Ready("coinflip")
+	local list = readyF and self:FlipCopies() or {}
+	self.flips = list
+	CuratorOctoFull.SetShown(cf.coin, hasF and not readyF)
+	CuratorOctoFull.SetDesaturated(cf.coin, true)
+	CuratorOctoFull.SetShown(cf.none, not hasF or (readyF and CuratorOctoFull.Length(list) == 0))
+	cf.none:SetText(not hasF and L["A talent of the Gambler, at the fourth tier of his tree."] or L["No copy he takes: nothing to bet."])
+	if not hasF then
+		cf.text:SetText("")
+	elseif readyF then
+		cf.text:SetText(L["Heads, he pays twice its price; tails, he keeps it for nothing. Once a day."])
+	else
+		local last = self.flipLast
+		local kept = day.flip
+		if not last and type(kept) == "table" and ns.Cards[kept.k] then
+			last = { card = ns.Cards[kept.k], won = kept.w == true, offer = tonumber(kept.o) or 0 }
 		end
+		local said = last and (last.won and string.format(L["Heads! %s: %s."], C:Name(last.card), RB.Text(last.offer, 11))
+			or string.format(L["Tails... %s: he keeps it for nothing."], C:Name(last.card))) or L["The coin of the day is tossed."]
+		cf.text:SetText(said .. "\n" .. string.format(L["Again in %s"], ns.Duration(TL:Left("coinflip"))))
 	end
-end
-
-function RUI:PaintPicking()
-	local pk = self.frame.counter.pick
-	local list, by = self:OrderAlbums()
-	local s = self.pickAlbum
-	local ok = false
-	for _, x in ipairs(list) do
-		ok = ok or x == s
-	end
-	if not ok then
-		s = list[1]
-		self.pickAlbum = s
-	end
-	CuratorOctoFull.SetEnabled(pk.prev, CuratorOctoFull.Length(list) > 1)
-	CuratorOctoFull.SetEnabled(pk.next, CuratorOctoFull.Length(list) > 1)
-	CuratorOctoFull.SetShown(pk.empty, s == nil)
-	pk.empty:SetText(L["No card you are missing in the albums he sells."])
-	local cards = s and by[s] or {}
-	local per = PICK_ROWS * PICK_COLS
-	local pages = math.max(1, math.ceil(CuratorOctoFull.Length(cards) / per))
-	self.pickPage = math.max(1, math.min(pages, self.pickPage or 1))
-	pk.album:SetText(s and (C:SeriesName(s) .. "  |cff9d9d9d" .. string.format(L["(%d cards you are missing)"], CuratorOctoFull.Length(cards)) .. "|r") or "")
-	pk.page:SetText(string.format(L["Page %d / %d"], self.pickPage, pages))
-	CuratorOctoFull.SetShown(pk.page, pages > 1)
-	CuratorOctoFull.SetShown(pk.pprev, pages > 1)
-	CuratorOctoFull.SetShown(pk.pnext, pages > 1)
-	CuratorOctoFull.SetEnabled(pk.pprev, self.pickPage > 1)
-	CuratorOctoFull.SetEnabled(pk.pnext, self.pickPage < pages)
-	local TL = ns.Talents
-	for i, r in ipairs(pk.rows) do
-		local card = cards[(self.pickPage - 1) * per + i]
-		if r.card ~= card then
+	for i, r in ipairs(cf.rows) do
+		local x = list[i]
+		if r.x ~= x then
 			r.armed = nil
 		end
-		r.card = card
-		CuratorOctoFull.SetShown(r, card ~= nil)
-		if card then
-			r.gem:SetTexture(ns.MEDIA .. "Gem" .. card.rarity)
-			local rr = ns.RARITY[card.rarity].text
-			r.name:SetText(C:Name(card))
+		r.x = x
+		CuratorOctoFull.SetShown(r, x ~= nil)
+		if x then
+			local c = x.card
+			local rr = ns.RARITY[c.rarity].text
+			local fin = (x.finish == "shiny" or x.finish == "holo") and (" · " .. C:FinishName(c, x.finish)) or ""
+			r.name:SetText(C:Name(c) .. fin .. ((x.n > 1) and ("  |cff9d9d9dx" .. x.n .. "|r") or ""))
 			r.name:SetTextColor(rr[1], rr[2], rr[3])
 			local armed = r.armed and GetTime() - r.armed < ARM
-			local price = TL:OrderPrice(card)
-			r.price:SetText(armed and ("|cff4dff4d" .. L["Confirm"] .. "|r") or RB.Text(price, 11))
-			CuratorOctoFull.SetShown(r.shade, CuratorOctoFull.Mod(i , 2) == 1)
+			r.sub:SetText(armed and ("|cff4dff4d" .. L["Click again to toss the coin."] .. "|r")
+				or string.format(L["Heads: %s · tails: nothing"], RB.Text(2 * RV:PaysNow(x.offer), 11)))
 		end
 	end
 end
 
-function RUI:OrderClick(r)
-	local TL = ns.Talents
-	local card = r and r.card
-	if not (TL and card) or (ns.Beta and ns.Beta:Blocked()) then
-		return
-	end
-	local ok, why = TL:CanOrder(card)
-	if not ok then
-		ns.Play(ns.SND.close)
-		if why == "rubies" then
-			ns.Print(L["Special Order: not enough rubies for %s (%s)."], C:Name(card), RB.Text(TL:OrderPrice(card)))
-		end
-		return
-	end
-	if not (r.armed and GetTime() - r.armed < ARM) then
-		for _, o in ipairs(self.frame.counter.pick.rows) do
-			o.armed = nil
-		end
-		r.armed = GetTime()
-		ns.Play(ns.SND.click)
-		self:PaintPicking()
-		return
-	end
-	r.armed = nil
-	local done, price = TL:Order(card)
-	if not done then
-		ns.Play(ns.SND.close)
-		self:PaintCounter()
-		return
-	end
-	GameTooltip:Hide()
-	ns.Play(ns.SND.coins)
-	ns.Play(ns.SND.reveal[card.rarity] or ns.SND.shiny)
-	ns.Print(L["Special Order: %s, for %s."], C:Name(card), RB.Text(price or 0))
-	self.picking = nil
-	self:Paint()
-	Hud.Burst(self.frame.counter.od, ns.RARITY[card.rarity].glow, 26, 140, 18)
-end
-
-function RUI:BlackMarketClick()
+function RUI:MysteryClick()
 	local TL = ns.Talents
 	if not TL or (ns.Beta and ns.Beta:Blocked()) then
 		return
 	end
 	local co = self.frame.counter
-	local card = TL:BlackMarket()
-	if not card then
-		-- (he brings it out)
-		local got, why = TL:OpenBlackMarket()
-		if not got then
-			ns.Play(ns.SND.close)
-			if why == "none" then
-				ns.Print(L["Black Market: the reseller has nothing you are missing under his counter."])
-			end
-			self:PaintCounter()
-			return
-		end
-		ns.Play(ns.SND.packOpen)
-		Hud.Burst(co.bm, ns.RARITY[got.rarity].glow, 22, 120, 16)
-		self:PaintCounter()
+	if not TL:Ready("mystery") then
+		ns.Play(ns.SND.close)
 		return
 	end
-	if not (self.bmArmed and GetTime() - self.bmArmed < ARM) then
-		self.bmArmed = GetTime()
+	if not (self.mbArmed and GetTime() - self.mbArmed < ARM) then
+		self.mbArmed = GetTime()
 		ns.Play(ns.SND.click)
 		self:PaintCounter()
 		return
 	end
-	self.bmArmed = nil
-	local done, bought, price = TL:BuyBlackMarket()
-	if not done then
+	self.mbArmed = nil
+	local card, why = TL:OpenMystery()
+	if not card then
 		ns.Play(ns.SND.close)
+		if why == "rubies" then
+			ns.Print(L["Mystery Box: not enough rubies (%s)."], RB.Text(TL.MYSTERY_PRICE))
+		end
 		self:PaintCounter()
 		return
 	end
-	ns.Play(ns.SND.coins)
-	ns.Play(ns.SND.reveal[bought.rarity] or ns.SND.shiny)
-	Hud.Burst(co.bm, ns.RARITY[bought.rarity].glow, 30, 140, 18)
-	ns.Print(L["Black Market: %s, for %s."], C:Name(bought), RB.Text(price or 0))
+	self.mystery = card
+	ns.Play(ns.SND.packOpen)
+	ns.Play(ns.SND.reveal[card.rarity] or ns.SND.shiny)
+	Hud.Burst(co.mb, ns.RARITY[card.rarity].glow, 26, 140, 18)
+	local rr = ns.RARITY[card.rarity].text
+	ns.Print(L["Mystery Box: %s!"], string.format(("|cff%02x%02x%02x%s|r"), rr[1] * 255, rr[2] * 255, rr[3] * 255, C:Name(card)))
 	self:Paint()
 end
 
-function RUI:PawnTooltip(r)
-	local x = RV:Pawns()[r.at or 0]
-	local card = x and ns.Cards[x.k]
-	if not card then
-		return
-	end
-	GameTooltip:SetOwner(r, "ANCHOR_RIGHT")
-	ns.Booster:CardTooltip(card, x.f)
-	GameTooltip:AddLine(" ")
-	GameTooltip:AddLine(string.format(L["Buy it back: %s"], RB.Text(RV:BuyBackPrice(x), 13)), 1, 0.82, 0.25)
-	GameTooltip:AddLine(r.armed and GetTime() - r.armed < ARM and L["Click again to confirm."] or L["Click, then click again to confirm."], 0.3, 1, 0.3)
-	GameTooltip:Show()
-end
-
-function RUI:BuyBackClick(r)
-	if ns.Beta and ns.Beta:Blocked() then
-		return
-	end
-	local x = RV:Pawns()[r.at or 0]
+function RUI:FlipTooltip(r)
+	local x = r and r.x
 	if not x then
 		return
 	end
-	if not RB:Has(RV:BuyBackPrice(x)) then
-		ns.Play(ns.SND.close)
+	GameTooltip:SetOwner(r, "ANCHOR_RIGHT")
+	ns.Booster:CardTooltip(x.card, x.finish)
+	GameTooltip:AddLine(" ")
+	GameTooltip:AddLine(string.format(L["Heads: %s · tails: nothing"], RB.Text(2 * RV:PaysNow(x.offer), 13)), 1, 0.82, 0.25)
+	GameTooltip:AddLine(r.armed and GetTime() - r.armed < ARM and L["Click again to toss the coin."] or L["Click, then click again to toss the coin."], 0.3, 1, 0.3)
+	GameTooltip:Show()
+end
+
+function RUI:FlipClick(r)
+	if ns.Beta and ns.Beta:Blocked() then
+		return
+	end
+	local x = r and r.x
+	if not x then
 		return
 	end
 	if not (r.armed and GetTime() - r.armed < ARM) then
+		for _, o in ipairs(self.frame.counter.cf.rows) do
+			o.armed = nil
+		end
 		r.armed = GetTime()
 		ns.Play(ns.SND.click)
 		self:PaintCounter()
-		self:PawnTooltip(r)
+		self:FlipTooltip(r)
 		return
 	end
 	r.armed = nil
-	local done, card = RV:BuyBack(r.at)
+	local done, won, offer = RV:FlipSell(x.card, x.finish)
 	if not done then
 		ns.Play(ns.SND.close)
 		self:PaintCounter()
 		return
 	end
 	GameTooltip:Hide()
-	ns.Play(ns.SND.coins)
-	ns.Print(L["Pawnbroker: %s, bought back."], C:Name(card))
+	self.flipLast = { card = x.card, won = won, offer = offer }
+	local cf = self.frame.counter.cf
+	if won then
+		ns.Play(ns.SND.coins)
+		Hud.Burst(cf, { 1, 0.84, 0.3 }, 26, 140, 18)
+		ns.Print(L["Coin Flip: heads! %s, sold for %s."], C:Name(x.card), RB.Text(offer or 0))
+	else
+		ns.Play(ns.SND.close)
+		ns.Print(L["Coin Flip: tails... %s leaves for nothing."], C:Name(x.card))
+	end
 	self:Paint()
 end

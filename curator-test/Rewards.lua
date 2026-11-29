@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 local L = setmetatable({}, { __index = function(_, k) return ns.L[k] end })
 
@@ -10,12 +11,14 @@ local L = setmetatable({}, { __index = function(_, k) return ns.L[k] end })
 -- nothing). ns.PACK_POINTS fill a bar: a booster of the album of the place where it fills (a zone: its
 -- album, its capital included; a dungeon or a raid: the album chosen for it, its own by default, else
 -- the album of any place the player has been to). Anywhere else (a quest of the collector claimed
--- where no album lives): a booster of a zone to choose. The dungeons and the raids give 5 boosters a
--- day at most (the day of the server: until its daily reset); past it, their points no longer fill
--- their bar. Defeating a creature that has a card can also find that very card. What the player does
+-- where no album lives): a booster of a zone to choose. (1.15.1, his words of November 19, 20 h 57:
+-- « Il faut aussi faire que: 45 donjon par semaines, 5 raid par semaine ») The dungeons give 45 boosters a
+-- week at most, the raids 5, each kind its own count (the week of the server: until its weekly reset;
+-- before: 5 a day for both); past it, the points of that kind of place no longer fill their bar.
+-- Defeating a creature that has a card can also find that very card. What the player does
 -- is told to the quests too (the event ACTIVITY: what, how many, the album of the place). (1.4) The
 -- first time a character completes a dungeon or a raid, it also gets a booster of that place,
--- whatever the limit of the day.
+-- whatever the limit of the week.
 local R = {}
 ns.Rewards = R
 
@@ -33,8 +36,9 @@ local POINTS = {
 	final = 30,        -- its last boss
 }
 R.POINTS = POINTS
--- boosters a day from the dungeons and the raids (1.6.0: one more with the talent Dungeon Regular)
-R.DAILY = 5
+-- (1.15.1, his words of November 19, 20 h 57) the boosters a week of the bar of the dungeons and the raids, each kind
+-- of place its own (before: 5 a day for both; the talent Dungeon Raider: more, Talents.lua: TL:WeekMax)
+R.WEEK = { dungeon = 45, raid = 5 }
 -- the professions: the primary ones (their category of skill lines), cooking, first aid and fishing
 local PROFESSIONS = 11
 local SECONDARY = { [129] = true, [185] = true, [356] = true }
@@ -52,6 +56,15 @@ local function Secret(v)
 	return issecretvalue and issecretvalue(v)
 end
 
+-- (1.15.0) The first value a function of the game gives, nil should it fail or keep it secret.
+local function Get1(fn, ...)
+	local ok, v = pcall(fn, unpack(arg, 1, arg.n))
+	if ok and not Secret(v) then
+		return v
+	end
+	return nil
+end
+
 function R:Roll()
 	return (self.random or math.random)()
 end
@@ -59,16 +72,38 @@ end
 -- The series by instance and by map: a zone's map, and the map of the capital that is part of
 -- its album (Stormwind in Elwynn Forest...). The dungeons also learn whether most of their
 -- creatures are elites. (1.14.0: built at the loading of the save, from the albums just checked: R:Warm, Guard.lua)
-local byInstance, byMap
+-- (1.15.2, his words of November 20, 21 h 50: « Steppes ardente, ca fonctionne pas! », the bar saying « aucun album ici »
+-- there) And by the name of their zone, in every language the album has: a zone whose map the game numbers otherwise than
+-- the album knows it still finds its album (R:ZoneSeries).
+local byInstance, byMap, byName
+local function NameKey(name)
+	if type(name) ~= "string" or Secret(name) then
+		return nil
+	end
+	name = string.gsub(string.gsub(string.lower(name), "^%s+", ""), "%s+$", "")
+	return name ~= "" and name or nil
+end
 local function Index()
 	if not byMap then
-		byInstance, byMap = {}, {}
+		byInstance, byMap, byName = {}, {}, {}
 		for _, s in ipairs(ns.Series or {}) do
 			if s.instance then
 				byInstance[s.instance] = s
 			end
 			if s.map then
 				byMap[s.map] = s
+			end
+			if s.kind == "zone" and not s.dungeon then
+				local k = NameKey(s.name)
+				if k and byName[k] == nil then
+					byName[k] = s
+				end
+				for _, title in pairs(type(s.title) == "table" and s.title or {}) do
+					k = NameKey(title)
+					if k and byName[k] == nil then
+						byName[k] = s
+					end
+				end
 			end
 			if s.city then
 				byMap[s.city] = s
@@ -108,6 +143,34 @@ function R:InstanceSeries()
 	return byInstance[id]
 end
 
+-- (1.15.0, his word of November 12: « j'aimerai quand même que les gens peuvent gagner des boosters mais pas possible de
+-- les ouvrir jusqu'à temps qu'on trouve une solution ») A dungeon or a raid of WoW Forever this version has no album of
+-- (its creatures known nowhere Curator can read them: The Drowned City, Krol'dok Stronghold, Alcaz Prison, Blackmaw Hold
+-- and Shaper's Terrace, at its launch): the player inside one: { id (its number), name (as the game names it), raid },
+-- else nil. Its boosters are earned as in any dungeon, sealed (R:Seal): they open once a version of Curator has its album
+-- (R:Unseal).
+function R:NewInstance()
+	if not (IsInInstance and GetInstanceInfo) then
+		return nil
+	end
+	local ok, inside = pcall(IsInInstance)
+	if not ok or not inside or Secret(inside) then
+		return nil
+	end
+	local ok2, name, kind, _, _, _, _, _, id = pcall(GetInstanceInfo)
+	if not ok2 or type(id) ~= "number" or Secret(id) or Secret(kind) or (kind ~= "party" and kind ~= "raid") then
+		return nil
+	end
+	Index()
+	if byInstance[id] then
+		return nil
+	end
+	if type(name) ~= "string" or Secret(name) or name == "" then
+		name = nil
+	end
+	return { id = id, name = name or ("#" .. id), raid = kind == "raid" or nil }
+end
+
 -- The series of the place you are in: the dungeon, else the zone (from sub-zones and buildings
 -- up to the zone map, or the capital's). No series in other instances (battlegrounds, other dungeons).
 function R:ZoneSeries()
@@ -125,23 +188,34 @@ function R:ZoneSeries()
 		return nil
 	end
 	local ok, map = pcall(C_Map.GetBestMapForUnit, "player")
-	if not ok then
-		return nil
+	if not ok or Secret(map) then
+		map = nil
 	end
 	Index()
 	for _ = 1, 6 do
-		if not map then
-			return nil
+		if not map or map == 0 then
+			break
 		end
 		if byMap[map] then
 			return byMap[map]
 		end
 		local info = C_Map.GetMapInfo and C_Map.GetMapInfo(map)
 		map = info and info.parentMapID
-		if map == 0 then
-			return nil
+		if Secret(map) then
+			map = nil
 		end
 	end
+	-- (1.15.2) no album by its map: by the name of the zone, as the game says it
+	for _, fn in ipairs({ GetRealZoneText, GetZoneText }) do
+		if fn then
+			local ok2, name = pcall(fn)
+			local k = ok2 and NameKey(name) or nil
+			if k and byName[k] then
+				return byName[k]
+			end
+		end
+	end
+	return nil
 end
 
 -- The zone album you are in, outside the instances: where the world gives boosters.
@@ -220,28 +294,83 @@ function R:Today()
 	return math.floor(now / 86400)
 end
 
--- The boosters the dungeons and the raids give a day.
-function R:DailyMax()
-	return ns.Talents and ns.Talents:DailyMax(self.DAILY) or self.DAILY
-end
-
--- The boosters the dungeons and raids can still give today, and the count of the day.
-function R:DailyLeft()
-	local d = ns.db.daily
-	local today = self:Today()
-	if type(d) ~= "table" or d.day ~= today then
-		d = { day = today, n = 0 }
-		ns.db.daily = d
+-- (1.15.1) The week of the server: the time of its next weekly reset (the same all week long), as the quests of the
+-- week know it (Quests.lua: Q:Key); while the game does not tell it yet, the week kept if it has not ended, else that of
+-- the clock.
+function R:ThisWeek()
+	local now = CuratorOctoFull.ServerTime()
+	local Q = ns.Quests
+	local key = Q and Q.Key and Q:Key("week")
+	if key then
+		return math.floor(key / 600 + 0.5)
 	end
-	return math.max(0, self:DailyMax() - d.n), d
+	local w = ns.db and type(ns.db.dweek) == "table" and tonumber(ns.db.dweek.w)
+	if w and w * 600 > now then
+		return w
+	end
+	return math.floor((math.floor(now / 604800) + 1) * 604800 / 600 + 0.5)
 end
 
--- The limit of the day reached: said once.
-function R:Capped(s)
-	local _, d = self:DailyLeft()
-	if not d.told then
-		d.told = true
-		ns.Fire("DAILY_LIMIT", s)
+-- The kind of a place for its limit: "raid", else "dungeon" (ctx: what was defeated there and its place, as R:Fill
+-- has it, or the kind itself; nil: the place where the player is).
+function R:LimitKind(ctx)
+	if ctx == "raid" or ctx == "dungeon" then
+		return ctx
+	end
+	if type(ctx) == "table" then
+		if ctx.raid then
+			return "raid"
+		end
+		local s = ctx.s
+		if type(s) == "table" and s.instance then
+			return s.raid and "raid" or "dungeon"
+		end
+	end
+	local place = self:InstanceSeries() or self:NewInstance()
+	return (place and place.raid) and "raid" or "dungeon"
+end
+
+-- The boosters a kind of place ("dungeon", "raid") gives a week.
+function R:WeekMax(kind)
+	kind = kind == "raid" and "raid" or "dungeon"
+	local base = self.WEEK[kind]
+	return ns.Talents and ns.Talents.WeekMax and ns.Talents:WeekMax(kind, base) or base
+end
+
+-- The boosters a kind of place can still give this week, and the count of the week: db.dweek = { w (the week), dungeon,
+-- raid (the boosters given), told = { [kind] = true } }, sealed with the save.
+function R:WeekLeft(kind)
+	kind = kind == "raid" and "raid" or "dungeon"
+	if not ns.db then
+		return self:WeekMax(kind), { dungeon = 0, raid = 0 }
+	end
+	local d = ns.db.dweek
+	local week = self:ThisWeek()
+	if type(d) ~= "table" or d.w ~= week then
+		d = { w = week, dungeon = 0, raid = 0 }
+		ns.db.dweek = d
+	end
+	d[kind] = math.max(0, math.floor(tonumber(d[kind]) or 0))
+	return math.max(0, self:WeekMax(kind) - d[kind]), d
+end
+
+-- The boosters given this week by a kind of place.
+function R:WeekCount(kind)
+	kind = kind == "raid" and "raid" or "dungeon"
+	local _, d = self:WeekLeft(kind)
+	return d[kind]
+end
+
+-- The limit of the week of a kind of place reached: said once.
+function R:Capped(s, kind)
+	kind = kind == "raid" and "raid" or "dungeon"
+	local _, d = self:WeekLeft(kind)
+	if type(d.told) ~= "table" then
+		d.told = {}
+	end
+	if not d.told[kind] then
+		d.told[kind] = true
+		ns.Fire("DUNGEON_LIMIT", s, kind)
 	end
 end
 
@@ -256,9 +385,10 @@ function R:Bar(kind, account)
 	return math.max(0, tonumber(v) or 0)
 end
 
--- The bar of the place where the player is: "dungeon" in a dungeon or a raid, else "world".
+-- The bar of the place where the player is: "dungeon" in a dungeon or a raid, else "world". (1.15.0: a new one of WoW
+-- Forever too, R:NewInstance.)
 function R:Here()
-	return self:InstanceSeries() and "dungeon" or "world"
+	return (self:InstanceSeries() or self:NewInstance()) and "dungeon" or "world"
 end
 
 -- (1.1 and before had a gauge for each album: the bar is the gauge of them all)
@@ -277,7 +407,8 @@ function R:Target()
 end
 
 -- Points on a bar; a full bar gives a booster to s (nil: a booster of a zone to choose). daily: the
--- points of a dungeon or a raid, on their own bar (past the limit of the day, it stays where it is).
+-- points of a dungeon or a raid, on their own bar (past the limit of the week, it stays where it is; 1.15.1: daily, the
+-- kind of place, "dungeon" or "raid", else as ctx says it).
 -- (1.14.0) A reroll (Reroll.lua): a quarter of the points, on its own bars, its boosters in its chest; account:
 -- points the account claims (the quests of the collector, the talents of the trades), as they are, on the bars of
 -- the account. The boosters earned.
@@ -291,10 +422,12 @@ function R:Fill(s, points, reason, daily, account, ctx)
 		return 0
 	end
 	local left = CuratorOctoFull.Huge
-	if daily then
-		left = self:DailyLeft()
+	-- (1.15.1: the limit of the week of the kind of place, a dungeon or a raid: R:WeekLeft)
+	local limit = daily and self:LimitKind(daily ~= true and daily or ctx) or nil
+	if limit then
+		left = self:WeekLeft(limit)
 		if left <= 0 then
-			self:Capped(s)
+			self:Capped(s, limit)
 			return 0
 		end
 	end
@@ -323,14 +456,14 @@ function R:Fill(s, points, reason, daily, account, ctx)
 		p = p - ns.PACK_POINTS
 		earned = earned + 1
 	end
-	-- (the limit of the day reached on the way: the bar stays just short of full)
+	-- (the limit of the week reached on the way: the bar stays just short of full)
 	if reroll then
 		RR:SetBar(kind, math.min(p, ns.PACK_POINTS - 0.01))
 	else
 		ns.db[daily and "dbar" or "bar"] = math.min(math.floor(p * 10 + 0.5) / 10, ns.PACK_POINTS - 0.1)
 	end
 	if earned > 0 then
-		self:Give(s, earned, reason, daily, true, account)
+		self:Give(s, earned, reason, limit or daily, true, account)
 		-- (1.6.0: the boosters of the world of the day, for the talent Beaten Track)
 		if not daily and ns.Talents then
 			ns.Talents:WorldBoosters(earned, s)
@@ -350,7 +483,7 @@ end
 
 -- Points earned anywhere (the quests of the collector): the booster of a full bar goes to the album
 -- of the zone you are in, else it is a booster of a zone to choose (never a booster of a dungeon: those
--- come from the dungeons and their limit of the day).
+-- come from the dungeons and their limit of the week).
 -- (1.14.0: points the account claims, as they are on any character: Reroll.lua)
 function R:AddAnywhere(points, reason)
 	return self:Fill(self:WorldSeries(), points, reason, false, true)
@@ -366,8 +499,31 @@ local ACCOUNT = { inn = true, passport = true, treat = true, welcome = true, hal
 local DERIVED = { hallow = true, trail = true }
 R.ACCOUNT_REASONS, R.DERIVED_REASONS = ACCOUNT, DERIVED
 
+-- (1.15.0) The character at the highest level of the game (60 when the game does not say it).
+function R:AtMaxLevel()
+	local level = UnitLevel and Get1(UnitLevel, "player")
+	local max = (GetMaxPlayerLevel and Get1(GetMaxPlayerLevel)) or 60
+	return type(level) == "number" and type(max) == "number" and level >= max
+end
+
+-- (1.15.0) The bar of the world gives a reward to choose when full (R:Give: the highest level, not a reroll and its chest).
+function R:WorldRewards()
+	return self:AtMaxLevel() and not (ns.Reroll and ns.Reroll:IsReroll())
+end
+
+-- (1.15.0, his word of November 13: « le nom "prochain booster" faut mettre "Prochaine récompense" quand le gars est
+-- lvl 60 ») The words of a bar and how full it is (kind: "world", "dungeon"; nil: the bar of the place where the player
+-- is): "Next reward" when the bar of the world gives a reward to choose, else "Next booster".
+function R:NextWords(kind)
+	kind = kind or self:Here()
+	return (kind ~= "dungeon" and self:WorldRewards()) and L["Next reward: %d%%"] or L["Next booster: %d%%"]
+end
+
 -- Boosters given: to an album (nil: boosters of a zone to choose). bar: given by a full booster bar
 -- (1.9.0: said with the sound of a quest done). account (1.14.0): the account's whatever the character.
+-- (1.15.0, his word of November 13) The bar of the world full on a character of the highest level: a reward to choose
+-- instead, three drawn as for a level and the booster of the album of the place the fourth (Level.lua: LV:AddBarChoice);
+-- PACK_EARNED says it without its album, its seventh word true.
 function R:Give(s, n, reason, daily, bar, account)
 	if not ns.db or n <= 0 or (ns.Beta and ns.Beta:Over()) then
 		return
@@ -384,26 +540,298 @@ function R:Give(s, n, reason, daily, bar, account)
 			return
 		end
 	end
-	local d
+	-- (1.15.1: daily, the boosters of the bar of the dungeons and the raids: counted in the limit of the week of the kind
+	-- of place, "dungeon" or "raid", as said, else that of the place where the player is)
+	local d, limit
 	if daily then
+		limit = self:LimitKind(daily ~= true and daily or nil)
 		local left
-		left, d = self:DailyLeft()
+		left, d = self:WeekLeft(limit)
 		n = math.min(n, left)
 		if n <= 0 then
-			return self:Capped(s)
+			return self:Capped(s, limit)
 		end
-		d.n = d.n + n
+		d[limit] = d[limit] + n
 	end
+	local four
 	if chest then
 		RR:StashPacks(s, n)
+	elseif s and bar and not daily and ns.Level and ns.Level.AddBarChoice and self:AtMaxLevel() and ns.Level:AddBarChoice(s, n) > 0 then
+		four = true
 	elseif s then
 		ns.AddPacks(s, n)
 	elseif ns.Level then
 		ns.Level:AddChoice("zone", n)
 	end
-	ns.Fire("PACK_EARNED", s, n, reason, bar == true, chest or nil)
-	if d and d.n >= self:DailyMax() then
-		self:Capped(s)
+	ns.Fire("PACK_EARNED", (not four) and s or nil, n, reason, bar == true, chest or nil, four)
+	if d and d[limit] >= self:WeekMax(limit) then
+		self:Capped(s, limit)
+	end
+end
+
+-------------------------------------------------------------------------------
+-- (1.15.0, his word of November 12) The sealed boosters of the dungeons of WoW Forever this version has no album of
+-- (R:NewInstance): earned as any booster of a dungeon (their bar, the limit of the week, the first clear), kept apart,
+-- never opened here: db.sealedPacks = { ["i" .. its number] = { n (how many), name (the dungeon, as the game named
+-- it), r (a raid) } }, sealed with the save. A version that has its album (its number, s.instance): its boosters
+-- (R:Unseal). (1.15.1, the ticket of Amane) 1.15.0 kept them in db.sealed, the table of the seals of the Masters of
+-- Warlocks (Seal.lua: the cards by their key), and R:Unseal, at each login, took away every key that was not one of a
+-- dungeon: every seal of a card. Apart now; those of 1.15.0 move here once (Packs), the seals of the cards stay.
+-------------------------------------------------------------------------------
+local function Packs(make)
+	local db = ns.db
+	if not db then
+		return nil
+	end
+	local old = db.sealed
+	if type(old) == "table" then
+		for key, x in pairs(old) do
+			if type(key) == "string" and CuratorOctoFull.Match(key, "^i%d+$") then
+				local all = type(db.sealedPacks) == "table" and db.sealedPacks or {}
+				db.sealedPacks = all
+				if type(x) == "table" then
+					local y = all[key]
+					if type(y) == "table" then
+						y.n = math.max(0, math.floor(tonumber(y.n) or 0)) + math.max(0, math.floor(tonumber(x.n) or 0))
+					else
+						all[key] = x
+					end
+				end
+				old[key] = nil
+			end
+		end
+		if next(old) == nil then
+			db.sealed = nil
+		end
+	end
+	if make and type(db.sealedPacks) ~= "table" then
+		db.sealedPacks = {}
+	end
+	return type(db.sealedPacks) == "table" and db.sealedPacks or nil
+end
+R.SealedPacks = Packs
+
+-- The points of a new dungeon, on the bar of the dungeons and the raids as R:Fill puts them there (the talents of the
+-- bars, a reroll its own bar): a full bar, a sealed booster of it. The sealed boosters earned.
+function R:FillSealed(nd, points, reason, ctx)
+	points = tonumber(points) or 0
+	if not (ns.db and nd) or points <= 0 or (ns.Beta and ns.Beta:Over()) then
+		return 0
+	end
+	if ns.Guard and not ns.Guard:Allow() then
+		return 0
+	end
+	local limit = nd.raid and "raid" or "dungeon"
+	local left = self:WeekLeft(limit)
+	if left <= 0 then
+		self:Capped(nil, limit)
+		return 0
+	end
+	if ns.Talents then
+		ctx = ctx or {}
+		points = ns.Talents:BarPoints(points, reason, "dungeon", ctx)
+	end
+	local RR = ns.Reroll
+	local reroll = RR ~= nil and RR:IsReroll()
+	local p
+	if reroll then
+		points = RR:Points(points)
+		p = RR:Bar("dungeon") + points
+	else
+		p = math.floor((self:Bar("dungeon", true) + points) * 10 + 0.5) / 10
+	end
+	local earned = 0
+	while p >= ns.PACK_POINTS and earned < left do
+		p = p - ns.PACK_POINTS
+		earned = earned + 1
+	end
+	if reroll then
+		RR:SetBar("dungeon", math.min(p, ns.PACK_POINTS - 0.01))
+	else
+		ns.db.dbar = math.min(math.floor(p * 10 + 0.5) / 10, ns.PACK_POINTS - 0.1)
+	end
+	if earned > 0 then
+		earned = self:Seal(nd, earned, reason, true)
+	end
+	ns.Fire("PROGRESS", nil, points, reason, "dungeon")
+	return earned
+end
+
+-- Sealed boosters given (daily: those of the bar, counted in the limit of the week of their kind of place): kept with
+-- their dungeon, said (UI/Toast.lua: SEALED_EARNED), counted for the quests as boosters earned. How many.
+function R:Seal(nd, n, reason, daily)
+	n = math.floor(tonumber(n) or 0)
+	if not (ns.db and nd and nd.id) or n <= 0 then
+		return 0
+	end
+	local d
+	local limit = nd.raid and "raid" or "dungeon"
+	if daily then
+		local left
+		left, d = self:WeekLeft(limit)
+		n = math.min(n, left)
+		if n <= 0 then
+			self:Capped(nil, limit)
+			return 0
+		end
+		d[limit] = d[limit] + n
+	end
+	local all = Packs(true)
+	local key = "i" .. math.floor(nd.id)
+	local x = type(all[key]) == "table" and all[key] or { n = 0 }
+	x.n = math.max(0, math.floor(tonumber(x.n) or 0)) + n
+	x.name = nd.name or x.name
+	x.r = nd.raid and true or nil
+	all[key] = x
+	if ns.Quests and ns.Quests.Add then
+		ns.Quests:Add("earn", n)
+	end
+	ns.Fire("SEALED_EARNED", nd, n, reason)
+	ns.Fire("CHANGED")
+	if d and d[limit] >= self:WeekMax(limit) then
+		self:Capped(nil, limit)
+	end
+	return n
+end
+
+-- The sealed boosters, each dungeon apart: { { key, id, name, n, raid } }, the most first.
+function R:Sealed()
+	local out = {}
+	for key, x in pairs(Packs() or {}) do
+		local id = tonumber(CuratorOctoFull.Match(tostring(key), "^i(%d+)$"))
+		local n = type(x) == "table" and math.floor(tonumber(x.n) or 0) or 0
+		if id and n > 0 then
+			out[CuratorOctoFull.Length(out) + 1] = { key = key, id = id, name = type(x.name) == "string" and x.name or ("#" .. id), n = n, raid = x.r and true or nil }
+		end
+	end
+	table.sort(out, function(a, b)
+		if a.n ~= b.n then
+			return a.n > b.n
+		end
+		return a.id < b.id
+	end)
+	return out
+end
+
+function R:SealedCount()
+	local n = 0
+	for _, x in ipairs(self:Sealed()) do
+		n = n + x.n
+	end
+	return n
+end
+
+-- (at the login) The sealed boosters of a dungeon this version has the album of: its boosters now, said; its first
+-- clears, those of its album. How many came.
+function R:Unseal()
+	local all = Packs()
+	if type(all) ~= "table" then
+		return 0
+	end
+	Index()
+	local total = 0
+	for key, x in pairs(all) do
+		local id = tonumber(CuratorOctoFull.Match(tostring(key), "^i(%d+)$"))
+		local s = id and byInstance[id]
+		if s and type(x) == "table" then
+			local n = math.max(0, math.floor(tonumber(x.n) or 0))
+			local before = ns.Packs(s)
+			if n > 0 then
+				ns.AddPacks(s, n)
+			end
+			if ns.Packs(s) == before + n then
+				all[key] = nil
+				for _, c in pairs(type(ns.db.chars) == "table" and ns.db.chars or {}) do
+					if type(c) == "table" and type(c.cleared) == "table" and c.cleared[key] then
+						c.cleared[s.key] = c.cleared[s.key] or c.cleared[key]
+						c.cleared[key] = nil
+					end
+				end
+				if n > 0 then
+					total = total + n
+					ns.Print(string.format(L["Your sealed boosters of %s open now: %d."], ns.Collection:SeriesName(s), n))
+				end
+			end
+		elseif not id then
+			all[key] = nil
+		end
+	end
+	if next(all) == nil then
+		ns.db.sealedPacks = nil
+	end
+	return total
+end
+
+-- (Core.lua: the collection emptied) its sealed boosters go with its boosters, as they went with db.sealed before.
+ns.On("COLLECTION_EMPTIED", function(db)
+	if type(db) == "table" then
+		db.sealedPacks = nil
+	end
+end)
+
+-- A creature of a new dungeon defeated: as in any dungeon (R:OnKill), but only one that gives experience (its levels
+-- known nowhere: one that gives none is too low), its points toward a sealed booster; its cases, the quests.
+function R:OnNewKill(nd, xp, guid)
+	if not xp then
+		return 0
+	end
+	-- (1.15.1: at the level of the player, this visit; its diamonds when it is done, Diamonds.lua)
+	self.newXP = { id = nd.id, t = GetTime() }
+	local c = self:Classify(guid)
+	local elite = c == "elite" or c == "rareelite" or c == "worldboss"
+	local pts = elite and POINTS.elite or POINTS.dungeonKill
+	if elite and ns.Talents then
+		pts = ns.Talents:ElitePoints(pts, true)
+	end
+	local got = self:FillSealed(nd, pts, "kill", { elite = elite })
+	ns.Fire("ACTIVITY", (nd.raid and "raid" or "dungeon") .. (elite and "Elite" or "Kill"), 1)
+	ns.Fire("ACTIVITY", "kill", 1)
+	return got
+end
+
+-- A boss of a new dungeon (the end of its encounter: its name, its number): its points, its last one more (the journal
+-- of the game, R:FinalEncounter), the first clear of the character a sealed booster more; counted once.
+function R:OnNewBoss(nd, name, encounter)
+	local now = GetTime()
+	self.bossDone = self.bossDone or {}
+	local id = "i" .. nd.id .. ":" .. tostring(encounter or name or "?")
+	if self.bossDone[id] and now - self.bossDone[id] < 120 then
+		return
+	end
+	self.bossDone[id] = now
+	local final = false
+	if type(encounter) == "number" then
+		local last = self:FinalEncounter()
+		final = last ~= nil and last == encounter
+	end
+	local again = false
+	if final then
+		self.doneAt = self.doneAt or {}
+		local key = "i" .. nd.id
+		local at = self.doneAt[key]
+		if at and now - at < self.DONE_AGAIN then
+			again = true
+		else
+			self.doneAt[key] = now
+		end
+	end
+	local pts = (final and not again) and POINTS.final or POINTS.boss
+	if ns.Talents then
+		pts = ns.Talents:BossPoints(pts)
+	end
+	self:FillSealed(nd, pts, (final and not again) and (nd.raid and "raid" or "dungeon") or "boss",
+		{ boss = true, elite = true, raid = nd.raid })
+	ns.Fire("ACTIVITY", nd.raid and "raidBoss" or "dungeonBoss", 1)
+	if final and not again then
+		ns.Fire("ACTIVITY", nd.raid and "raidDone" or "dungeonDone", 1)
+		-- (the first time this character completes it: a sealed booster more, whatever the limit of the week)
+		local c = self:Char()
+		c.cleared = c.cleared or {}
+		local key = "i" .. nd.id
+		if not c.cleared[key] and not (ns.Beta and ns.Beta:Over()) then
+			c.cleared[key] = CuratorOctoFull.ServerTime()
+			self:Seal(nd, ns.Talents and ns.Talents:FirstClearBoosters() or 1, "first", false)
+		end
 	end
 end
 
@@ -437,7 +865,10 @@ function R:Find(card, chance, boss, ctx)
 	if reroll and not gift then
 		chance = RR:Points(chance)
 	end
-	local got = gift ~= nil or self:Roll() < chance
+	-- (28 November, his words: « En vrai il faut rework ca pour que ça soit mieux quoi »: the creature of a lead of the tavern
+	-- defeated fills its bar; full, its card is found for sure, Tavern.lua: T:Hunt)
+	local sure = gift == nil and ns.Tavern ~= nil and ns.Tavern.Hunt ~= nil and ns.Tavern:Hunt(card, ctx, boss) or false
+	local got = gift ~= nil or sure or self:Roll() < chance
 	if TL then
 		TL:Found(got, card, ctx)
 	end
@@ -458,7 +889,8 @@ function R:Find(card, chance, boss, ctx)
 			card = TL:Blank(card)
 		end
 		local r = self:Roll()
-		local finish = (r < top and "holo") or (r < top + second and "shiny") or nil
+		-- (1.15.1, his words of November 20: the thunderforged ones come no more, whatever adds to them)
+		local finish = (r < top and "holo") or nil
 		-- (1.12.0: a card of an album of an event: corrupted now and then, never forged)
 		local corruption
 		if card.series and card.series.event then
@@ -508,7 +940,129 @@ function R:Char()
 		c = { quests = {}, obj = {}, skills = {} }
 		chars[me] = c
 	end
+	-- (bug 7) once for each name it has in a session: its records under its names of before, back in this one
+	if self.mendedFor ~= me and me ~= "?" then
+		if self:Mend(me, c) then
+			self.mendedFor = me
+		end
+	end
 	return c
+end
+
+-- (the patch list, bug 7: namesHANDL3#1371) 1.15.3 named the characters otherwise (Comm.lua, G:Me: First-Surname, its
+-- first name alone at the login; First-Realm before) and left their records under the names of before, found no more:
+-- the chest of a reroll, the quests of the character, as if emptied. A record of this character under another name,
+-- known by its GUID (c.guid, Reroll.lua: RR:Bind), is put back into the one of its name now, what both hold together
+-- (the boosters, cards, cases, experience and rubies of a chest added; the quests done of either; the steps and the
+-- ranks seen, the higher). A record of another character under this name (c.guid another): left as it is. False: its
+-- GUID not known yet.
+local ADDED = { rbar = true, rdbar = true }
+
+local function AddCounts(into, from)
+	for k, n in pairs(from) do
+		local v = (tonumber(into[k]) or 0) + (tonumber(n) or 0)
+		into[k] = v ~= 0 and v or nil
+	end
+end
+
+local function MendChest(into, from)
+	for _, k in ipairs({ "packs", "choice", "cases" }) do
+		if type(from[k]) == "table" then
+			into[k] = type(into[k]) == "table" and into[k] or {}
+			AddCounts(into[k], from[k])
+		end
+	end
+	if type(from.cards) == "table" then
+		into.cards = type(into.cards) == "table" and into.cards or {}
+		for _, x in ipairs(from.cards) do
+			into.cards[CuratorOctoFull.Length(into.cards) + 1] = x
+		end
+	end
+	for _, k in ipairs({ "xp", "rubies" }) do
+		local v = (tonumber(into[k]) or 0) + (tonumber(from[k]) or 0)
+		into[k] = v ~= 0 and v or nil
+	end
+	if tonumber(from.t) and (not tonumber(into.t) or from.t < into.t) then
+		into.t = from.t
+	end
+	for k, v in pairs(from) do
+		if into[k] == nil then
+			into[k] = v
+		end
+	end
+end
+
+local function MendInto(c, old)
+	for k, v in pairs(old) do
+		local cur = c[k]
+		if cur == nil then
+			c[k] = v
+		elseif type(cur) == "table" and type(v) == "table" then
+			if k == "quests" then
+				for q, done in pairs(v) do
+					if cur[q] == nil then
+						cur[q] = done
+					end
+				end
+			elseif k == "obj" then
+				for q, seen in pairs(v) do
+					local mine = cur[q]
+					if type(mine) ~= "table" then
+						cur[q] = seen
+					elseif type(seen) == "table" then
+						for i, n in pairs(seen) do
+							if (tonumber(n) or 0) > (tonumber(mine[i]) or 0) then
+								mine[i] = n
+							end
+						end
+					end
+				end
+			elseif k == "skills" then
+				for id, rank in pairs(v) do
+					if (tonumber(rank) or 0) > (tonumber(cur[id]) or 0) then
+						cur[id] = rank
+					end
+				end
+			elseif k == "chest" then
+				MendChest(cur, v)
+			elseif k == "rq" then
+				AddCounts(cur, v)
+			end
+		elseif ADDED[k] then
+			c[k] = (tonumber(cur) or 0) + (tonumber(v) or 0)
+		elseif k == "level" or k == "asked" then
+			local a, b = tonumber(cur), tonumber(v)
+			if a and b then
+				c[k] = k == "level" and math.max(a, b) or math.min(a, b)
+			end
+		end
+	end
+end
+
+function R:Mend(me, c)
+	local chars = ns.db and ns.db.chars
+	local ok, g = false, nil
+	if UnitGUID then
+		ok, g = pcall(UnitGUID, "player")
+	end
+	if not ok or type(g) ~= "string" or Secret(g) or g == "" or type(chars) ~= "table" then
+		return false
+	end
+	if c.guid ~= nil and c.guid ~= g then
+		return true
+	end
+	local moved = false
+	for key, old in pairs(chars) do
+		if key ~= me and type(old) == "table" and old ~= c and old.guid == g then
+			MendInto(c, old)
+			chars[key] = nil
+			moved = true
+		end
+	end
+	if moved then
+		c.guid = g
+	end
+	return true
 end
 
 -- The level of this character, kept with what it did (the quests of the account follow its characters).
@@ -595,12 +1149,76 @@ function R:WouldGiveXP(npc, guid)
 	return level > GreyLevel((UnitLevel and UnitLevel("player")) or 1)
 end
 
--- A dungeon or a raid too low for the player (its strongest creatures are grey): it gives nothing.
+-- (1.15.0, his word of November 12, the players: « finir un donjon ne comptait pas pour la quete ») A dungeon or a raid
+-- whose creatures gave experience to the player this visit (R.xpIn: the newer clients bring a dungeon to the level of the
+-- player, its levels in the albums say nothing then): never too low.
+R.XP_KEEP = 7200
+function R:SawXP(s)
+	if s and s.dungeon then
+		self.xpIn = { key = s.key, t = GetTime() }
+	end
+end
+
+-- A dungeon or a raid too low for the player (its strongest creatures are grey): it gives nothing. (1.15.0: unless its
+-- creatures gave experience this visit, R:SawXP.)
 function R:TooLow(s)
 	if not (s and s.dungeon and s.levels) then
 		return false
 	end
+	local x = self.xpIn
+	if x and x.key == s.key and GetTime() - x.t < self.XP_KEEP then
+		return false
+	end
 	return s.levels[2] <= GreyLevel((UnitLevel and UnitLevel("player")) or 1)
+end
+
+-- (1.15.0, the players) The experience of the player, as it changes: in a dungeon, its creatures give some (R:SawXP).
+function R:OnXPChanged()
+	local xp = UnitXP and Get1(UnitXP, "player")
+	local lv = UnitLevel and Get1(UnitLevel, "player")
+	if type(xp) ~= "number" or type(lv) ~= "number" then
+		return
+	end
+	local was, wasLv = self.xpNow, self.xpLv
+	self.xpNow, self.xpLv = xp, lv
+	if was and ((lv == wasLv and xp > was) or (wasLv and lv > wasLv)) then
+		local s = self:InstanceSeries()
+		if s then
+			self:SawXP(s)
+		end
+	end
+end
+
+-- (1.15.0) The encounter that ends the dungeon the player is in, as the journal of the game orders its encounters (the
+-- last one): its id, nil without the journal (each instance asked once).
+function R:FinalEncounter()
+	local CEJ = rawget(_G, "C_EncounterJournal")
+	local byIndex = rawget(_G, "EJ_GetEncounterInfoByIndex")
+	if not (CEJ and CEJ.GetInstanceForGameMap and byIndex and GetInstanceInfo) then
+		return nil
+	end
+	local ok, _, _, _, _, _, _, _, id = pcall(GetInstanceInfo)
+	if not ok or type(id) ~= "number" or Secret(id) then
+		return nil
+	end
+	self.ejFinal = self.ejFinal or {}
+	if self.ejFinal[id] == nil then
+		local last = false
+		local okJ, journal = pcall(CEJ.GetInstanceForGameMap, id)
+		if okJ and type(journal) == "number" and not Secret(journal) then
+			for i = 1, 40 do
+				local okE, name, _, _, _, _, _, encounter = pcall(byIndex, i, journal)
+				if not okE or not name then
+					break
+				end
+				if type(encounter) == "number" and not Secret(encounter) then
+					last = encounter
+				end
+			end
+		end
+		self.ejFinal[id] = last
+	end
+	return self.ejFinal[id] or nil
 end
 
 -- What the game says of a creature (a unit that shows it): "normal", "elite", "rare", "rareelite",
@@ -668,11 +1286,20 @@ end
 function R:OnKill(npc, xp, guid)
 	local s = self:ZoneSeries()
 	if not s then
+		-- (1.15.0: a dungeon of WoW Forever this version has no album of: its boosters sealed)
+		local nd = self:NewInstance()
+		if nd then
+			return self:OnNewKill(nd, xp, guid)
+		end
 		return
 	end
 	local card = npc and ns.Cards["c" .. npc]
 	local own = card ~= nil and card.series == s
 	if s.dungeon then
+		-- (1.15.0: a creature of the place that gave experience: the place is not too low, whatever its levels)
+		if xp then
+			self:SawXP(s)
+		end
 		if own and s.bossSet[npc] then
 			return self:OnBoss(s, card)
 		end
@@ -760,10 +1387,11 @@ end
 
 function R:OnXPLine(name)
 	local s = self:ZoneSeries()
-	if not s then
+	-- (1.15.0: a dungeon of WoW Forever this version has no album of, its creatures known by no name: R:OnNewKill)
+	if not s and not self:NewInstance() then
 		return
 	end
-	local npc = self:NpcByName(s, name)
+	local npc = s and self:NpcByName(s, name) or nil
 	for i, k in ipairs(self.kills) do
 		if Same(k.npc, npc) then
 			CuratorOctoFull.Remove(self.kills, i)
@@ -786,6 +1414,8 @@ function R:OnXPLine(name)
 end
 
 -- The boss cards of a dungeon by the name the game gives the encounter.
+-- (1.15.2) Other names the game gives a boss in its encounters: Baron Rivendare, by his title of the later expansions.
+R.ALIAS = { [10440] = { "Lord Aurius Rivendare", "Baron Vaillefendre", "Baron Totenschwur" } }
 function R:BossByName(s, name)
 	if type(name) ~= "string" or Secret(name) then
 		return nil
@@ -798,15 +1428,43 @@ function R:BossByName(s, name)
 			if (here and string.lower(here) == low) or (en and string.lower(en) == low) then
 				return card
 			end
+			for _, alias in ipairs(self.ALIAS[card.npc] or {}) do
+				if string.lower(alias) == low then
+					return card
+				end
+			end
 		end
 	end
+end
+
+-- (1.15.2, his words of November 20, 21 h 50, a player: « Je viens de faire full strat sans reset live et UD et ca n'a pas
+-- compté ») Whether a boss ends its dungeon: its last boss (s.final), or the last one of one of its wings (s.finals: the
+-- two sides of Stratholme, the four wings of the Scarlet Monastery, the three of Dire Maul, the lower and the upper
+-- Blackrock Spire), each wing a dungeon completed.
+function R.IsFinal(s, npc)
+	if not (s and npc) then
+		return false
+	end
+	if npc == s.final then
+		return true
+	end
+	for _, f in ipairs(s.finals or {}) do
+		if f == npc then
+			return true
+		end
+	end
+	return false
 end
 
 -- A boss defeated: its points (the last one: more). The end of its encounter and its kill both report
 -- it: it counts once. An encounter whose name matches no boss card (a translation, a fight of several creatures)
 -- is the boss card killed a few seconds before or after it.
 local PAIR = 15
-function R:OnBoss(s, card, name, fromEncounter)
+-- (1.15.0, the players: « finir un donjon ne comptait pas ») encounter: the id of the encounter of the game, its last one
+-- by the journal of the game ending the dungeon (R:FinalEncounter) whatever its name; the end of a dungeon counted
+-- once a visit (R.DONE_AGAIN), its encounter and the kill of its last boss both telling it.
+R.DONE_AGAIN = 600
+function R:OnBoss(s, card, name, fromEncounter, encounter)
 	local now = GetTime()
 	self.bossDone = self.bossDone or {}
 	local id = card and card.key or name or "?"
@@ -831,8 +1489,24 @@ function R:OnBoss(s, card, name, fromEncounter)
 		end
 		self.encounterAlone = now
 	end
-	local final = card ~= nil and card.npc == s.final
+	local final = card ~= nil and R.IsFinal(s, card.npc)
+	if not final and type(encounter) == "number" and not Secret(encounter) then
+		local last = self:FinalEncounter()
+		final = last ~= nil and last == encounter
+	end
+	-- (1.15.0: told already this visit; 1.15.2: each wing its own, the last boss of the dungeon and its encounter one)
+	local again = false
 	if final then
+		self.doneAt = self.doneAt or {}
+		local key = (card and card.npc ~= s.final) and (s.key .. ":" .. card.npc) or s.key
+		local at = self.doneAt[key]
+		if at and now - at < self.DONE_AGAIN then
+			again = true
+		else
+			self.doneAt[key] = now
+		end
+	end
+	if final and not again then
 		-- the dungeon (or the raid) is done (1.14.0, after its test, his word: for the achievements, not by a reroll,
 		-- Reroll.lua: RR:Counts; a quarter of the times counted before his word)
 		local st = ns.Stats()
@@ -844,20 +1518,20 @@ function R:OnBoss(s, card, name, fromEncounter)
 	local low = self:TooLow(s)
 	if count then
 		if not low then
-			local pts = final and POINTS.final or POINTS.boss
+			local pts = (final and not again) and POINTS.final or POINTS.boss
 			-- (1.14.0: the talents of the bosses, Hunting Tally; the raids, Dragonslayer and Beat by their reason)
 			if ns.Talents then
 				pts = ns.Talents:BossPoints(pts)
 			end
-			self:Fill(self:FarmSeries(s), pts, final and (s.raid and "raid" or "dungeon") or "boss", true, nil,
+			self:Fill(self:FarmSeries(s), pts, (final and not again) and (s.raid and "raid" or "dungeon") or "boss", true, nil,
 				{ boss = true, elite = true, raid = s.raid and true or nil, s = s })
 			ns.Fire("ACTIVITY", s.raid and "raidBoss" or "dungeonBoss", 1, s)
-			if final then
+			if final and not again then
 				ns.Fire("ACTIVITY", s.raid and "raidDone" or "dungeonDone", 1, s)
 			end
 		end
 		ns.Fire("BOSS_DEFEATED", s, card)
-	elseif final and not low then
+	elseif final and not low and not again then
 		-- (the encounter of the last boss came first, without a name to know it: it counted as a boss;
 		-- the place is done all the same, and the points of a last boss are made up)
 		local pts = POINTS.final - POINTS.boss
@@ -877,7 +1551,7 @@ function R:OnBoss(s, card, name, fromEncounter)
 			ns.Hallow:OnKill(card.npc)
 		end
 	end
-	if final and not low then
+	if final and not low and not again then
 		self:FirstClear(s)
 		-- (1.14.0: the talents of the bosses defeated, Talents.lua)
 		if ns.Talents and ns.Talents.BossDone then
@@ -913,17 +1587,88 @@ end
 -- Without the kill event (some clients keep it from addons), the experience message names the
 -- creature: "%s dies, you gain %d experience."
 local xpPattern
+-- (1.14.4, the German players: « die Quests funktionieren nicht », no card found on a creature, no point for it) The
+-- line of the game as each language writes it: numbered in German ("%1$s stirbt, Ihr bekommt %2$d Erfahrung."), with the
+-- grammar of the client in Korean (the word after the name, "%s|1이;가;") and in Russian (the plural of the points, after
+-- the number), which the line itself resolves. Read up to the number (what follows it changes: a bonus of the group, a
+-- plural); the word of the grammar after the name taken off it. Before, none of those three languages ever read the
+-- line: a creature of the world counted for nothing there.
+function R.XPPattern(fmt)
+	fmt = string.gsub(fmt, "%%(%d)%$([sd])", "%%%2")
+	local at = string.find(fmt, "%d", 1, true)
+	if at then
+		fmt = string.sub(fmt, 1, at + 1)
+	end
+	local words = {}
+	fmt = string.gsub(fmt, "|[12]([^;]*);([^;]*);", function(a, b)
+		words[CuratorOctoFull.Length(words) + 1] = a
+		words[CuratorOctoFull.Length(words) + 1] = b
+		return "\001"
+	end)
+	fmt = string.gsub(fmt, "|%d[^;]*;", "\001")
+	fmt = string.gsub(fmt, "([%(%)%.%%%+%-%*%?%[%]%^%$])", "%%%1")
+	fmt = string.gsub(string.gsub(string.gsub(fmt, "%%%%s", "(.+)"), "%%%%d", "%%d+"), "\001", ".-")
+	return "^" .. fmt, words
+end
+
+-- (the patch list, bug 19, ticket #169: in a group, the Russian client writes the line otherwise, « ..., вы получаете
+-- опыт: 118. (Группа: +20) », its word before the number: a creature killed in a group counted for nothing there) Every
+-- form of the line the game has, alone, in a group, in a raid, rested, as the client of its language writes each: the
+-- first that reads the line names its creature. Those that name none (no creature before the number) left out.
+local XP_FORMS = {
+	"COMBATLOG_XPGAIN_FIRSTPERSON", "COMBATLOG_XPGAIN_FIRSTPERSON_GROUP", "COMBATLOG_XPGAIN_FIRSTPERSON_RAID",
+	"COMBATLOG_XPGAIN_EXHAUSTION1", "COMBATLOG_XPGAIN_EXHAUSTION1_GROUP", "COMBATLOG_XPGAIN_EXHAUSTION1_RAID",
+	"COMBATLOG_XPGAIN_EXHAUSTION2", "COMBATLOG_XPGAIN_EXHAUSTION2_GROUP", "COMBATLOG_XPGAIN_EXHAUSTION2_RAID",
+	"COMBATLOG_XPGAIN_EXHAUSTION4", "COMBATLOG_XPGAIN_EXHAUSTION4_GROUP", "COMBATLOG_XPGAIN_EXHAUSTION4_RAID",
+	"COMBATLOG_XPGAIN_EXHAUSTION5", "COMBATLOG_XPGAIN_EXHAUSTION5_GROUP", "COMBATLOG_XPGAIN_EXHAUSTION5_RAID",
+}
+
+function R.XPForms(get)
+	get = get or function(key)
+		return _G[key]
+	end
+	local forms, seen = {}, {}
+	local list = {}
+	for _, key in ipairs(XP_FORMS) do
+		local fmt = get(key)
+		if type(fmt) == "string" and fmt ~= "" then
+			list[CuratorOctoFull.Length(list) + 1] = fmt
+		end
+	end
+	if CuratorOctoFull.Length(list) == 0 then
+		list[1] = "%s dies, you gain %d experience."
+	end
+	for _, fmt in ipairs(list) do
+		local pattern, words = R.XPPattern(fmt)
+		if not seen[pattern] and string.find(pattern, "(.+)", 1, true) then
+			seen[pattern] = true
+			forms[CuratorOctoFull.Length(forms) + 1] = { pattern = pattern, words = words }
+		end
+	end
+	return forms
+end
+
+function R.XPNameIn(forms, text)
+	for _, form in ipairs(forms) do
+		local name = CuratorOctoFull.Match(text, form.pattern)
+		if name then
+			for _, w in ipairs(form.words) do
+				if w ~= "" and CuratorOctoFull.Length(name) > CuratorOctoFull.Length(w) and string.sub(name, -CuratorOctoFull.Length(w)) == w then
+					return string.sub(name, 1, -CuratorOctoFull.Length(w) - 1)
+				end
+			end
+			return name
+		end
+	end
+	return nil
+end
+
 local function XPName(text)
 	if type(text) ~= "string" or Secret(text) then
 		return nil
 	end
-	if not xpPattern then
-		local fmt = _G.COMBATLOG_XPGAIN_FIRSTPERSON or "%s dies, you gain %d experience."
-		fmt = string.gsub(fmt, "([%(%)%.%%%+%-%*%?%[%]%^%$])", "%%%1")
-		fmt = string.gsub(string.gsub(fmt, "%%%%s", "(.+)"), "%%%%d", "%%d+")
-		xpPattern = "^" .. fmt
-	end
-	return CuratorOctoFull.Match(text, xpPattern)
+	xpPattern = xpPattern or R.XPForms()
+	return R.XPNameIn(xpPattern, text)
 end
 
 function R:NpcByName(s, name)
@@ -1048,10 +1793,15 @@ function R:ScanSkills()
 				c.skills[id] = rank
 				if not first and rank <= 1 then
 					gained = gained + rank -- a profession just learned
+					-- (1.15.1: each profession, from where it was to where it is, for the talents of the Explorator)
+					if rank > 0 then
+						ns.Fire("PROFESSION_RANK", id, 0, rank)
+					end
 				end
 			elseif rank > before then
 				gained = gained + rank - before
 				c.skills[id] = rank
+				ns.Fire("PROFESSION_RANK", id, before, rank)
 			end
 		end
 	end
@@ -1106,16 +1856,22 @@ CuratorOctoFull.SetScript(f, "OnEvent", function(_, event, ...)
 	if event == "PLAYER_LOGIN" then
 		for _, e in ipairs({ "PARTY_KILL", "CHAT_MSG_COMBAT_XP_GAIN", "QUEST_TURNED_IN", "PLAYER_LEVEL_UP", "ENCOUNTER_END", "BOSS_KILL",
 			"UI_INFO_MESSAGE", "QUEST_LOG_UPDATE", "SKILL_LINES_CHANGED", "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS",
-			"PLAYER_ENTERING_WORLD" }) do
+			"PLAYER_ENTERING_WORLD", "PLAYER_XP_UPDATE" }) do
 			pcall(f.RegisterEvent, f, e)
 		end
 		R:Seed()
 		R:KeepLevel()
+		-- (1.15.0: the experience of now, the next one compared with it)
+		R:OnXPChanged()
 		Soon("visit", 1, function()
 			R:Visit()
 		end)
 		Soon("skills", 2, function()
 			R:ScanSkills()
+		end)
+		-- (1.15.0: the sealed boosters of a dungeon this version has the album of: its boosters now)
+		Soon("unseal", 4, function()
+			R:Unseal()
 		end)
 	elseif event == "PARTY_KILL" then
 		local _, target = unpack(arg, 1, arg.n)
@@ -1126,14 +1882,25 @@ CuratorOctoFull.SetScript(f, "OnEvent", function(_, event, ...)
 			R:OnXPLine(name)
 		end
 	elseif event == "ENCOUNTER_END" or event == "BOSS_KILL" then
-		local _, name, _, _, success = unpack(arg, 1, arg.n)
+		local encounter, name, _, _, success = unpack(arg, 1, arg.n)
 		if event == "ENCOUNTER_END" and (Secret(success) or success ~= 1) then
 			return
 		end
 		local s = R:InstanceSeries()
 		if s then
-			R:OnBoss(s, R:BossByName(s, name), (type(name) == "string" and not Secret(name)) and name or nil, true)
+			-- (1.15.0: its id too, the last one ending the dungeon whatever its name)
+			R:OnBoss(s, R:BossByName(s, name), (type(name) == "string" and not Secret(name)) and name or nil, true,
+				(type(encounter) == "number" and not Secret(encounter)) and encounter or nil)
+		elseif event == "ENCOUNTER_END" then
+			-- (1.15.0: a dungeon of WoW Forever this version has no album of: its boosters sealed)
+			local nd = R:NewInstance()
+			if nd then
+				R:OnNewBoss(nd, (type(name) == "string" and not Secret(name)) and name or nil,
+					(type(encounter) == "number" and not Secret(encounter)) and encounter or nil)
+			end
 		end
+	elseif event == "PLAYER_XP_UPDATE" then
+		R:OnXPChanged()
 	elseif event == "QUEST_TURNED_IN" then
 		-- (1.14.0: the quest, its experience, its money)
 		R:OnQuestTurnedIn(unpack(arg, 1, arg.n))

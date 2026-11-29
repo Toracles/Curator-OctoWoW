@@ -1,0 +1,277 @@
+{
+  "build": "0.6.0-alpha.1",
+  "upstream": "1.15.7",
+  "lua_files": 239,
+  "upstream_archive_sha256": "e29e49bd34f41b184df78743f56a09ca7e17f4822b07d006364da8e64189d58e",
+  "media": {
+    "total": 9686,
+    "added": 1081,
+    "updated": 260,
+    "removed": 0
+  },
+  "legacy_blocks": [
+    {
+      "block": 1,
+      "status": "pass"
+    },
+    {
+      "block": 2,
+      "status": "pass"
+    },
+    {
+      "block": 3,
+      "status": "pass"
+    },
+    {
+      "block": 4,
+      "status": "pass"
+    },
+    {
+      "block": 5,
+      "status": "pass"
+    },
+    {
+      "block": 6,
+      "status": "pass"
+    },
+    {
+      "block": 7,
+      "status": "pass"
+    },
+    {
+      "block": 8,
+      "status": "pass"
+    },
+    {
+      "block": 9,
+      "status": "pass"
+    },
+    {
+      "block": 10,
+      "status": "pass"
+    },
+    {
+      "block": 11,
+      "status": "pass"
+    },
+    {
+      "block": 12,
+      "status": "pass"
+    },
+    {
+      "block": 13,
+      "status": "pass"
+    },
+    {
+      "block": 14,
+      "status": "pass"
+    },
+    {
+      "block": 15,
+      "status": "pass"
+    },
+    {
+      "block": 16,
+      "status": "pass"
+    },
+    {
+      "block": 17,
+      "status": "pass"
+    },
+    {
+      "block": 18,
+      "status": "pass"
+    },
+    {
+      "block": 19,
+      "status": "pass"
+    },
+    {
+      "block": 20,
+      "status": "pass"
+    },
+    {
+      "block": 21,
+      "status": "pass"
+    },
+    {
+      "block": 22,
+      "status": "pass"
+    },
+    {
+      "block": 23,
+      "status": "pass"
+    },
+    {
+      "block": 24,
+      "status": "pass"
+    },
+    {
+      "block": 25,
+      "status": "pass"
+    },
+    {
+      "block": 26,
+      "status": "pass"
+    },
+    {
+      "block": 27,
+      "status": "pass"
+    },
+    {
+      "block": 28,
+      "status": "pass"
+    },
+    {
+      "block": 29,
+      "status": "pass"
+    },
+    {
+      "block": 30,
+      "status": "pass"
+    },
+    {
+      "block": 31,
+      "status": "pass"
+    },
+    {
+      "block": 32,
+      "status": "pass"
+    },
+    {
+      "block": 33,
+      "status": "pass"
+    },
+    {
+      "block": 34,
+      "status": "pass"
+    }
+  ],
+  "native_lua50": "239 scripts compile; startup/UI/cases/pallet/souvenir/legacy queue/parallel opening passed",
+  "migration": "synthetic alpha.3 save preserved; no real player save read",
+  "opening_and_performance": "five native opening scenarios and inventory/cache regression tests passed",
+  "private_admin": "private companion tests passed; excluded from public tree and ZIP",
+  "client_validation": false,
+  "published": false,
+  "limitations": [
+    "Official 1.15.8 archive unavailable; source is 1.15.7",
+    "Official remote app/site/Exchange and Battle.net infrastructure not ported",
+    "Existing OctoWoW catalogue exclusions retained",
+    "Rendering and real two-client trading unverified"
+  ],
+  "package": {
+    "bytes": 977720203,
+    "sha256": "4e815d14f1747f18b6d50fb3902e3f2ad84835a54ce95f607ebbe2aec33d0ad9",
+    "addon_files": 243,
+    "media_files": 9686
+  },
+  "performance_audit": {
+    "environment": "Lua 5.1 simulated APIs; 250 cards x 8 copies; not game latency",
+    "load_mock_ms": 1246.743,
+    "scenarios": {
+      "first_minimap": {
+        "mock_cpu_ms": 182.0,
+        "lua_instructions_approx": 5182000,
+        "calls": {
+          "copies_reconcile": 771,
+          "new_card": 41,
+          "inventory_survey": 1,
+          "copies_all": 3,
+          "album_refresh": 1
+        }
+      },
+      "warm_reopen_5": {
+        "mock_cpu_ms": 26.0,
+        "lua_instructions_approx": 1273000,
+        "calls": {
+          "copies_reconcile": 105,
+          "album_refresh": 5
+        }
+      },
+      "inventory_refresh_5": {
+        "mock_cpu_ms": 29.0,
+        "lua_instructions_approx": 1510000,
+        "calls": {
+          "copies_reconcile": 126,
+          "album_refresh": 6
+        }
+      },
+      "inventory_pages_5": {
+        "mock_cpu_ms": 94.0,
+        "lua_instructions_approx": 4585000,
+        "calls": {
+          "copies_reconcile": 105,
+          "album_refresh": 5
+        }
+      },
+      "album_navigation": {
+        "mock_cpu_ms": 59.0,
+        "lua_instructions_approx": 2145000,
+        "calls": {
+          "copies_reconcile": 54,
+          "album_refresh": 5
+        }
+      },
+      "profile": {
+        "mock_cpu_ms": 28.0,
+        "lua_instructions_approx": 981000,
+        "calls": {
+          "album_progress": 85,
+          "album_refresh": 1,
+          "copies_reconcile": 9,
+          "new_card": 17
+        }
+      },
+      "quests": {
+        "mock_cpu_ms": 137,
+        "lua_instructions_approx": 7963000,
+        "calls": {
+          "album_progress": 168,
+          "album_refresh": 1
+        }
+      },
+      "achievements": {
+        "mock_cpu_ms": 16.0,
+        "lua_instructions_approx": 456000,
+        "calls": {
+          "album_refresh": 1
+        }
+      },
+      "cases_preview": {
+        "mock_cpu_ms": 10.0,
+        "lua_instructions_approx": 428000,
+        "calls": {}
+      },
+      "minimap_tooltip_5": {
+        "mock_cpu_ms": 17.0,
+        "lua_instructions_approx": 921000,
+        "calls": {
+          "album_progress": 420
+        }
+      },
+      "event_burst": {
+        "mock_cpu_ms": 63.0,
+        "lua_instructions_approx": 4057000,
+        "calls": {
+          "copies_reconcile": 292,
+          "album_refresh": 2,
+          "copies_all": 1,
+          "inventory_survey": 1
+        }
+      },
+      "closed_events": {
+        "mock_cpu_ms": 4.0,
+        "lua_instructions_approx": 85000,
+        "calls": {}
+      }
+    }
+  },
+  "recipe_reproduction": "Regenerated candidate exactly matches all 243 delivered addon files",
+  "bonus_case_regression": "Batch counts actual recorded openings, preserving stock conservation when a case bonus is awarded",
+  "installation": {
+    "changed_or_added_files": 1511,
+    "backup": "release/backup-before-0.6.0-alpha.1",
+    "player_saved_variables_touched": false,
+    "private_admin_touched": false
+  }
+}

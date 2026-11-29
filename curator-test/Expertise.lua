@@ -1,10 +1,11 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 local L = setmetatable({}, { __index = function(_, k) return ns.L[k] end })
 
 -------------------------------------------------------------------------------
 -- (1.11.0) The expertise of the cards: at a banker (his window open), a card of the collection is appraised
 -- once, for good, for rubies (Rubies.lua), by its rarity. The expert looks at four things, each graded from 1
--- to 10 (its centering, its corners, its edges, its surface), and gives the card its grade, from 1 (damaged)
+-- to 10 (its corners, its edges, its surface: 1.15.1, its centering before), and gives the card its grade, from 1 (damaged)
 -- to 10 (flawless), a 10 rarely. The card is sealed in its case (UI/Expertise.lua, UI/Card.lua: the slab),
 -- its label printed: its name, its album, its number, its grade and its four marks, the number of its
 -- certificate. Once appraised, a card is not appraised again: its grade is kept even while no copy of it is
@@ -32,16 +33,20 @@ E.PRICE = { 500, 800, 1500, 2500, 4500, 7500 }
 -- the chance of each grade (the best first)
 -- (1 November, his word: the whole grades of the twenty levels of Wear.lua, by their bands: Wear.lua, loaded after this
 -- file, puts its own here, W.ODDS; these until then: the cards of the cases draw theirs by them, Cases.lua)
+-- (1.15.1: the copies of the albums by their three marks, Wear.lua; the cards of the cases as before, E.CASE_ODDS)
 E.ODDS = { { 10, 0.033333 }, { 9, 0.241667 }, { 8, 0.35 }, { 7, 0.190385 }, { 6, 0.030769 }, { 5, 0.030769 }, { 4, 0.030769 },
-	{ 3, 0.046154 }, { 2, 0.030769 }, { 1, 0.015385 } }
+	{ 3, 0.030769 }, { 2, 0.030769 }, { 1, 0.030769 } }
 E.MAX = 10
 -- the word of each grade
 E.WORDS = {
 	[10] = "Flawless", [9] = "Mint", [8] = "Near Mint", [7] = "Excellent", [6] = "Very Good",
 	[5] = "Good", [4] = "Fair", [3] = "Worn", [2] = "Poor", [1] = "Damaged",
 }
--- the four things the expert looks at, in his order
-E.MARKS = { "Centering", "Corners", "Edges", "Surface" }
+-- the things the expert looks at, in his order (1.15.1, his word of November 17: « On va mettre que trois notes »: its
+-- corners, its edges, its surface; where each is in the four marks kept, MARK_AT: the first, its centering of before,
+-- counts for nothing, Wear.lua)
+E.MARKS = { "Corners", "Edges", "Surface" }
+E.MARK_AT = { 2, 3, 4 }
 -- what the expert says of the card, by its grade
 E.SAYS = {
 	[10] = "Not a scratch, not a speck. I have seen thousands of cards: this one is perfect.",
@@ -219,14 +224,14 @@ function E.Upper(s)
 	return s
 end
 
--- "Centering 9 · Corners 10 · Edges 9 · Surface 9".
+-- "Corners 10 · Edges 9 · Surface 9" (1.15.1: its three marks).
 function E.MarksText(m)
 	if type(m) ~= "table" or CuratorOctoFull.Length(m) ~= 4 then
 		return ""
 	end
 	local out = {}
 	for i, key in ipairs(E.MARKS) do
-		out[i] = string.format(("%s %d"), L[key], m[i])
+		out[i] = string.format(("%s %d"), L[key], m[E.MARK_AT[i]])
 	end
 	return table.concat(out, "  ·  ")
 end
@@ -424,8 +429,10 @@ function E:Steady(grade, marks)
 	if not (TL and TL.Has and TL:Has("steady")) or math.random() >= TL:V("steady") then
 		return grade, marks, false
 	end
+	-- (1.15.1: one of its three marks, its grade of the three)
 	local low
-	for i, v in ipairs(marks) do
+	for _, i in ipairs(self.MARK_AT) do
+		local v = marks[i]
 		if v < self.MAX and (not low or v < marks[low]) then
 			low = i
 		end
@@ -434,11 +441,9 @@ function E:Steady(grade, marks)
 		return grade, marks, false
 	end
 	marks[low] = marks[low] + 1
-	local sum = 0
-	for _, v in ipairs(marks) do
-		sum = sum + v
-	end
-	return math.max(grade, math.floor(sum / 4 + 0.5)), marks, true
+	local W = ns.Wear
+	local g3 = (W and W.Whole) and W.Whole(marks) or math.floor((marks[2] + marks[3] + marks[4]) / 3 + 0.5)
+	return math.max(grade, g3), marks, true
 end
 
 -- (1.14.0, Glance, a talent of the Archivist) The grade a copy would get, seen before it is appraised (and its marks,
@@ -477,8 +482,10 @@ function E:Glance(card, id)
 		local grade = math.floor(hg / 10 + 0.5) / 10
 		if TL:Rank("glance3") >= 2 then
 			-- (its case closed again, its grade printed: no appraisal paid; 31 October, the review of the night: its marks
-			-- what the enchanter left of its wear, as an appraisal would print them, its true grade the one printed)
-			local marks = (rec.hm and E.DecodeMarks(rec.hm)) or self:MarksFor(math.floor(grade + 0.5))
+			-- what the enchanter left of its wear, as an appraisal would print them, its true grade the one printed; 28 November:
+			-- only taken out of its case, E:Crack, its marks as they were printed)
+			local marks = (rec.hm and E.DecodeMarks(rec.hm)) or ((E.Untouched(rec) and hg == CP.Grade(rec)) and E.DecodeMarks(rec.m))
+				or self:MarksFor(math.floor(grade + 0.5))
 			rec.g, rec.m, rec.ce, rec.at, rec.sl = math.floor(hg / 10 + 0.5) * 10, E.EncodeMarks(marks), CertFor(card), CuratorOctoFull.ServerTime(), true
 			rec.hg, rec.hm = rec.g, rec.hm and rec.m or nil
 			ns.Fire("COPIES_CHANGED", card)
@@ -535,7 +542,9 @@ function E:MarksFor(g)
 			v = math.max(1, math.min(self.MAX, v))
 			m[i], sum, low = v, sum + v, math.min(low, v)
 		end
-		if math.floor(sum / 4 + 0.5) == g and low >= g - 1 then
+		-- (1.15.1: the three the expert looks at rounding to it too, Wear.lua: W.Whole; the four, for the seals of a pact)
+		local s3 = m[2] + m[3] + m[4]
+		if math.floor(sum / 4 + 0.5) == g and math.floor(s3 / 3 + 0.5) == g and low >= g - 1 then
 			return m
 		end
 	end
@@ -569,11 +578,17 @@ function E:Appraise(card, id)
 	id = id or self:Next(card)
 	local rec = CP:Get(card.key, id)
 	local price = self:Price(card)
+	local TL = ns.Talents
+	-- (1.15.1, Expert's Wager, a talent of the Gambler: armed, a bet on its grade, when the purse holds its price twice)
+	local wager = TL ~= nil and TL.Armed ~= nil and TL:Armed("wager")
+	if wager and not TL:CanWager(price) then
+		TL:Arm("wager", false)
+		wager = false
+	end
 	local paid, err = ns.Rubies:Spend(price, "expertise")
 	if not paid then
 		return nil, err
 	end
-	local TL = ns.Talents
 	-- (1.14.0, Favored Client: the half price of the day, used)
 	if self:Favored() then
 		TL:Use("favored")
@@ -639,15 +654,23 @@ function E:Appraise(card, id)
 	-- (one decimal: a tenth, x100)
 	g100 = math.max(100, math.min(1000, math.floor(g100 / 10 + 0.5) * 10))
 	local grade = g100 / 100
+	-- (28 November: only taken out of its case since its last appraisal, E:Crack: back in a case as it was, its marks those
+	-- printed on it; its appraisal counts for no achievement)
+	local untouched = again and rec.sl == false and E.Untouched(rec) and (rec.hg == nil or tonumber(rec.hg) == before)
+	if not marks and untouched and type(rec.m) == "string" then
+		marks = E.DecodeMarks(rec.m)
+	end
 	marks = marks or self:MarksFor(math.floor(grade + 0.5))
 	local cert = CertFor(card)
 	rec.g, rec.hg, rec.m, rec.ce, rec.at, rec.sl = g100, g100, E.EncodeMarks(marks), cert, CuratorOctoFull.ServerTime(), true
 	local restored = type(rec.r) == "table" and CuratorOctoFull.Length(rec.r) or 0
 	local st = ns.Stats()
 	if again then
-		st.reappraised = (tonumber(st.reappraised) or 0) + 1
-		if grade >= self.MAX then
-			st.restored10 = (tonumber(st.restored10) or 0) + 1
+		if not untouched then
+			st.reappraised = (tonumber(st.reappraised) or 0) + 1
+			if grade >= self.MAX then
+				st.restored10 = (tonumber(st.restored10) or 0) + 1
+			end
 		end
 	else
 		st.appraised = (tonumber(st.appraised) or 0) + 1
@@ -658,12 +681,80 @@ function E:Appraise(card, id)
 			st.grade10 = (tonumber(st.grade10) or 0) + 1
 		end
 	end
+	-- (the wager: 8 or better, its price given back; under 8, paid a second time)
+	local wagered = wager and TL:Wager(price, grade) or nil
 	local res = { card = card, grade = grade, marks = marks, cert = cert, price = price, id = rec.i, again = again or nil,
-		before = before and before / 100 or nil, restored = restored > 0 and restored or nil, conservator = conserv or nil }
+		before = before and before / 100 or nil, restored = restored > 0 and restored or nil, conservator = conserv or nil,
+		wager = wagered }
 	ns.Fire("COPIES_CHANGED", card)
 	ns.Fire("CARD_APPRAISED", res)
 	ns.Fire("CHANGED")
 	-- (a card of the showcase, pinned or among the finest: its case there)
+	for _, v in ipairs(ns.Collection:Showcase()) do
+		if v.card == card then
+			ns.Fire("SHOWCASE_CHANGED")
+			break
+		end
+	end
+	return res
+end
+
+-------------------------------------------------------------------------------
+-- (28 November, his words, after a question of a player on his live, « est ce que la seule façon de la sortir d'un
+-- étui est de la réparer ? »: « Faut un bouton pour retirer la case de protection avec la note! ») A copy appraised
+-- taken out of its case, as an enchanter opens it (Restore.lua), anywhere, for nothing: its grade no longer shown nor
+-- certified (its album, its showcase, the Exchange, the other players). Appraised again at a banker (E:Appraise), it
+-- goes back in a case, its grade and its marks as they were, nothing done to it since; that appraisal counts for no
+-- achievement. (The cards of the cases: Cases.lua, CS:Crack.)
+-------------------------------------------------------------------------------
+-- Whether its case was opened with nothing done to it since its last appraisal: not restored since, not at an enchanter.
+function E.Untouched(rec)
+	if type(rec) ~= "table" or (ns.Copies and ns.Copies.Away(rec)) then
+		return false
+	end
+	local r = type(rec.r) == "table" and rec.r[CuratorOctoFull.Length(rec.r)] or nil
+	return not (type(r) == "table" and (tonumber(r[1]) or 0) > (tonumber(rec.at) or 0))
+end
+
+-- Whether a copy can be taken out of its case now: true, or false and why ("closed", "card", "case": not in its case,
+-- "away": at an enchanter, "staked": put on a duel).
+function E:CanCrack(card, id)
+	if Closed() then
+		return false, "closed"
+	end
+	if not (card and ns.Collection:Owned(card)) then
+		return false, "card"
+	end
+	local CP = ns.Copies
+	local rec = CP and id ~= nil and CP:Get(card.key, id) or nil
+	if not rec then
+		return false, "card"
+	end
+	if not CP.Grade(rec) or rec.sl == false then
+		return false, "case"
+	end
+	if CP.Away(rec) then
+		return false, "away"
+	end
+	if CP:Stuck(card.key, rec) == "staked" then
+		return false, "staked"
+	end
+	return true
+end
+
+-- Taken out of its case: { card, id, grade }, else nil and why (as E:CanCrack).
+function E:Crack(card, id)
+	local ok, why = self:CanCrack(card, id)
+	if not ok then
+		return nil, why
+	end
+	local CP = ns.Copies
+	local rec = CP:Get(card.key, id)
+	rec.sl = false
+	local res = { card = card, id = rec.i, grade = CP.Grade(rec) / 100 }
+	ns.Fire("COPIES_CHANGED", card)
+	ns.Fire("CHANGED")
+	-- (a card of the showcase, pinned or among the finest: its case gone from there)
 	for _, v in ipairs(ns.Collection:Showcase()) do
 		if v.card == card then
 			ns.Fire("SHOWCASE_CHANGED")

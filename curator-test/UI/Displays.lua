@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 local L = setmetatable({}, { __index = function(_, k) return ns.L[k] end })
 local MEDIA = ns.MEDIA
@@ -21,7 +22,8 @@ local D = ns.Displays
 -- * The boosters of the inventory: a button to its displays, album by album, with those in their case.
 -- * The reseller: a tab of his displays, those of his shop (Displays.lua: D:ForSale, other ones every D.SHOP_DAYS days):
 --   the box of the album chosen, big, turning (a drag turns it), the kind of each album, its price, when his shop
---   changes.
+--   changes. (1.15.0, his word of November 12, 21 h 44) His cases first, those of an edition whose event is over
+--   (Reseller.lua: RV:Cases), the case in 3D (UI/CrateBox.lua), so many a week.
 -- * A banker: a small window of Curator under the expert's, the protective cases of the displays, in and out (a booster
 --   in its case no more since the first test of 1.13.0).
 -------------------------------------------------------------------------------
@@ -44,12 +46,16 @@ local WHY = {
 	busy = "A display is being opened.",
 	bank = "At a banker only.",
 	rubies = "Not enough rubies.",
+	-- (1.15.1: the displays of the reseller for diamonds, Diamonds.lua)
+	diamonds = "Not enough diamonds.",
 	album = "No display of this album.",
 	event = "Only while its event lasts.",
 	shop = "Not in his shop these days.",
 	here = "At the reseller only.",
 	-- (1.14.0, his word: an album unlocked only, Level.lua: LV:Unlocked)
 	locked = "Album locked: win one of its boosters by playing first.",
+	-- (1.15.0: his cases, so many a week, Reseller.lua)
+	week = "His cases of the week are bought: more after the weekly reset (Wednesday, 5:00 in Paris).",
 }
 DU.WHY = WHY
 -- (1.14.0, after its test: a reroll opens nothing; its words name the main, Reroll.lua: already in the language of
@@ -1252,7 +1258,7 @@ function DU:PaintCases()
 	end
 	local RB = ns.Rubies
 	S.Fit(f.title, L["Curator: the protective cases"], CASE_W - 96, 12, 9)
-	f.sub:SetText(string.format(L["Your rubies: %s"], RB.Text(RB:Balance(), 12)))
+	f.sub:SetText(string.format(L["Your rubies: %s"], RB.Purse(12)))
 	local list = CaseAlbums()
 	-- (the album chosen: the one chosen before while it is there, else the first)
 	local sel
@@ -1432,8 +1438,45 @@ local SALE_ROWS, SALE_ROW_H = 8, 26
 local SALE_LEFT = 300 -- (the box of the album chosen, on the left; the albums on the right)
 local SALE_BOX = 290
 
+-- (1.15.0, his word of November 12, 21 h 44) His cases (Reseller.lua: RV:Cases): an entry each, the same from a paint
+-- to the next (the one chosen stays chosen); their art, their name, their kind.
+local CRATES = {}
+local function Crate(case)
+	local c = CRATES[case]
+	if not c then
+		c = { crate = case }
+		CRATES[case] = c
+	end
+	return c
+end
+local CRATE_COLOR = { 1, 0.84, 0.26 }
+local LID = { 0.209, 0.791, 0, 0.582 }
+local function CrateDef(case)
+	return ns.Crates and ns.Crates[case]
+end
+local function CrateArt(case)
+	local def = CrateDef(case)
+	return def and def.art and def.art.box or nil
+end
+local function CrateName(case)
+	local def = CrateDef(case)
+	return L[(def and def.title) or "Test case"]
+end
+-- (its kind, in its colour, and how many he still sells this week)
+local function CrateKind(case)
+	local RV = ns.Reseller
+	local c = CRATE_COLOR
+	return string.format(("|cff%02x%02x%02x%s|r"), math.floor(c[1] * 255 + 0.5), math.floor(c[2] * 255 + 0.5), math.floor(c[3] * 255 + 0.5),
+		L["Case"]) .. "  ·  " .. string.format(L["%d left this week"], RV and RV:CaseLeft(case) or 0)
+end
+-- (his cases sold now, how many)
+local function CrateCount()
+	local RV = ns.Reseller
+	return (RV and RV.Cases) and CuratorOctoFull.Length(RV:Cases()) or 0
+end
+
 -- His displays: those of his shop (the zones, the dungeon, the raid, the two drawn: D:ForSale), the album of the place
--- you are in first, then those of the events that last.
+-- you are in first, then those of the events that last. (1.15.0: his cases before them.)
 function DU:SaleList()
 	local list = D:ForSale()
 	local here = ns.Rewards and ns.Rewards.ZoneSeries and ns.Rewards:ZoneSeries()
@@ -1443,6 +1486,10 @@ function DU:SaleList()
 			seen[s] = true
 			out[CuratorOctoFull.Length(out) + 1] = s
 		end
+	end
+	local RV = ns.Reseller
+	for _, c in ipairs((RV and RV.Cases) and RV:Cases() or {}) do
+		Put(Crate(c.case))
 	end
 	for _, s in ipairs(list) do
 		if s == here then
@@ -1572,12 +1619,19 @@ function DU:BuildSale(f)
 		ns.Play(ns.SND.page)
 		DU:PaintSale()
 	end)
-	-- (its box turns while it is shown; the time left, each second; another shop when it changes)
+	-- (its box turns while it is shown; the time left, each second; another shop when it changes; 1.15.0: a case of his
+	-- too)
 	CuratorOctoFull.SetScript(v, "OnShow", function(self)
 		self.box:SetIdle(true)
+		if self.case and self.case:IsShown() then
+			self.case:SetIdle(true)
+		end
 	end)
 	CuratorOctoFull.SetScript(v, "OnHide", function(self)
 		self.box:SetIdle(false)
+		if self.case then
+			self.case:SetIdle(false)
+		end
 	end)
 	v.tick = 0
 	CuratorOctoFull.SetScript(v, "OnUpdate", function(self, elapsed)
@@ -1642,15 +1696,26 @@ function DU:PaintSale()
 		CuratorOctoFull.SetShown(r, s ~= nil)
 		if s then
 			r:SetSelected(s == sel)
-			r.icon:SetTexture(MEDIA .. (s.pack or "PackElwynn") .. "Bottom")
-			r.name:SetText(Name(s))
+			if s.crate then
+				-- (1.15.0: a case of his, its lid)
+				CuratorOctoFull.SetSize(r.icon, 14, 14)
+				ns.SetIcon(r.icon, { (CrateArt(s.crate) or "Crate") .. "Top", LID })
+				r.name:SetText(CrateName(s.crate))
+				r.kind:SetText(CrateKind(s.crate))
+				r.price:SetText(RB.Text(ns.Reseller:CasePrice(s.crate) or 0, 11))
+			else
+				CuratorOctoFull.SetSize(r.icon, 9, 18)
+				r.icon:SetTexCoord(0, 1, 0, 1)
+				r.icon:SetTexture(MEDIA .. (s.pack or "PackElwynn") .. "Bottom")
+				r.name:SetText(Name(s))
+				r.kind:SetText(KindText(s))
+				r.price:SetText(D.PriceText(D:Price(s), 11))
+			end
 			if s == sel then
 				r.name:SetTextColor(1, 1, 1)
 			else
 				r.name:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
 			end
-			r.kind:SetText(KindText(s))
-			r.price:SetText(RB.Text(D:Price(s), 11))
 		end
 	end
 	CuratorOctoFull.SetShown(v.pager, pages > 1)
@@ -1659,8 +1724,17 @@ function DU:PaintSale()
 	for _, x in ipairs({ v.box, v.name, v.kind, v.have, v.buy }) do
 		CuratorOctoFull.SetShown(x, any)
 	end
+	self:SaleWords(sel)
+	if v.case and not (sel and sel.crate) then
+		v.case:SetIdle(false)
+		v.case:Hide()
+	end
 	if not any then
 		return
+	end
+	if sel.crate then
+		v.box:Hide()
+		return self:PaintSaleCase(v, sel.crate)
 	end
 	if v.box.series ~= sel then
 		v.box:SetSeries(sel)
@@ -1686,8 +1760,111 @@ function DU:PaintSale()
 	if Armed(v.buy) then
 		v.buy:SetText(L["Confirm"])
 	else
-		v.buy:SetText(L["Buy"] .. "  " .. RB.Text(D:Price(sel), 14))
+		v.buy:SetText(L["Buy"] .. "  " .. D.PriceText(D:Price(sel), 14))
 	end
+end
+
+-- (1.15.0, his word of November 12, 21 h 44) His words over his displays, and the line at the bottom: of his cases when
+-- one of them is chosen.
+function DU:SaleWords(sel)
+	local RUI = ns.ResellerUI
+	local f = RUI and RUI.frame
+	if not (f and RUI.tab == "display") then
+		return
+	end
+	if sel and sel.crate then
+		local RV = ns.Reseller
+		local all = RV and RV:Cases() or {}
+		local week = 0
+		for _, c in ipairs(all) do
+			if c.case == sel.crate then
+				week = c.week
+			end
+		end
+		f.say:SetText(L["\"Cases of a collection whose event is over, still sealed. They are getting scarce: a few a week, no more.\""])
+		RUI:Foot(string.format(L["His cases: %d a week at most · more after the weekly reset (Wednesday, 5:00 in Paris)"], week))
+	else
+		f.say:SetText(L["\"Displays, sealed: sixteen boosters of an album in each. A collector's pleasure, and a dear one.\""])
+		RUI:Foot(L["New displays every 3 days, of the albums you unlocked only: three zones, a dungeon, a raid, two drawn at random"])
+	end
+end
+
+-- (1.15.0) A case of his, chosen: the case in 3D (its art, turning; a drag turns it), its name, its kind, the cases of
+-- its edition to open, the button to buy it.
+function DU:PaintSaleCase(v, case)
+	local RV, RB, CS = ns.Reseller, ns.Rubies, ns.Cases
+	if not v.case and ns.CrateBox then
+		v.case = ns.CrateBox.New(v, 236)
+		v.case:SetPoint("TOP", v, "TOPLEFT", SALE_LEFT / 2, 0)
+		v.case:SetFrameLevel(v:GetFrameLevel() + 2)
+		v.case:SetDraggable(true)
+		CuratorOctoFull.SetScript(v.case, "OnEnter", function(self)
+			GameTooltip:SetOwner(self, "ANCHOR_TOP")
+			GameTooltip:AddLine(L["Drag it to turn it"], 0.85, 0.85, 0.85)
+			GameTooltip:Show()
+		end)
+		CuratorOctoFull.SetScript(v.case, "OnLeave", function()
+			GameTooltip:Hide()
+		end)
+	end
+	if v.case then
+		v.case:SetArt(CrateArt(case))
+		v.case:Show()
+		v.case:SetIdle(v:IsVisible() and true or false)
+	end
+	local name = CrateName(case)
+	S.SetFontObject(v.name, "GameFontNormalLarge")
+	v.name:SetText(name)
+	if ns.TextWidth(v.name) > SALE_LEFT - 10 then
+		S.Fit(v.name, name, SALE_LEFT - 10, 16, 10)
+	end
+	v.kind:SetText(CrateKind(case))
+	local have = CS and CS:Count(case) or 0
+	v.have:SetText(have > 0 and string.format(L["Yours already, to open: %d"], have) or "")
+	local ok = RV and RV:CanBuyCase(case)
+	CuratorOctoFull.SetEnabled(v.buy, ok and true or false)
+	if not ok then
+		v.buy.armed = nil
+	end
+	if Armed(v.buy) then
+		v.buy:SetText(L["Confirm"])
+	else
+		v.buy:SetText(L["Buy"] .. "  " .. RB.Text(RV and RV:CasePrice(case) or 0, 14))
+	end
+end
+
+-- (1.15.0) The tooltip of a case he sells (owner: its line, or the button to buy it).
+function DU:SaleCaseTooltip(owner, case, onButton)
+	local RV, RB, CS = ns.Reseller, ns.Rubies, ns.Cases
+	GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+	GameTooltip:AddLine(CrateName(case), 1, 1, 1)
+	local coll = CS and CS.COLLECTION and CS.COLLECTION[case]
+	if coll then
+		GameTooltip:AddLine(L[coll], GOLD[1], GOLD[2], GOLD[3])
+	end
+	if CS then
+		GameTooltip:AddLine(string.format(L["Sealed: it opens with a key of its edition (%s)."], RB.Text(CS:KeyPrice(case), 12)), 0.85, 0.85, 0.85, true)
+	end
+	local week, left = 0, 0
+	for _, c in ipairs(RV and RV:Cases() or {}) do
+		if c.case == case then
+			week, left = c.week, c.left
+		end
+	end
+	GameTooltip:AddLine(string.format(L["%d a week at most: %d left this week."], week, left), 0.85, 0.85, 0.85, true)
+	GameTooltip:AddLine(string.format(L["Price: %s"], RB.Text(RV and RV:CasePrice(case) or 0, 13)), 1, 0.82, 0.25)
+	local ok, why = false, "closed"
+	if RV then
+		ok, why = RV:CanBuyCase(case)
+	end
+	if not ok and WHY[why] then
+		GameTooltip:AddLine(L[WHY[why]], 1, 0.45, 0.4, true)
+	elseif onButton and Armed(owner) then
+		GameTooltip:AddLine(L["Click again to confirm."], 0.3, 1, 0.3)
+	elseif onButton then
+		GameTooltip:AddLine(L["Click, then click again to confirm."], 0.3, 1, 0.3)
+	end
+	GameTooltip:Show()
 end
 
 -- The tooltip of a display he sells (s: of a line; else the album chosen, under its button).
@@ -1696,6 +1873,9 @@ function DU:SaleTooltip(owner, s)
 	s = s or self.saleSel
 	if not s then
 		return
+	end
+	if s.crate then
+		return self:SaleCaseTooltip(owner, s.crate, onButton)
 	end
 	local RB = ns.Rubies
 	GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
@@ -1707,7 +1887,7 @@ function DU:SaleTooltip(owner, s)
 		GameTooltip:AddLine(KindText(s))
 	end
 	GameTooltip:AddLine(L["Sealed in its box: open it in the inventory, its 16 boosters go to its album."], 0.85, 0.85, 0.85, true)
-	GameTooltip:AddLine(string.format(L["Price: %s"], RB.Text(D:Price(s), 13)), 1, 0.82, 0.25)
+	GameTooltip:AddLine(string.format(L["Price: %s"], D.PriceText(D:Price(s), 13)), 1, 0.82, 0.25)
 	local ok, why = D:CanBuy(s)
 	if not ok and WHY[why] then
 		GameTooltip:AddLine(L[WHY[why]], 1, 0.45, 0.4, true)
@@ -1725,6 +1905,9 @@ function DU:SaleClick()
 	local s = self.saleSel
 	if not (v and s) or (ns.Beta and ns.Beta:Blocked()) then
 		return
+	end
+	if s.crate then
+		return self:SaleCaseClick(v, s.crate)
 	end
 	local b = v.buy
 	local ok = D:CanBuy(s)
@@ -1752,7 +1935,46 @@ function DU:SaleClick()
 	ns.Play(ns.SND.claim)
 	Hud.Burst(v.box, Tint(s), 26, 140, 16)
 	v.box:Glint(0.8)
-	ns.Print(L["From the reseller: a display of %s, for %s. Open it in the inventory."], Name(s), ns.Rubies.Text(price or 0))
+	ns.Print(L["From the reseller: a display of %s, for %s. Open it in the inventory."], Name(s), D.PriceText(price or 0))
+	RUI:Paint()
+end
+
+-- (1.15.0) A case of his bought: a first click arms the button, a second one within its seconds buys it.
+function DU:SaleCaseClick(v, case)
+	local RUI, RV = ns.ResellerUI, ns.Reseller
+	local b = v.buy
+	if not (RV and RV:CanBuyCase(case)) then
+		ns.Play(ns.SND.close)
+		self:SaleCaseTooltip(b, case, true)
+		return
+	end
+	if not Armed(b) then
+		b.armed = GetTime()
+		ns.Play(ns.SND.click)
+		self:PaintSale()
+		self:SaleCaseTooltip(b, case, true)
+		return
+	end
+	b.armed = nil
+	local done, price = RV:BuyCase(case)
+	GameTooltip:Hide()
+	if not done then
+		ns.Play(ns.SND.close)
+		RUI:Paint()
+		return
+	end
+	ns.Play(ns.SND.coins)
+	ns.Play(ns.SND.claim)
+	if v.case then
+		Hud.Burst(v.case, CRATE_COLOR, 26, 140, 16)
+		v.case:Kick(0.5)
+		v.case:Glint(0.8)
+	end
+	local CS = ns.Cases
+	ns.Print(L["From the reseller: %s, for %s."], CrateName(case), ns.Rubies.Text(price or 0))
+	if CS then
+		ns.Print(string.format(L["Cases to open: %d  ·  Keys: %d"], CS:Count(case), CS:Keys(case)))
+	end
 	RUI:Paint()
 end
 
@@ -1788,11 +2010,11 @@ local function InstallReseller()
 		local f = self.frame
 		if f and f:IsShown() and f.disp then
 			if f.dispTab then
-				f.dispTab:Paint(self.tab == "display", L["Displays"], tostring(CuratorOctoFull.Length(D:ForSale())), 0)
+				-- (1.15.0: his cases with them)
+				f.dispTab:Paint(self.tab == "display", L["Displays"], tostring(CuratorOctoFull.Length(D:ForSale()) + CrateCount()), 0)
 			end
 			if self.tab == "display" then
-				f.say:SetText(L["\"Displays, sealed: sixteen boosters of an album in each. A collector's pleasure, and a dear one.\""])
-				self:Foot(L["New displays every 3 days, of the albums you unlocked only: three zones, a dungeon, a raid, two drawn at random"])
+				-- (his words, and the line at the bottom: DU:SaleWords, those of a case of his when one is chosen)
 				DU:PaintSale()
 			end
 		end
@@ -1852,7 +2074,7 @@ ns.On("BANK_CHANGED", function(open)
 	DU:ShowCases(open)
 end)
 
-for _, event in ipairs({ "DISPLAYS_CHANGED", "RUBIES_CHANGED", "CHANGED" }) do
+for _, event in ipairs({ "DISPLAYS_CHANGED", "RUBIES_CHANGED", "DIAMONDS_CHANGED", "CHANGED" }) do
 	ns.On(event, function()
 		if DU.cases and DU.cases:IsShown() then
 			DU:PaintCases()

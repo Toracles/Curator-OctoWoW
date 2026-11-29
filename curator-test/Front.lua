@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 
 -------------------------------------------------------------------------------
@@ -232,6 +233,9 @@ local function MonPro(a, b, n, n0, s)
 end
 
 local DIGEST_INFO = FromHex("3031300d060960864801650304020105000420")
+-- (1.15.0) Its numbers, for the signer of the author's own build (UI/Admin.lua: the gift codes made in the game, as the
+-- website signs them; checked here as any other)
+F.Big = { BASE = BASE, FromBytes = FromBytes, GE = GE, MonPro = MonPro, DIGEST_INFO = DIGEST_INFO }
 
 -- A text signed with the key { n, r2 } (hexadecimal: the modulus, R² mod n), its signature (hexadecimal).
 function F:Check(text, sigHex, key)

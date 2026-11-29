@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 
 -------------------------------------------------------------------------------
@@ -44,8 +45,10 @@ P.RACES = { Alliance = { 1, 3, 4, 7, 95 }, Horde = { 2, 5, 6, 8, 95 } }
 -- the classes of each faction (in OctoWoW, every class in both: the paladins of the undead, the shamans
 -- of the dwarves)
 P.CLASSES = { Alliance = { 1, 2, 3, 4, 5, 7, 8, 9, 11 }, Horde = { 1, 2, 3, 4, 5, 7, 8, 9, 11 } }
--- the battlegrounds (their instance)
-P.BG = { [489] = "wsg", [529] = "ab", [30] = "av" }
+-- the battlegrounds (their instance; 1.15.0, the players: the quests of PvP that did not count, his word of November 12:
+-- the instances of the newer clients too, and their names should the game give another one)
+P.BG = { [489] = "wsg", [529] = "ab", [30] = "av", [2106] = "wsg", [2107] = "ab" }
+P.BG_EN = { ["warsong gulch"] = "wsg", ["arathi basin"] = "ab", ["alterac valley"] = "av" }
 P.BG_ORDER = { "wsg", "ab", "av" }
 P.BG_ID = { wsg = 489, ab = 529, av = 30 }
 
@@ -241,26 +244,67 @@ function P:Parse(text)
 	return nil
 end
 
--- The battleground the player is in ("wsg", "ab", "av"; nil: none).
+-- (1.15.0) A battleground by its name (in the language of the game, or in English), nil when it is none of them.
+function P:BattlegroundByName(name)
+	if type(name) ~= "string" or Secret(name) or name == "" then
+		return nil
+	end
+	if not self.bgNames then
+		local t = {}
+		for k, key in pairs(self.BG_EN) do
+			t[k] = key
+		end
+		if GetRealZoneText then
+			for id, key in pairs(self.BG) do
+				local ok, n = pcall(GetRealZoneText, id)
+				if ok and type(n) == "string" and not Secret(n) and n ~= "" then
+					t[string.lower(n)] = key
+				end
+			end
+		end
+		self.bgNames = t
+	end
+	return self.bgNames[string.lower(name)]
+end
+
+-- The battleground the player is in ("wsg", "ab", "av"; nil: none). (1.15.0: its instance, else its name.)
 function P:Battleground()
 	if not GetInstanceInfo then
 		return nil
 	end
-	local ok, _, kind, _, _, _, _, _, id = pcall(GetInstanceInfo)
-	if ok and kind == "pvp" and type(id) == "number" and not Secret(id) then
-		return self.BG[id]
+	local ok, name, kind, _, _, _, _, _, id = pcall(GetInstanceInfo)
+	if not ok or kind ~= "pvp" then
+		return nil
 	end
-	return nil
+	local key = (type(id) == "number" and not Secret(id)) and self.BG[id] or nil
+	return key or self:BattlegroundByName(name)
+end
+
+-- (1.15.0) The player in a battleground, whichever it is (the instances of PvP: the honorable kills made there).
+function P:InBattleground()
+	if C_PvP and C_PvP.IsBattleground then
+		local ok, yes = pcall(C_PvP.IsBattleground)
+		if ok and yes == true then
+			return true
+		end
+	end
+	if IsInInstance then
+		local ok, inside, kind = pcall(IsInInstance)
+		return ok and inside == true and kind == "pvp" or false
+	end
+	return false
 end
 
 -- An honorable kill: what the game showed of the player defeated, where it was made, told to the quests (PVP_KILL:
--- n his name, r his rank, race, cls, lvl, z the battleground, nil in the world).
+-- n his name, r his rank, race, cls, lvl, z the battleground, nil in the world; 1.15.0: bg, in a battleground whichever
+-- it is).
 function P:Kill(name, rank)
 	if type(name) ~= "string" or name == "" then
 		return nil
 	end
 	local e = self:Known(name) or {}
-	local t = { n = name, r = math.max(rank or 0, e.r or 0), race = e.race, cls = e.cls, lvl = e.lvl, z = self:Battleground(), t = Now() }
+	local t = { n = name, r = math.max(rank or 0, e.r or 0), race = e.race, cls = e.cls, lvl = e.lvl, z = self:Battleground(), t = Now(),
+		bg = self:InBattleground() or nil }
 	ns.Fire("PVP_KILL", t)
 	return t
 end

@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 local L = setmetatable({}, { __index = function(_, k) return ns.L[k] end })
 
@@ -11,12 +12,17 @@ local L = setmetatable({}, { __index = function(_, k) return ns.L[k] end })
 -- copy (rec.r: when, how big a job (1 to 4), how much x100) and on its label (restored N times, the dates).
 -- What is kept, on the copy (Copies.lua): see R.TREAT; the counters (ns.Stats: restoreGiven, restoreDone, flawsMended,
 -- mishaps, flawless).
+-- (1.15.1, his word of November 17: the master of the enchanters reworked) One kind of work a job; his hours paid, a
+-- flaw 5 to 45 minutes by how bad it is, at the rate of his rank (a journeyman, an expert, an artisan, a master:
+-- R.RANKS), times the rarity of the card; his odds and the chance of a stain by his rank, the stain drawn once a job;
+-- each restoration 0.2 off the grade, never under 8 for it, and never a 10 (Wear.lua: W.ExactAfter).
 -------------------------------------------------------------------------------
 local R = {}
 ns.Restore = R
 
--- the price by rarity (common to mythic): the price of a flaw, times this
-R.MULT = { 1, 3, 6, 10, 15, 21 }
+-- the price by rarity (common to mythic): his hours, times this (1.15.1, his word of November 17: « garder la rareté
+-- mais peut-être les revoir à la hausse »; 1, 3, 6, 10, 15 and 21 before)
+R.MULT = { 1, 3, 6, 12, 25, 50 }
 
 -- what the enchanter says: when the copy is left with him, when it is picked up, when it is not ready yet
 R.SAY_GIVE = {
@@ -109,17 +115,45 @@ function R:IsEnchanter(npc, unit)
 	return false
 end
 
--- The enchanter talked to now (his name), or none.
-function R:SetEnchanter(on, name, npc)
+-- (1.15.1, his word of November 17) The rank of an enchanter (R.RANKS: 1 a journeyman, 2 an expert, 3 an artisan, 4 a
+-- master): his own when Curator knows him (Data/Enchanters.lua), else his title's; one whose title says none, a
+-- journeyman.
+function R:RankOf(npc, unit)
+	local known = type(npc) == "number" and ns.ENCHANTER_RANKS and ns.ENCHANTER_RANKS[npc]
+	if known then
+		return known
+	end
+	local okT, title = pcall(R.Title, unit or "npc")
+	if okT and type(title) == "string" and ns.ENCHANTER_TITLE_RANKS then
+		title = string.gsub(string.gsub(string.gsub(title, "\194\160", " "), "^<", ""), ">$", "")
+		return ns.ENCHANTER_TITLE_RANKS[title] or 1
+	end
+	return 1
+end
+
+-- The enchanter talked to now (his name, his rank: R:RankOf, or the one given for the tests), or none.
+function R:SetEnchanter(on, name, npc, rank)
 	on = on and true or false
 	if not on then
-		name, npc = nil, nil
+		name, npc, rank = nil, nil, nil
+	else
+		rank = (R.RANKS[tonumber(rank) or 0] and tonumber(rank)) or self:RankOf(npc)
 	end
-	if self.here == on and self.name == name then
+	if self.here == on and self.name == name and self.rank == rank then
 		return
 	end
-	self.here, self.name, self.npc = on, name, npc
+	self.here, self.name, self.npc, self.rank = on, name, npc, rank
 	ns.Fire("ENCHANTER_CHANGED", on)
+end
+
+-- The rank his prices and his odds are told by: of the enchanter here; away from one, of the one who made the quote of
+-- this copy (rec: its record), else a journeyman.
+function R:RankFor(rec)
+	if self.here and R.RANKS[self.rank or 0] then
+		return self.rank
+	end
+	local q = type(rec) == "table" and type(rec.dq) == "table" and tonumber(rec.dq.r)
+	return (q and R.RANKS[q]) and q or 1
 end
 
 function R:AtEnchanter()
@@ -168,9 +202,22 @@ R.TREAT_SAYS = {
 	stains = "The ring of a mug, water, foxing, grime, specks, a hair, tape, what a sticker left: cleaned away.",
 	paper = "The card yellowed, a side faded by the sun, the print torn off: its paper and its colours brought back.",
 }
-R.PER = 40 -- (rubies: a flaw of a common card, as easy as it gets)
-R.MISHAP = 0.12 -- (a flaw missed: the chance his work leaves a mark of its own, for the kinds that can)
-R.MISHAPS = 6 -- (at most, on a copy)
+-- (1.15.1, his word of November 17: « Compagnon/Artisan/Expert/Maître », in the order of the game, his « suivre WoW »)
+-- The enchanters by their rank (R:RankOf): what an hour of his work costs (rubies, before the rarity of the card), his
+-- odds on a flaw (lo for the hardest kind, hi for the easiest: R.TREAT), the chance his work leaves a stain on the card.
+R.RANKS = {
+	{ key = "journeyman", name = "Journeyman enchanter", rate = 550, lo = 0.70, hi = 0.80, stain = 0.25 },
+	{ key = "expert", name = "Expert enchanter", rate = 950, lo = 0.88, hi = 0.90, stain = 0.15 },
+	{ key = "artisan", name = "Artisan enchanter", rate = 1450, lo = 0.92, hi = 0.97, stain = 0.05 },
+	{ key = "master", name = "Master enchanter", rate = 2500, lo = 1, hi = 1, stain = 0.01 },
+}
+-- (his word: « un défaut vaut entre 5 minutes et 45 minutes de travail (tout dépend de la gravité) ») His minutes on a
+-- flaw, by its weight (UI/Wear.lua, FLAW: from a hair, 0.05, to a dog-ear, 2.2).
+R.MINUTES = { 5, 45 }
+R.WEIGHTS = { 0.05, 2.2 }
+-- (the odds of the kinds, R.TREAT: from the hardest, the print torn off, to the easiest, a hair)
+R.HARD, R.EASY = 0.2, 0.95
+R.MISHAPS = 6 -- (his stains, at most, on a copy)
 R.MAX = 1000 -- (x100: a grade never past 10)
 -- (1 November, his word: « il faut faire payer un devis ») The quote: the enchanter looks at the copy, flaw by flaw, and
 -- says what he can do, for so many rubies (a third of an appraisal, by its rarity); without it he says nothing of its
@@ -179,22 +226,44 @@ R.QUOTE = { 150, 250, 450, 750, 1350, 2250 }
 -- (his word: a titanforged card, ten times the price of its restoration; 1 November, 14 h 20, his choice after the
 -- simulation of the rubies, « C » : three times, as the Bourse counts a titanforged copy)
 R.TITAN = 3
--- (1 November, 14 h 20, his choice « C ») A restoration never costs more than the copy is worth at the Bourse (its value of
--- reference, Market.lua: MK:Ref, its finish and a 10 counted), its quote with it: the quote at most a tenth of that value,
--- the work the rest of it; past it, every flaw cheaper by the same part (R.ValueOf, R.CaseValueOf; PlanOf).
-R.QUOTE_PART = 0.1
--- (his word: too cheap at the top) The few flaws of a fine card are the dearest: the price of each flaw times this, by
--- how many flaws are on the copy (what the quote shows of it, never its grade): { at least so many flaws, times }.
-R.FEW = { { 45, 1 }, { 30, 1.2 }, { 19, 1.5 }, { 13, 2 }, { 7, 3 }, { 4, 5 }, { 2, 8 }, { 1, 12 } }
-R.MIN_SECS = 3600 -- (his time: an hour at least)
-function R.Few(n)
-	n = tonumber(n) or 0
-	for _, x in ipairs(R.FEW) do
-		if n >= x[1] then
-			return x[2]
-		end
+-- (1.15.0, his « oui » of November 13, 14 h 16: « quand c'est cher c'est bien ») His prices are his own, whatever the copy
+-- is worth at the Bourse: its quote the price of its rarity, his work flaw by flaw. (1 November, his choice « C »: never
+-- more than the copy was worth at the Bourse, its quote at most a tenth of it, against the cards of the cases, worth 100
+-- rubies then; with the values of reference of 1.15.0 it cut the commons, the uncommons and the rares of the albums
+-- instead, and his prices followed every value the Atelier changed. No more.)
+-- (1.15.1, his word of November 17: his hours paid, the price of each flaw no more by how few the card has: R.FEW gone)
+
+-- His minutes on a flaw (sev: its weight).
+function R.Minutes(sev)
+	local w = tonumber(sev) or 1
+	local k = (w - R.WEIGHTS[1]) / (R.WEIGHTS[2] - R.WEIGHTS[1])
+	k = math.max(0, math.min(1, k))
+	return R.MINUTES[1] + (R.MINUTES[2] - R.MINUTES[1]) * k
+end
+
+-- His odds on a flaw of a kind (o: the odds of its kind, R.TREAT) at his rank: the easiest at the top of his range, the
+-- hardest at its foot; Golden Fingers, a talent of the Archivist, above it, never sure but for a master.
+function R.Odds(rank, o)
+	local rk = R.RANKS[rank or 1] or R.RANKS[1]
+	local k = ((tonumber(o) or R.HARD) - R.HARD) / (R.EASY - R.HARD)
+	k = math.max(0, math.min(1, k))
+	local odds = rk.lo + (rk.hi - rk.lo) * k
+	local TL = ns.Talents
+	if TL and TL.Spec and TL:Spec() == "archivist" and TL:Has("goldfinger") then
+		odds = odds + TL:V("goldfinger")
 	end
-	return 1
+	return math.max(0.02, math.min(rk.hi >= 1 and 1 or 0.99, odds))
+end
+
+-- What a rank is, in words: his name, an hour of his work, his odds, his stains (UI/Restore.lua); in a line.
+function R.RankParts(rank)
+	local rk = R.RANKS[rank or 1] or R.RANKS[1]
+	local odds = rk.lo == rk.hi and R.Pct(rk.lo) or string.format(L["%s to %s"], R.Pct(rk.lo), R.Pct(rk.hi))
+	local rate = (ns.Rubies and ns.Rubies.Text) and ns.Rubies.Text(rk.rate, 12) or tostring(rk.rate)
+	return L[rk.name], rate, odds, R.Pct(rk.stain)
+end
+function R.RankLine(rank)
+	return string.format(L["%s: %s an hour, his odds %s, a stain %s of the time."], R.RankParts(rank))
 end
 
 -- the size of a job (1 to 4: what the copy keeps of it, rec.r, as the Exchange carries it): its flaws
@@ -236,15 +305,6 @@ function R.Kinds(sel)
 	return out
 end
 
--- (the talents of the Archivist on his work: Golden Fingers, his odds better)
-local function Better(odds)
-	local TL = ns.Talents
-	if TL and TL.Spec and TL:Spec() == "archivist" and TL:Has("goldfinger") then
-		odds = odds + TL:V("goldfinger")
-	end
-	return math.max(0.02, math.min(0.97, odds))
-end
-
 -- The flaws of a wear as they lie on the card now (UI/Wear.lua): those still there, his mishaps among them.
 local function FlawsOf(wear)
 	local WU = ns.WearUI
@@ -283,42 +343,47 @@ end
 
 local PlanOf
 
--- What a job would be (sel: the kinds): { flaws = the flaws worked on (each its odds: f.odds, its kind of work: f.t),
--- n, price, secs, by = { [key] = { n, odds (their mean) } }, all (every flaw still there) }.
+-- What a job would be (sel: the kind): { flaws = the flaws worked on (each its odds: f.odds, its kind of work: f.t, its
+-- minutes: f.mins), n, price, mins (his work), secs (his time), by = { [key] = { n, odds (their mean), price, mins } },
+-- all (every flaw still there), rank (his: R.RANKS), stain (the chance his work leaves one) }.
 function R:Plan(card, rec, sel)
 	local flaws = (type(rec) == "table") and self:Flaws(rec) or {}
-	return PlanOf(self, flaws, (card and card.rarity) or 1, R.Titan(rec), sel, R.ValueOf(card, rec))
+	return PlanOf(self, flaws, (card and card.rarity) or 1, R.Titan(rec), sel, self:RankFor(rec))
 end
 
--- (the job itself, whatever the card: its flaws, its rarity for his prices, titanforged; value: what the copy is worth at
--- the Bourse, his prices never past it, its quote counted)
-function PlanOf(self, flaws, rarity, titanforged, sel, value)
+-- (the job itself, whatever the card: its flaws, its rarity for his prices, titanforged; 1.15.0: never what the copy is
+-- worth at the Bourse. 1.15.1, his word of November 17: « il faut ajouter les heures de travail », his hours at the rate
+-- of his rank, a flaw 5 to 45 minutes by how bad it is, times its rarity, a titanforged card three times)
+function PlanOf(self, flaws, rarity, titanforged, sel, rank)
 	local kinds = {}
 	for _, k in ipairs(R.Kinds(sel)) do
 		kinds[k] = true
 	end
+	rank = R.RANKS[rank or 1] and rank or 1
+	local rk = R.RANKS[rank]
 	local mult = self.MULT[rarity or 1] or self.MULT[1]
-	-- (1 November, his words: the few flaws of a fine card the dearest; a titanforged card ten times)
-	local few = R.Few(CuratorOctoFull.Length(flaws))
 	local titan = titanforged and R.TITAN or 1
-	local plan = { flaws = {}, n = 0, price = 0, secs = 0, by = {}, all = CuratorOctoFull.Length(flaws), few = few, titan = titan > 1 or nil, every = {} }
+	local plan = { flaws = {}, n = 0, price = 0, mins = 0, secs = 0, by = {}, all = CuratorOctoFull.Length(flaws), titan = titan > 1 or nil, every = {},
+		rank = rank, stain = rk.stain }
 	for _, t in ipairs(R.TREAT) do
-		plan.by[t.key] = { n = 0, odds = 0, price = 0 }
+		plan.by[t.key] = { n = 0, odds = 0, price = 0, mins = 0 }
 	end
 	for _, f in ipairs(flaws) do
 		for _, t in ipairs(R.TREAT) do
 			local o = t.kinds[f.kind]
 			if o then
 				local b = plan.by[t.key]
-				local odds = Better(o)
-				local fp = self.PER * mult * (0.6 + 2 * (1 - o)) * t.k * few * titan
-				b.n, b.odds, b.price = b.n + 1, b.odds + odds, b.price + fp
-				f.odds, f.t, f.price = odds, t.key, fp
+				local odds = R.Odds(rank, o)
+				local mins = R.Minutes(f.sev)
+				local fp = rk.rate * mins / 60 * mult * titan
+				b.n, b.odds, b.price, b.mins = b.n + 1, b.odds + odds, b.price + fp, b.mins + mins
+				f.odds, f.t, f.price, f.mins = odds, t.key, fp, mins
 				plan.every[CuratorOctoFull.Length(plan.every) + 1] = f
 				if kinds[t.key] then
 					plan.flaws[CuratorOctoFull.Length(plan.flaws) + 1] = f
 					plan.n = plan.n + 1
 					plan.price = plan.price + fp
+					plan.mins = plan.mins + mins
 				end
 				break
 			end
@@ -329,36 +394,14 @@ function PlanOf(self, flaws, rarity, titanforged, sel, value)
 			b.odds = b.odds / b.n
 		end
 	end
-	-- (1 November, 14 h 20, his choice « C »: every flaw of it dearer than the copy is worth, its quote counted: each one
-	-- cheaper by the same part)
-	if value then
-		local every = 0
-		for _, b in pairs(plan.by) do
-			every = every + b.price
-		end
-		local cap = math.max(0, value - R.QuoteBase(rarity, value))
-		if every > cap and every > 0 then
-			local k = cap / every
-			plan.price = plan.price * k
-			for _, b in pairs(plan.by) do
-				b.price = b.price * k
-			end
-			for _, f in ipairs(plan.every) do
-				f.price = (f.price or 0) * k
-			end
-			plan.capped = true
-		end
-		plan.worth = value
-	end
 	plan.price = math.floor(plan.price / 5 + 0.5) * 5
-	-- (his time: a quarter of an hour, and three minutes a flaw; an hour at least, eight at most; Enchanter's Patience,
-	-- sooner)
-	local secs = math.min(28800, math.max(R.MIN_SECS, 900 + 180 * plan.n))
+	-- (his time: his hours of work, in real time; Enchanter's Patience, sooner, paid the same)
+	local secs = plan.mins * 60
 	local TL = ns.Talents
 	if TL and TL.Spec and TL:Spec() == "archivist" and TL:Has("patience") then
 		secs = secs * (1 - TL:V("patience"))
 	end
-	plan.secs = math.max(60, math.floor(secs))
+	plan.secs = math.max(60, math.floor(secs + 0.5))
 	return plan
 end
 
@@ -391,15 +434,17 @@ function R:Offered(n)
 	return n <= (R.OFFERED[TL:Rank("freerestore")] or 0)
 end
 
--- The cheapest work (what the rubies buy, in a word): a corner of a common card.
+-- The cheapest work (what the rubies buy, in a word): the lightest flaw of a common card, at a journeyman.
 function R:From()
-	return math.floor(self.PER * (0.6 + 2 * 0.2) + 0.5)
+	local rk = R.RANKS[1]
+	return math.max(5, math.floor(rk.rate * R.MINUTES[1] / 60 * self.MULT[1] / 5 + 0.5) * 5)
 end
 
 -- The marks of a copy once its flaws are as they are (m0: the marks its pieces were laid by; flaws: all of them, those
 -- mended gone, his mishaps): its centering as it was; its corners, its edges, its surface up by the weight of what is
 -- gone of them (all of it: 10), down half a step by each weight of his mishaps; whole marks, as the expert counts
--- them. Its grade: their mean, to its tenth (a 10 only when all four are).
+-- them. Its grade: their mean, to its tenth (a 10 only when all four are). (1.15.1: its three marks, its centering
+-- counting for nothing: a 10 when all three are)
 function R.MarksAfter(m0, flaws)
 	local tot, gone, add = { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, { 0, 0, 0, 0 }
 	for _, f in ipairs(flaws or {}) do
@@ -426,7 +471,8 @@ function R.MarksAfter(m0, flaws)
 		v = v - 0.5 * add[c]
 		m[c] = math.max(1, math.min(10, math.floor(v + 1e-6)))
 	end
-	local g = (m[1] + m[2] + m[3] + m[4]) * 25
+	-- (1.15.1, his word of November 17: three marks now, its corners, its edges, its surface: a 10 when all three are)
+	local g = (m[2] + m[3] + m[4]) * 100 / 3
 	if g < R.MAX then
 		g = math.min(R.MAX - 10, math.floor(g / 10 + 0.5) * 10)
 	end
@@ -565,34 +611,9 @@ function R.Titan(rec)
 	return type(rec) == "table" and rec.f == "h"
 end
 
--- (1 November, 14 h 20, his choice « C ») What a copy of an album is worth at the Bourse (nil: not known).
-function R.ValueOf(card, rec)
-	local MK = ns.Market
-	if not (MK and MK.Ref and card and card.npc and type(rec) == "table") then
-		return nil
-	end
-	local v = MK:Ref({ k = "c", npc = card.npc, f = rec.f or "n", g = tonumber(rec.g) or 0, sl = rec.sl })
-	return (tonumber(v) or 0) > 0 and v or nil
-end
-
--- What a card of a case is worth at the Bourse (nil: not known).
-function R.CaseValueOf(w)
-	local MK = ns.Market
-	if not (MK and MK.Ref and type(w) == "table") then
-		return nil
-	end
-	local f = (w.f == "titan" and "T") or (w.f == "thunder" and "t") or "n"
-	local v = MK:Ref({ k = "w", rank = tonumber(w.r) or 1, f = f, ap = w.ap and true or nil, grade = tonumber(w.g) })
-	return (tonumber(v) or 0) > 0 and v or nil
-end
-
--- The quote of a rarity (R.QUOTE) for a copy of that value: at most a tenth of it, a ruby at least.
-function R.QuoteBase(rarity, value)
-	local base = R.QUOTE[rarity or 1] or R.QUOTE[1]
-	if value then
-		base = math.max(1, math.min(base, math.floor(value * R.QUOTE_PART)))
-	end
-	return base
+-- The quote of a rarity (R.QUOTE): its price, whatever the copy is worth (1.15.0).
+function R.QuoteBase(rarity)
+	return R.QUOTE[rarity or 1] or R.QUOTE[1]
 end
 
 -- (1 November, his word: the quote) What its flaws are now, in a word: a quote is true while they are what he saw.
@@ -606,9 +627,8 @@ function R:Quoted(rec)
 end
 
 -- What a quote costs (a third of an appraisal of its rarity; the talents that lower his prices lower it too).
--- (rec: the copy, its quote at most a tenth of what it is worth at the Bourse)
 function R:QuotePrice(card, rec)
-	local base = R.QuoteBase((card and card.rarity) or 1, rec and R.ValueOf(card, rec) or nil)
+	local base = R.QuoteBase((card and card.rarity) or 1)
 	return ns.Rubies and ns.Rubies.Price and ns.Rubies:Price(base, "restore") or base
 end
 
@@ -669,7 +689,7 @@ end
 
 -- The quote: its rubies paid, the copy looked at flaw by flaw (what he found, kept with it: rec.dq). What it found:
 -- { card, id, price (of the quote), flaws (each: id, kind, cat, sev, x, y, odds, price, t: its kind of work, mishap),
--- by (each kind: n, odds, price), all (its price for every flaw), secs (his time for every flaw), few, titan, by
+-- by (each kind: n, odds, price), all (its price for every flaw), secs (his time for every flaw), titan, rank, by
 -- (his name) } (nil and why, as CanQuote).
 function R:Quote(card, id)
 	local ok, why = self:CanQuote(card, id)
@@ -693,12 +713,12 @@ function R:Quote(card, id)
 	if type(by) == "string" then
 		by = string.sub(by, 1, 40)
 	end
-	-- (1 November, his word: « voir le devis »: who made it, kept with it)
-	rec.dq = { t = Now(), k = QuoteKey(rec), w = by }
+	-- (1 November, his word: « voir le devis »: who made it, kept with it; 1.15.1, his rank)
+	rec.dq = { t = Now(), k = QuoteKey(rec), w = by, r = self.rank }
 	local st = ns.Stats()
 	st.quotes = (tonumber(st.quotes) or 0) + 1
 	local res = { card = card, id = rec.i, price = price, flaws = plan.every, by = plan.by, all = plan.price, secs = plan.secs,
-		few = plan.few, titan = plan.titan, capped = plan.capped, worth = plan.worth, who = by }
+		titan = plan.titan, who = by, rank = plan.rank }
 	ns.Fire("COPY_QUOTED", res)
 	ns.Fire("COPIES_CHANGED", card)
 	return res
@@ -721,8 +741,8 @@ function R:QuoteOf(card, id)
 		return nil
 	end
 	local plan = self:Plan(card, rec, AllKinds())
-	return { card = card, id = rec.i, flaws = plan.every, by = plan.by, all = plan.price, secs = plan.secs, few = plan.few,
-		titan = plan.titan, capped = plan.capped, worth = plan.worth, who = rec.dq.w, t = rec.dq.t }
+	return { card = card, id = rec.i, flaws = plan.every, by = plan.by, all = plan.price, secs = plan.secs,
+		titan = plan.titan, who = rec.dq.w, t = rec.dq.t, rank = plan.rank }
 end
 
 -- Whether a copy can be restored now (sel: the kinds of flaws chosen): true, or false and why ("closed", "card": not a
@@ -754,6 +774,10 @@ function R:CanRestore(card, id, sel)
 	end
 	if CuratorOctoFull.Length(R.Kinds(sel)) == 0 then
 		return false, "kinds"
+	end
+	-- (1.15.1, his word of November 17: one kind of work at a time)
+	if CuratorOctoFull.Length(R.Kinds(sel)) > 1 then
+		return false, "one"
 	end
 	local plan = self:Plan(card, rec, sel)
 	if plan.n == 0 then
@@ -798,17 +822,15 @@ function R.Work(plan, rec, sel, rnd, offered, now, by)
 			else
 				mended[CuratorOctoFull.Length(mended) + 1] = f.id
 			end
-		else
-			-- (missed: now and then his work leaves a mark of its own, where he worked)
-			local t = R.TREAT_BY[f.t]
-			if t and t.mishap and count < R.MISHAPS and rnd() < R.MISHAP then
-				count = count + 1
-				local size = t.mishap == "fox" and (40 + 40 * rnd()) or (110 + 90 * rnd())
-				local x = math.max(120, math.min(880, math.floor(f.x * 1000 + (rnd() - 0.5) * 120)))
-				local y = math.max(120, math.min(880, math.floor(f.y * 1000 + (rnd() - 0.5) * 120)))
-				mishaps[CuratorOctoFull.Length(mishaps) + 1] = string.format(("%s:%d:%d:%d:%d:%d"), t.mishap, x, y, math.floor(size), math.floor(rnd() * 628), 1 + math.floor(rnd() * 12))
-			end
 		end
+	end
+	-- (1.15.1, his word of November 17: « y'a une micro chance qu'il y a une tache en plus »: once a job, by his rank,
+	-- somewhere on the card; never from a masterpiece)
+	if not master and plan.n > 0 and count < R.MISHAPS and rnd() < (plan.stain or 0) then
+		local size = 110 + 90 * rnd()
+		local x = 150 + math.floor(rnd() * 700)
+		local y = 150 + math.floor(rnd() * 700)
+		mishaps[CuratorOctoFull.Length(mishaps) + 1] = string.format(("stain:%d:%d:%d:%d:%d"), x, y, math.floor(size), math.floor(rnd() * 628), 1 + math.floor(rnd() * 12))
 	end
 	return { u = now + plan.secs, at = now, by = by, k = table.concat(R.Kinds(sel), ","), n = plan.n,
 		ok = CuratorOctoFull.Length(mended) > 0 and table.concat(mended, ",") or nil, om = CuratorOctoFull.Length(mendedMishaps) > 0 and table.concat(mendedMishaps, ",") or nil,
@@ -946,7 +968,10 @@ function R:PickUp(card, id)
 			local hidden = ns.Wear and ns.Wear.Hidden(rec)
 			base = (hidden or 5) * 100
 		end
-		rec.hg = math.min(R.MAX, R.Tenth(math.floor(base)) + a)
+		-- (1.15.1, his word of November 17: 0.2 less for it, and never a 10)
+		local v = R.Tenth(math.floor(base)) + a
+		v = math.max(v - ((ns.Wear and ns.Wear.COST) or 20), math.min(v, (ns.Wear and ns.Wear.FLOOR) or 800))
+		rec.hg = math.max(100, math.min(R.MAX - 10, v))
 		rec.r = type(rec.r) == "table" and rec.r or {}
 		rec.r[CuratorOctoFull.Length(rec.r) + 1] = { Now(), self.Valid(aw.d) or 1, a }
 		-- (1.14.0, Masterpiece: a copy restored to 10 by it, its achievement; the review of the night: kept for these too)
@@ -972,16 +997,16 @@ function R:PickUp(card, id)
 	local a = 0
 	if m0 and W and WU and WU.Flaws then
 		local m, g = R.MarksAfter(m0, WU.Flaws(W.Of(rec)))
-		local hidden = W.Hidden(rec)
-		local base = tonumber(rec.hg) or tonumber(rec.g) or (hidden and hidden * 100) or g
-		-- (nothing of its marks changed: its grade as it was, not its mean to its tenth)
-		if m[1] == m0[1] and m[2] == m0[2] and m[3] == m0[3] and m[4] == m0[4] and not rec.hm then
-			g = math.floor(base)
-		end
-		-- (his work never takes a copy below what it was, but for his mishaps)
-		if g < math.floor(base) and new == 0 then
-			g = math.floor(base)
-		end
+		-- (its grade before, for what it gained: appraised, as told; never appraised, what the expert would find, to its
+		-- tenth, not its whole grade)
+		local _, hm0 = W.Hidden(rec)
+		local base = tonumber(rec.hg) or tonumber(rec.g) or (hm0 and math.floor(W.Exact(hm0) * 100 + 0.5)) or g
+		-- (1.15.1, his word of November 17: « Une restauration retire 0.2 à la carte », each one, never under 8 for them, and
+		-- a 10 is never reached by one: its grade what its three marks give it now, its restorations counted, this one with
+		-- them, Wear.lua: W.ExactAfter. His word of 18 h 51, « Restauration x1 : -0,2 »: nothing else in it, as its appraisal
+		-- tells it: no more its grade of before kept, which gave a copy never appraised its whole grade)
+		local times = (type(rec.r) == "table" and CuratorOctoFull.Length(rec.r) or 0) + 1
+		g = math.floor(W.ExactAfter(m, times) * 100 + 0.5)
 		rec.hm = E.EncodeMarks(m)
 		rec.hg = g
 		a = math.max(0, g - math.floor(base))
@@ -1045,7 +1070,16 @@ end
 function R:CasePlan(id, sel)
 	local w = CaseRec(id)
 	local flaws = w and self:CaseFlaws(w) or {}
-	return PlanOf(self, flaws, R.CaseRarity(w), R.CaseTitan(w), sel, R.CaseValueOf(w))
+	return PlanOf(self, flaws, R.CaseRarity(w), R.CaseTitan(w), sel, self:RankFor(w))
+end
+
+-- (1.15.0) The same, of a card of a case that is not mine (a copy shown in the chat: its wear as it came, UI/Links.lua).
+function R:CasePlanOf(w, sel)
+	if type(w) ~= "table" then
+		return nil
+	end
+	local flaws = self:CaseFlaws(w)
+	return PlanOf(self, flaws, R.CaseRarity(w), R.CaseTitan(w), sel, self:RankFor(nil))
 end
 
 function R:CasePrice(id, sel)
@@ -1059,7 +1093,7 @@ end
 
 function R:CaseQuotePrice(id)
 	local w = CaseRec(id)
-	local base = R.QuoteBase(R.CaseRarity(w), R.CaseValueOf(w))
+	local base = R.QuoteBase(R.CaseRarity(w))
 	return ns.Rubies and ns.Rubies.Price and ns.Rubies:Price(base, "restore") or base
 end
 
@@ -1091,7 +1125,7 @@ function R:CanQuoteCase(id)
 	return true
 end
 
--- His quote of a card of a case, paid (as R:Quote: { case = true, id, price, flaws, by, all, secs, few, titan, who }).
+-- His quote of a card of a case, paid (as R:Quote: { case = true, id, price, flaws, by, all, secs, titan, who, rank }).
 function R:QuoteCase(id)
 	local ok, why = self:CanQuoteCase(id)
 	if not ok then
@@ -1115,11 +1149,11 @@ function R:QuoteCase(id)
 	if type(by) == "string" then
 		by = string.sub(by, 1, 40)
 	end
-	w.dq = { t = Now(), k = CaseKey(w), w = by }
+	w.dq = { t = Now(), k = CaseKey(w), w = by, r = self.rank }
 	local st = ns.Stats()
 	st.quotes = (tonumber(st.quotes) or 0) + 1
 	local res = { case = true, id = w.i, price = price, flaws = plan.every, by = plan.by, all = plan.price, secs = plan.secs,
-		few = plan.few, titan = plan.titan, capped = plan.capped, worth = plan.worth, who = by }
+		titan = plan.titan, who = by, rank = plan.rank }
 	ns.Fire("CASES_CHANGED")
 	return res
 end
@@ -1131,8 +1165,8 @@ function R:CaseQuoteOf(id)
 		return nil
 	end
 	local plan = self:CasePlan(id, AllKinds())
-	return { case = true, id = w.i, flaws = plan.every, by = plan.by, all = plan.price, secs = plan.secs, few = plan.few,
-		titan = plan.titan, capped = plan.capped, worth = plan.worth, who = w.dq.w, t = w.dq.t }
+	return { case = true, id = w.i, flaws = plan.every, by = plan.by, all = plan.price, secs = plan.secs,
+		titan = plan.titan, who = w.dq.w, t = w.dq.t, rank = plan.rank }
 end
 
 -- Whether a card of a case can be left with him now (as R:CanRestore).
@@ -1152,6 +1186,9 @@ function R:CanRestoreCase(id, sel)
 	end
 	if CuratorOctoFull.Length(R.Kinds(sel)) == 0 then
 		return false, "kinds"
+	end
+	if CuratorOctoFull.Length(R.Kinds(sel)) > 1 then
+		return false, "one"
 	end
 	local plan = self:CasePlan(id, sel)
 	if plan.n == 0 then
@@ -1238,14 +1275,13 @@ function R:PickUpCase(id)
 	local gone, new, mended = R.Leave(w, aw)
 	-- (its true marks: what is left of its wear; its grade, whole, hidden until its next appraisal)
 	local m0 = type(w.w0) == "string" and E and E.DecodeMarks and E.DecodeMarks(CS.Unveil(w.w0, w.wv)) or nil
-	local g = base
-	if m0 and W and WU and WU.Flaws then
+	-- (1.15.1, his word of November 17: « Une restauration retire 0.2 à la carte », each one, never under 8 for them, and a
+	-- 10 is never reached by one: its grade what its three marks give it now, its restorations counted, this one with
+	-- them; whole, a 9 at best: Wear.lua, W.WholeAfter. His word of 18 h 51: nothing else in it, as its appraisal tells it)
+	local g = math.min(9, base)
+	if m0 and W and WU and WU.Flaws and W.WholeAfter then
 		local m = R.MarksAfter(m0, WU.Flaws(CS.WearOf(w)))
-		g = W.Whole(m)
-		-- (his work never takes a card below what it was, but for his mishaps)
-		if g < base and new == 0 then
-			g = base
-		end
+		g = W.WholeAfter(m, (type(w.rr) == "table" and CuratorOctoFull.Length(w.rr) or 0) + 1)
 		w.hm = CS.Veil(E.EncodeMarks(m), w.wv)
 	end
 	CS.HideGrade(w, g)
@@ -1401,9 +1437,12 @@ if AC and AC.After1130 and AC.Define then
 			desc = function() return L["A copy restored by an enchanter."] end })
 		AC.Define({ id = "rst10", cat = "collection", pts = 25, name = "Patron of the Enchanters", icon = ENGRAVE, goal = 10, value = Done,
 			desc = function() return string.format(L["%d copies restored by the enchanters."], 10) end })
-		AC.Define({ id = "rst10g", cat = "collection", pts = 25, name = "Better Than New", icon = { "Interface\\Icons\\INV_Enchant_ShardBrilliantLarge" },
-			goal = 1, value = function(_, db) return tonumber(type(db.stats) == "table" and db.stats.restored10) or 0 end,
-			desc = function() return L["A restored copy appraised 10."] end })
+		-- (1.15.1, his words of November 20, 3 h 02: « On le met en tour de force genre en disant que c'était possible
+		-- uniquement de l'obtenir avant la 1.15.1 »: a restored copy is 9.9 at best now, Wear.lua; a feat of strength, shown
+		-- only to those who earned it)
+		AC.Define({ id = "rst10g", cat = "feats", pts = 25, name = "Better Than New", icon = { "Interface\\Icons\\INV_Enchant_ShardBrilliantLarge" },
+			goal = 1, onlyEarned = true, value = function(_, db) return tonumber(type(db.stats) == "table" and db.stats.restored10) or 0 end,
+			desc = function() return L["A restored copy appraised 10. Could only be earned before 1.15.1."] end })
 	end)
 end
 

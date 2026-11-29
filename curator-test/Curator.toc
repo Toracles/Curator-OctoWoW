@@ -10,8 +10,8 @@
 ## Notes-koKR: 아제로스 생물 카드를 수집하세요: 부스터를 열고, 지역별로 앨범을 채우고, 자랑하세요.
 ## Notes-zhCN: 收集艾泽拉斯生物卡牌：打开补充包，按区域填满收藏册，向大家炫耀。
 ## Notes-zhTW: 收集艾澤拉斯生物卡牌：開啟補充包，依區域填滿收藏冊，向大家炫耀。
-## Author: CloudNine_Ex
-## Version: 1.14.3
+## Author: Clément Hudson; OctoWoW port: CloudNine_Ex
+## Version: 1.15.7
 ## X-License: All Rights Reserved (Data: GPL-3.0)
 ## Category: Collections
 ## Category-frFR: Collections
@@ -47,6 +47,13 @@ Locale114l.lua
 Locale114n.lua
 Locale114p.lua
 Locale114w.lua
+Locale1151.lua
+Locale1151e.lua
+Locale116.lua
+Locale116w.lua
+Locale1152.lua
+Locale1153.lua
+Locale1154.lua
 Core.lua
 Data\Elwynn.lua
 Data\Dunmorogh.lua
@@ -123,6 +130,8 @@ Data\Enchanters.lua
 Data\Resellers.lua
 Data\Outfits.lua
 Data\CratePaladin.lua
+Data\CrateWeapon.lua
+Data\CrateWeaponInfo.lua
 Data\FeedKey.lua
 Data\Portraits.lua
 Data\Glyphs.lua
@@ -157,6 +166,7 @@ Golden.lua
 Luck.lua
 Rates.lua
 Rubies.lua
+Diamonds.lua
 Expertise.lua
 Seal.lua
 Reseller.lua
@@ -169,6 +179,8 @@ Wear.lua
 Restore.lua
 Displays.lua
 Cases.lua
+Souvenirs.lua
+Pallets.lua
 Mages.lua
 Discovery.lua
 Market.lua
@@ -198,6 +210,7 @@ UI\Boosters.lua
 UI\Social.lua
 UI\Talents.lua
 UI\Wheel.lua
+UI\Scratch.lua
 UI\Rates.lua
 UI\Gossip.lua
 UI\Golden.lua
@@ -229,9 +242,12 @@ UI\Save.lua
 UI\Gift.lua
 UI\Hallow.lua
 UI\CrateBox.lua
+UI\Pallet.lua
 UI\CrateCard.lua
 UI\CaseFilm.lua
 UI\Crate.lua
+UI\Merchant.lua
+UI\WeaponSheet.lua
 UI\CaseCards.lua
 UI\CaseView.lua
 UI\CaseInventory.lua
@@ -240,5 +256,7 @@ UI\CaseDetail.lua
 UI\Mages.lua
 UI\CaseContract.lua
 UI\CaseShow.lua
+UI\CrateSouvenir.lua
+UI\SouvenirAlbum.lua
 UI\DiscoveryPage.lua
 UI\Market.lua

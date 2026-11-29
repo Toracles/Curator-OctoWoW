@@ -1,8 +1,10 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 
 -------------------------------------------------------------------------------
 -- (his idea, 31 October) The wear of the copies: each copy comes in a condition of its own, drawn once when it comes and
--- kept with it, hidden: its grade and its four marks (centering, corners, edges, surface), as the expert will find
+-- kept with it, hidden: its grade and its marks (corners, edges, surface: the first, its centering of before 1.15.1,
+-- kept as it was and counting for nothing), as the expert will find
 -- them (Expertise.lua: an appraisal tells exactly that). It shows on the card, never in words: corners whitened, edges
 -- rubbed, scratches that catch the light, a fold... (UI/Wear.lua), each copy its own pieces, from its seed. The grade a
 -- tendency, never a reading: the best ones look alike, the worst ones are rare.
@@ -19,6 +21,10 @@ ns.Wear = W
 local floor = math.floor
 
 W.LEVELS = 20
+-- (1.15.1, his word of November 17: « On va mettre que trois notes ») The expert looks at three things now: its corners,
+-- its edges, its surface (the marks 2, 3 and 4 of a copy). Its first, its centering of before, stays where it is in
+-- what is kept and travels (four marks, "9A9A"), and counts for nothing: never shown, never in a grade.
+W.MARKS = { 2, 3, 4 }
 -- (1 November, 2 h 13, his word: « je pense que j'ai abusé ») The levels by bands, each level of a band as likely as
 -- the others of it: { first, last, the chance of the band }: 18 to 20, 10 %; 14 to 17, 70 %; 1 to 13, 20 %.
 W.BANDS = { { 1, 13, 0.20 }, { 14, 17, 0.70 }, { 18, 20, 0.10 } }
@@ -61,28 +67,81 @@ function W.WholeOf(sum)
 	end
 	return math.max(1, math.min(9, floor(sum / 4 + 0.5)))
 end
-function W.Whole(m)
-	return W.WholeOf(m[1] + m[2] + m[3] + m[4])
+-- (1.15.1: of its three marks, W.MARKS; a 10 only when the three are 10)
+local function AllTen(m)
+	return m[2] == 10 and m[3] == 10 and m[4] == 10
 end
--- The grade the expert finds: the mean of its marks, to its tenth (a 10 only when all four are 10).
-function W.Exact(m)
-	local s = m[1] + m[2] + m[3] + m[4]
-	if s >= 40 then
+function W.Whole(m)
+	if AllTen(m) then
 		return 10
 	end
-	return math.max(1, math.min(9.9, floor(s / 4 * 10 + 0.5) / 10))
+	return math.max(1, math.min(9, floor((m[2] + m[3] + m[4]) / 3 + 0.5)))
 end
--- The four marks of a level (rnd: which marks get the steps over the others, and now and then one a step better and
--- another a step worse: the same mean).
+-- The grade the expert finds: the mean of its marks, to its tenth (a 10 only when they are all 10). (1.15.1: its three
+-- marks)
+function W.Exact(m)
+	if AllTen(m) then
+		return 10
+	end
+	return math.max(1, math.min(9.9, floor((m[2] + m[3] + m[4]) / 3 * 10 + 0.5) / 10))
+end
+-- (1.15.1, his word of November 17: « Une restauration retire 0.2 à la carte », and a 10 reached without one only) The
+-- grade of a card restored n times, from its three marks: their mean less W.COST (x100) each time, to its tenth
+-- (ExactAfter: a 9.9 at best) or whole (WholeAfter, a card of a case: a 9 at best); never restored, as Exact and Whole.
+-- (his word, 17 h 18: « jamais en dessous de 8 pour les restaurations sinon c'est trop grave ») What the restorations
+-- take never brings it under W.FLOOR (x100): a card under it by its own wear loses nothing for them.
+W.COST = 20
+W.FLOOR = 800
+local function Less(m, n)
+	local mean = (m[2] + m[3] + m[4]) * 100 / 3
+	return math.max(((m[2] + m[3] + m[4]) * 100 - 3 * W.COST * n) / 3, math.min(mean, W.FLOOR))
+end
+function W.ExactAfter(m, n)
+	n = floor(tonumber(n) or 0)
+	if n <= 0 then
+		return W.Exact(m)
+	end
+	return math.max(1, math.min(9.9, floor(Less(m, n) / 10 + 0.5) / 10))
+end
+function W.WholeAfter(m, n)
+	n = floor(tonumber(n) or 0)
+	if n <= 0 then
+		return W.Whole(m)
+	end
+	return math.max(1, math.min(9, floor(Less(m, n) / 100 + 0.5)))
+end
+-- (1.15.0, a gift code of the author: Gifts.lua) The grade the expert finds of a copy of a level: the mean of its marks,
+-- to its tenth (W.Exact: the same).
+function W.GradeOfLevel(level)
+	-- (1.15.1: of its three marks)
+	local s = W.Sum3Of(level)
+	if s >= 30 then
+		return 10
+	end
+	return math.max(1, math.min(9.9, floor(s / 3 * 10 + 0.5) / 10))
+end
+-- (1.15.1) The sum of the three marks of a level (3 to 30): their mean from 1 to 10 in nineteen equal steps (20: all
+-- three 10), as the four of before did: 1; 1,3; 2; 2,3; 3; ... 8; 8,7; 9; 9,7; 10.
+function W.Sum3Of(level)
+	level = math.max(1, math.min(W.LEVELS, floor(tonumber(level) or 1)))
+	if level >= W.LEVELS then
+		return 30
+	end
+	return floor((1 + (level - 1) * 9 / (W.LEVELS - 1)) * 3 + 0.5)
+end
+
+-- The marks of a level (rnd: which marks get the steps over the others, and now and then one a step better and another
+-- a step worse: the same mean). (1.15.1: laid on its three marks, W.MARKS; the first, counting for nothing, their mean
+-- rounded)
 function W.MarksOfLevel(level, rnd)
-	local sum = W.SumOf(level)
-	if sum >= 40 then
+	local sum = W.Sum3Of(level)
+	if sum >= 30 then
 		return { 10, 10, 10, 10 }
 	end
-	local base, extra = floor(sum / 4), CuratorOctoFull.Mod(sum , 4)
+	local base, extra = floor(sum / 3), CuratorOctoFull.Mod(sum , 3)
 	local m = { base, base, base, base }
-	local idx = { 1, 2, 3, 4 }
-	for i = 4, 2, -1 do
+	local idx = { 2, 3, 4 }
+	for i = 3, 2, -1 do
 		local j = 1 + CuratorOctoFull.Mod(floor(rnd() * i) , i)
 		idx[i], idx[j] = idx[j], idx[i]
 	end
@@ -90,37 +149,53 @@ function W.MarksOfLevel(level, rnd)
 		m[idx[k]] = m[idx[k]] + 1
 	end
 	if rnd() < 0.5 then
-		local up, down = idx[4], idx[1]
+		local up, down = idx[3], idx[1]
 		if m[up] < 10 and m[down] > 1 and m[up] + 1 - (m[down] - 1) <= 2 then
 			m[up], m[down] = m[up] + 1, m[down] - 1
 		end
 	end
-	-- (never all four 10 but at the last level)
-	if m[1] + m[2] + m[3] + m[4] < 40 and m[1] == 10 and m[2] == 10 and m[3] == 10 and m[4] == 10 then
-		m[1] = 9
-	end
+	m[1] = math.max(1, math.min(10, floor(sum / 3 + 0.5)))
 	return m
 end
 -- The whole grades as the twenty levels give them: { grade, its chance }, the finest first (Expertise.lua: the odds of
 -- the cards of the cases, the statistics: E.ODDS made of them here, Expertise.lua loaded before this file and Cases.lua
 -- after it).
+-- (1.15.1) Two of them now. The copies of the albums: their grade the mean of their three marks, a level laying them
+-- (W.ODDS, E.ODDS: as the four of before gave them, at a hair). The
+-- cards of the cases: their grade drawn as it was (W.CASE_ODDS, E.CASE_ODDS: Cases.lua draws by them), their marks made
+-- of it (W.MarksFor), its worst.
 W.ODDS = {}
+W.CASE_ODDS = {}
 do
-	local n = {}
-	for level = 1, W.LEVELS do
-		local g = W.WholeOf(W.SumOf(level))
-		n[g] = (n[g] or 0) + W.LevelChance(level)
-	end
-	for g = 10, 1, -1 do
-		if n[g] and n[g] > 0 then
-			W.ODDS[CuratorOctoFull.Length(W.ODDS) + 1] = { g, floor(n[g] * 1000000 + 0.5) / 1000000 }
+	local function Put(list, n)
+		for g = 10, 1, -1 do
+			if n[g] and n[g] > 0 then
+				list[CuratorOctoFull.Length(list) + 1] = { g, floor(n[g] * 1000000 + 0.5) / 1000000 }
+			end
 		end
 	end
+	local c = {}
+	for level = 1, W.LEVELS do
+		local g = W.WholeOf(W.SumOf(level))
+		c[g] = (c[g] or 0) + W.LevelChance(level)
+	end
+	Put(W.CASE_ODDS, c)
+	-- (the copies of the albums: the mean of the three marks of each level, W.MarksOfLevel)
+	local n = {}
+	for level = 1, W.LEVELS do
+		local s = W.Sum3Of(level)
+		local g = s >= 30 and 10 or math.max(1, math.min(9, floor(s / 3 + 0.5)))
+		n[g] = (n[g] or 0) + W.LevelChance(level)
+	end
+	Put(W.ODDS, n)
 	local E = ns.Expertise
 	if E then
-		E.ODDS = {}
+		E.ODDS, E.CASE_ODDS = {}, {}
 		for i, o in ipairs(W.ODDS) do
 			E.ODDS[i] = { o[1], o[2] }
+		end
+		for i, o in ipairs(W.CASE_ODDS) do
+			E.CASE_ODDS[i] = { o[1], o[2] }
 		end
 	end
 end
@@ -388,7 +463,43 @@ function W.Hidden(rec)
 	if not Valid(g, m) then
 		return nil
 	end
-	return g, m
+	-- (1.15.1: its grade of its three marks, W.Whole: what the expert will find)
+	return W.Whole(m), m
+end
+
+-- (1.15.1, his word of November 17: three marks now) A copy appraised (or seen at a glance) before: its grades raised to
+-- the mean of its three marks, to its tenth, as an appraisal counts them now, never lowered: appraised (g, its marks m;
+-- hg with them when it was the same), restored (hg, hm), at a glance (pk, pm). True when anything changed.
+-- (Copies.lua: CP:Reconcile, CP:MarkPass)
+function W.MarkFix(rec)
+	local E = ns.Expertise
+	if type(rec) ~= "table" or not (E and E.DecodeMarks) then
+		return false
+	end
+	local changed = false
+	-- (its restorations at the enchanters: each takes 0.2 off what its marks give it, and none reaches 10: W.ExactAfter)
+	local times = type(rec.r) == "table" and CuratorOctoFull.Length(rec.r) or 0
+	local function Fix(gk, mk)
+		local g = tonumber(rec[gk])
+		local m = type(rec[mk]) == "string" and E.DecodeMarks(rec[mk]) or nil
+		if not (g and m and g >= 100 and g <= 1000) then
+			return nil
+		end
+		local up = math.min(1000, floor(W.ExactAfter(m, times) * 10 + 0.5) * 10)
+		if up > g then
+			rec[gk] = up
+			changed = true
+			return g, up
+		end
+		return nil
+	end
+	local was, up = Fix("g", "m")
+	if was and tonumber(rec.hg) == was and not rec.hm then
+		rec.hg = up
+	end
+	Fix("hg", "hm")
+	Fix("pk", "pm")
+	return changed
 end
 
 -- A copy that comes now (Copies.lua: Fresh): its seed, its condition drawn, by a random of its own (the one of the game
@@ -462,7 +573,7 @@ function W.Of(rec)
 	-- it, hidden until its next appraisal (hg))
 	local w0 = rec.w0 and E and E.DecodeMarks and E.DecodeMarks(rec.w0) or nil
 	if w0 and Valid(math.min(w0[1], w0[2], w0[3], w0[4]), w0) then
-		local g = (hg and hg >= 100 and hg <= 1000) and math.max(1, math.min(10, floor(hg / 100 + 0.5))) or math.min(w0[1], w0[2], w0[3], w0[4])
+		local g = (hg and hg >= 100 and hg <= 1000) and math.max(1, math.min(10, floor(hg / 100 + 0.5))) or math.min(w0[2], w0[3], w0[4])
 		return { g = g, m = w0, seed = seed or Hash(tostring(rec.i)), x = type(rec.wx) == "string" and rec.wx or nil,
 			a = type(rec.wa) == "string" and rec.wa or nil }
 	end
@@ -542,11 +653,8 @@ function W.Average(list)
 	for i = 1, 4 do
 		m[i] = math.max(1, math.min(10, floor(sum[i] / n + 0.5)))
 	end
-	local g = floor((m[1] + m[2] + m[3] + m[4]) / 4 + 0.5)
-	if g >= 10 and not (m[1] == 10 and m[2] == 10 and m[3] == 10 and m[4] == 10) then
-		g = 9
-	end
-	return math.max(1, math.min(10, g)), m
+	-- (1.15.1: its grade of its three marks)
+	return W.Whole(m), m
 end
 
 -- What the copy a card shows first shows (the album, a page of the collection; the copy shown big first, UI/Copies.lua).

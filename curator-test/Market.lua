@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 local L = setmetatable({}, { __index = function(_, k) return ns.L[k] end })
 
@@ -11,8 +12,10 @@ local L = setmetatable({}, { __index = function(_, k) return ns.L[k] end })
 -- their order (an old Feed.lua kept on the disk delivers nothing twice).
 -- * What goes: the copies of the cards of the albums (the Hallow's End and the Hardcup ones too), the corrupted copies
 --   and the reliquaries (only here: the trades, the contracts and the reseller keep the rule of 1.12.0), the boosters of
---   an album, the displays (in their case too), the cases closed, the cards of the cases (a priceless one in the open).
---   Each thing with its story (MK.Pack). Never the golden boosters, the boosters to choose (until put in an album), the
+--   an album, the displays (in their case too), the cases closed, the cards of the cases (a priceless one in the open);
+--   (1.15.4, his words of November 24, 1 h 27: « Les cartes souvenir peuvent etre échangeable et aller à l'HV! Par contre
+--   y'a pas d'estimation niveau prix! ») the cards of the souvenirs and their packages not opened (Souvenirs.lua), never a
+--   value of reference for them (MK:Ref: 0, MK.NoRef: its seller sets its price). Each thing with its story (MK.Pack). Never the golden boosters, the boosters to choose (until put in an album), the
 --   keys of the cases (the reseller takes them back), the cards of the PvP, a copy at an enchanter, one staked on a
 --   duel, one in quarantine. (1.14.0, a player's word: the copy signed by its innkeeper goes too.)
 -- * A listing: a price in rubies, or a barter of 1 to 3 things precise (a card with its finish, from a grade; a booster
@@ -25,7 +28,8 @@ local L = setmetatable({}, { __index = function(_, k) return ns.L[k] end })
 -- * The rubies of a sale were moved, not made: no talent, no guard of the week, their own counter (no achievement of
 --   the rubies earned or spent counts them).
 -- * Who: with the pass of the collection (Pass.lua), as for the trades; at an auctioneer (UI/Market.lua); never a
---   collection of test, edited, of the author (his build gives cards: his test mode is on a copy).
+--   collection of test or edited. (1.15.0, his word of November 12, 21 h 44: « Pour la bourse je veux avoir accès. »: the
+--   author too, his build as a player's; his test mode still on a copy.)
 -- What is kept, under the seal of the save (the website reads it there: lib/market/save.ts):
 --   db.market = { cid = the collection it is of (a collection emptied gets a new id: its market goes with the old one),
 --     n = the last number given, seq = the last message applied, t = when the news read last were made,
@@ -45,7 +49,7 @@ ns.Market = MK
 MK.QUARANTINE = 7      -- days (the website may say otherwise)
 MK.HISTORY = 60        -- the events kept for the pages Mes ventes and Mes achats
 MK.TEXT_MAX = 120      -- a name escaped, at most (lib/market/items.ts: TEXT_MAX)
-MK.PACK_MAX = 400      -- a pack, at most
+MK.PACK_MAX = 2000     -- a pack, at most (28 November: 400 before; a souvenir package of all the collections, 727)
 MK.NEWS_MAX = 16384    -- the news of the market, at most (the app writes no longer text)
 MK.ASKS = 3            -- the things a barter asks, at most
 MK.ACCROCHES = 9       -- its lines (UI/Market.lua: their words)
@@ -169,6 +173,7 @@ end
 -- The things and their packs (the same on the website: lib/market/items.ts)
 --   c.<npc>.<f>.<g>.<m>.<ce>.<sl>.<hg>.<r>.<ot>.<ow>.<och>.<cor>.<seal>   a copy of a card of an album
 --   b.<album>   d.<album>.<cased>   x.<edition>                          a booster, a display, a case
+--   p.<edition>                                                          (1.15.1) a pallet of its cases, Pallets.lua
 --   w.<edition>.<rank>.<what>.<f>.<grade>.<ap>.<ot>.<oh>                 a card of a case
 -- f: n normal, s thunderforged, h titanforged, c corrupted (a case: n, t, T); g, hg: grades x100 (0: none); sl: 1 in its
 -- case, 0 opened (empty: not appraised); r: "<t>-<d>-<a>" joined by "+"; ot, ow, och: where it came from first; cor: its
@@ -239,7 +244,9 @@ local function PackCrate(it)
 		what = "i" .. tostring(w.item) .. "-" .. tostring(w.line) .. "-" .. ((w.cls ~= nil and w.cls ~= "") and w.cls or "0") .. "-" .. ((w.side ~= nil and w.side ~= "") and w.side or "0")
 	end
 	local ap = it.ap and (it.ap.m .. "-" .. To36(it.ap.ce) .. "-" .. To36(it.ap.at)) or ""
-	local parts = { "w", it.edition, tostring(it.rank), what, it.f, tostring(it.grade), ap, To36(it.ot), it.oh or "" }
+	-- (1.15.0, his word: frosted by Jaina, its share after its finish: "tz37")
+	local fin = it.f .. (it.fz and ("z" .. tostring(it.fz)) or "")
+	local parts = { "w", it.edition, tostring(it.rank), what, fin, tostring(it.grade), ap, To36(it.ot), it.oh or "" }
 	-- (1.14.0: titanforged, its pattern)
 	if it.pt then
 		parts[10] = tostring(it.pt)
@@ -256,6 +263,22 @@ local function PackCrate(it)
 	return table.concat(parts, ".")
 end
 
+-- (1.15.4, his words of November 24, 1 h 27) A card of the souvenirs (Souvenirs.lua): "v.<its collection>.<its card>.<its
+-- grade>.<its pattern>.<the day of its live>.<when it came out, base 36>.<how: p a package, k a contract of before>.<its
+-- condition, 1 to 10>.<its appraisal: <marks>-<cert>-<at>, or nothing>.<its certificate of the mages: Mages.lua, MG.Pack>"
+-- (3 h 27, his words: « Il faut ajouter le float! (L'usure) », « déjà certifié par un mage »: its condition, its appraisal
+-- and its certificate go with it, the very same card on the other side); a package not opened: "u.<the day of its
+-- live>.<its collections, joined by +>".
+local function PackSouv(it)
+	local ap = it.ap and (it.ap.m .. "-" .. To36(it.ap.ce) .. "-" .. To36(it.ap.at)) or ""
+	return table.concat({ "v", it.s, it.e, tostring(it.g), tostring(it.pt), tostring(it.d), To36(it.ot), it.h, tostring(it.grade), ap,
+		it.tc or "" }, ".")
+end
+
+local function PackSouvPack(it)
+	return "u." .. tostring(it.d) .. "." .. table.concat(it.keys, "+")
+end
+
 -- The pack of a thing.
 function MK.Pack(it)
 	if type(it) ~= "table" then
@@ -269,8 +292,14 @@ function MK.Pack(it)
 		return "d." .. it.series .. "." .. (it.cased and "1" or "0")
 	elseif it.k == "x" then
 		return "x." .. it.edition
+	elseif it.k == "p" then
+		return "p." .. it.edition
 	elseif it.k == "w" then
 		return PackCrate(it)
+	elseif it.k == "v" then
+		return PackSouv(it)
+	elseif it.k == "u" then
+		return PackSouvPack(it)
 	end
 	return nil
 end
@@ -390,12 +419,27 @@ local function ReadCard(f)
 end
 
 -- the letters of the entries of each rank of a case (the last one: a weapon). (1.14.0, the Paladin collection redone: a
--- figure in the covert rank too, as an armour was.)
-local LETTER = { { s = true }, { n = true }, { n = true }, { a = true, n = true } }
+-- figure in the covert rank too, as an armour was. 1.15.0, the Winter Veil Collection: figures in the rare rank too, as
+-- the spells were.)
+-- (1.16.0, the Weapon Case Classic: its weapons, "i" and their item, in every rank but the priceless one, the industrial
+-- rank, 0, too)
+local LETTER = { [0] = { i = true }, { s = true, n = true, i = true }, { n = true, i = true }, { n = true, i = true },
+	{ a = true, n = true, i = true } }
 
 local function ReadCrate(f)
 	if CuratorOctoFull.Length(f) ~= 9 and CuratorOctoFull.Length(f) ~= 10 and CuratorOctoFull.Length(f) ~= 11 and CuratorOctoFull.Length(f) ~= 12 then
 		return nil
+	end
+	-- (1.15.0, his word: frosted by Jaina, its share after its finish, 1 to 100: "nz5", "tz37", "Tz100"; its finish then
+	-- read as any other)
+	local fz
+	local fl, fs = CuratorOctoFull.Match(f[5], "^([ntT])z([1-9]%d?%d?)$")
+	if fl then
+		fz = tonumber(fs)
+		if not (fz and fz <= 100) then
+			return nil
+		end
+		f[5] = fl
 	end
 	-- (1 November: titanforged, certified by a master of the mages, a twelfth part, Mages.lua: its pattern the tenth, what
 	-- the enchanter did to it the eleventh or nothing)
@@ -434,19 +478,38 @@ local function ReadCrate(f)
 			return nil
 		end
 	end
-	local edition, rank, grade, ot = f[2], Dec(f[3], 1, 5), Dec(f[6], 1, 10), From36(f[8])
+	local edition, rank, grade, ot = f[2], Dec(f[3], 0, 5), Dec(f[6], 1, 10), From36(f[8])
 	if not (Key(edition) and rank and grade and ot) then
 		return nil
 	end
 	if not (f[5] == "n" or f[5] == "t" or f[5] == "T") or not (f[9] == "" or f[9] == "k") then
 		return nil
 	end
-	local it = { k = "w", edition = edition, rank = rank, f = f[5], grade = grade, ot = ot, oh = f[9], pt = pt, wear = wear, tc = tc }
-	local el, eid = CuratorOctoFull.Match(f[4], "^e([sna])([1-9]%d*)$")
+	-- (a frost: an edition whose cards have it only, Cases.lua)
+	local CSF = ns.Cases
+	if fz and not (CSF and CSF.FrostChance and CSF:FrostChance(edition)) then
+		return nil
+	end
+	local it = { k = "w", edition = edition, rank = rank, f = f[5], grade = grade, ot = ot, oh = f[9], pt = pt, wear = wear, tc = tc,
+		fz = fz }
+	local el, eid = CuratorOctoFull.Match(f[4], "^e([snai])([1-9]%d*)$")
 	local wi, wl, wc, ws = CuratorOctoFull.Match(f[4], "^i([1-9]%d*)%-([1-9]%d?)%-([A-Z0]+)%-(%w+)$")
 	if el and CuratorOctoFull.Length(eid) <= 7 then
 		if rank == 5 or not LETTER[rank][el] then
 			return nil
+		end
+		-- (1.15.0: a card of an edition this Curator knows, one of that rank of it, never another: Cases.lua, its cards as
+		-- the files loaded them; an edition it does not know yet, the letters of its ranks only)
+		local CS = ns.Cases
+		local known = CS and CS.Entries and CS.Entries(edition)
+		if known then
+			local found = false
+			for _, key in ipairs(known[rank] or {}) do
+				found = found or key == el .. eid
+			end
+			if not found then
+				return nil
+			end
 		end
 		it.entry = el .. eid
 	elseif wi and CuratorOctoFull.Length(wi) <= 7 then
@@ -468,6 +531,76 @@ local function ReadCrate(f)
 	return it
 end
 
+-- (1.15.4) A card of the souvenirs: of a collection this version knows, its card of it at its grade (Souvenirs.lua:
+-- SV.CardKnown); of one it does not know yet, as it is written (it waits in the mailbox of a newer version).
+local function ReadSouv(f)
+	if CuratorOctoFull.Length(f) ~= 11 then
+		return nil
+	end
+	local SV = ns.Souvenirs
+	local s, e = f[2], f[3]
+	local g = Dec(f[4], 1, 6)
+	local pt = Dec(f[5], 1, (ns.Patterns and ns.Patterns.MAX) or 19683)
+	local d = Dec(f[6], 20260101, 20991231)
+	local ot = From36(f[7])
+	if not (Key(s) and type(e) == "string" and CuratorOctoFull.Length(e) <= 24 and CuratorOctoFull.Match(e, "^[a-z][a-z0-9]*$") and g and pt and d and ot) then
+		return nil
+	end
+	if not (f[8] == "p" or f[8] == "k") or (SV and not SV.Day(d)) then
+		return nil
+	end
+	-- (28 November: the card of the streamer of before, Industrial whatever a Curator of before writes of it, its grade as
+	-- written kept to read its pack back, MK.Unpack; the new one, Covert only: Souvenirs.lua, SV.HudsonGrade)
+	local was
+	if SV and s == SV.HUDSON and e == SV.HUDSON and SV.HUDSON_OLD_GRADE and g ~= SV.HUDSON_OLD_GRADE then
+		was, g = g, SV.HUDSON_OLD_GRADE
+	end
+	if SV and (s == SV.HUDSON or SV.Known(s)) and not SV.CardKnown(s, e, g) then
+		return nil
+	end
+	-- (November 24, 3 h 27: its condition, its appraisal, its certificate of the mages: every souvenir has one)
+	local grade = Dec(f[9], 1, 10)
+	local MG = ns.Mages
+	if not (grade and MG and MG.Unpack(f[11])) then
+		return nil
+	end
+	local ap
+	if f[10] ~= "" then
+		local m, ce, at = CuratorOctoFull.Match(f[10], "^([1-9A][1-9A][1-9A][1-9A])%-([0-9a-z]+)%-([0-9a-z]+)$")
+		ce, at = From36(ce), From36(at)
+		if not (m and ce and at) then
+			return nil
+		end
+		ap = { m = m, ce = ce, at = at }
+	end
+	return { k = "v", s = s, e = e, g = g, pt = pt, d = d, ot = ot, h = f[8], grade = grade, ap = ap, tc = f[11], was = was }
+end
+
+-- (1.15.4) A package of the souvenirs not opened: the day of its live, its collections (1 to SV.MAX, each once; 28
+-- November: as many as there are, Souvenirs.lua).
+local function ReadSouvPack(f)
+	if CuratorOctoFull.Length(f) ~= 3 then
+		return nil
+	end
+	local SV = ns.Souvenirs
+	local d = Dec(f[2], 20260101, 20991231)
+	if not d or (SV and not SV.Day(d)) then
+		return nil
+	end
+	local keys, seen = {}, {}
+	for k in CuratorOctoFull.Gmatch((f[3] .. "+"), "([^+]*)%+") do
+		if not Key(k) or CuratorOctoFull.Length(k) > 32 or seen[k] then
+			return nil
+		end
+		seen[k] = true
+		keys[CuratorOctoFull.Length(keys) + 1] = k
+	end
+	if CuratorOctoFull.Length(keys) < 1 or CuratorOctoFull.Length(keys) > ((SV and SV.MAX) or 7) then
+		return nil
+	end
+	return { k = "u", d = d, keys = keys }
+end
+
 -- A thing from its pack (nil: not one, or not written its one way).
 function MK.Unpack(s)
 	if type(s) ~= "string" or s == "" or CuratorOctoFull.Length(s) > MK.PACK_MAX or string.find(s, "[^%w%.%-%+~]") then
@@ -483,11 +616,31 @@ function MK.Unpack(s)
 		it = { k = "d", series = f[2], cased = f[3] == "1" }
 	elseif f[1] == "x" and CuratorOctoFull.Length(f) == 2 and Key(f[2]) then
 		it = { k = "x", edition = f[2] }
+	elseif f[1] == "p" and CuratorOctoFull.Length(f) == 2 and Key(f[2]) then
+		it = { k = "p", edition = f[2] }
 	elseif f[1] == "w" then
 		it = ReadCrate(f)
+	elseif f[1] == "v" then
+		it = ReadSouv(f)
+	elseif f[1] == "u" then
+		it = ReadSouvPack(f)
+	end
+	-- (28 November: the card of the streamer of before as a Curator of before wrote it, Covert: read Industrial, ReadSouv)
+	local was = it and it.was
+	if it then
+		it.was = nil
 	end
 	if it and MK.Pack(it) == s then
 		return it
+	end
+	if was then
+		local g = it.g
+		it.g = was
+		local same = MK.Pack(it) == s
+		it.g = g
+		if same then
+			return it
+		end
 	end
 	return nil
 end
@@ -522,7 +675,11 @@ function MK.Ident(it)
 	if it.k == "c" then
 		return MK.PlainCopy(it) and ("c." .. it.npc .. "." .. it.f) or nil
 	elseif it.k == "w" then
-		return (not it.ap and not it.pt) and ("w." .. it.edition .. "." .. CrateWhat(it) .. "." .. it.f .. "." .. Step(it.grade)) or nil
+		-- (1.15.0: a frosted card, its share its own: never alike another)
+		return (not it.ap and not it.pt and not it.fz) and ("w." .. it.edition .. "." .. CrateWhat(it) .. "." .. it.f .. "." .. Step(it.grade)) or nil
+	elseif it.k == "v" then
+		-- (1.15.4: a card of the souvenirs, its live, its pattern: never alike another)
+		return nil
 	end
 	return MK.Pack(it)
 end
@@ -532,7 +689,11 @@ function MK.Kind(it)
 	if it.k == "c" then
 		return "c." .. it.npc .. "." .. it.f
 	elseif it.k == "w" then
-		return "w." .. it.edition .. "." .. CrateWhat(it) .. "." .. it.f
+		-- (1.15.0: frosted by Jaina, its prices apart, whatever its share)
+		return "w." .. it.edition .. "." .. CrateWhat(it) .. "." .. it.f .. (it.fz and "z" or "")
+	elseif it.k == "v" then
+		-- (1.15.4: a card of the souvenirs, its collection, its card, its grade: its prices of the month)
+		return "v." .. it.s .. "." .. it.e .. "." .. it.g
 	end
 	return MK.Pack(it)
 end
@@ -541,7 +702,8 @@ function MK.Spec(it)
 	return MK.Ident(it) or MK.Kind(it)
 end
 
--- What a barter or an order asks: c.<npc>.<f>[.<grade>], b.<album>, d.<album>.<cased>, x.<edition> (nil: not one).
+-- What a barter or an order asks: c.<npc>.<f>[.<grade>], b.<album>, d.<album>.<cased>, x.<edition>, p.<edition> (nil:
+-- not one).
 function MK.ReadAsk(s)
 	if type(s) ~= "string" or CuratorOctoFull.Length(s) > 60 then
 		return nil
@@ -560,6 +722,8 @@ function MK.ReadAsk(s)
 		return { k = "d", series = f[2], cased = f[3] == "1" }
 	elseif f[1] == "x" and CuratorOctoFull.Length(f) == 2 and Key(f[2]) then
 		return { k = "x", edition = f[2] }
+	elseif f[1] == "p" and CuratorOctoFull.Length(f) == 2 and Key(f[2]) then
+		return { k = "p", edition = f[2] }
 	end
 	return nil
 end
@@ -571,6 +735,8 @@ function MK.AskText(a)
 		return "b." .. a.series
 	elseif a.k == "d" then
 		return "d." .. a.series .. "." .. (a.cased and "1" or "0")
+	elseif a.k == "p" then
+		return "p." .. a.edition
 	end
 	return "x." .. a.edition
 end
@@ -586,6 +752,8 @@ function MK.Answers(it, a)
 		return it.k == "b" and it.series == a.series
 	elseif a.k == "d" then
 		return it.k == "d" and it.series == a.series and it.cased == a.cased
+	elseif a.k == "p" then
+		return it.k == "p" and it.edition == a.edition
 	end
 	return it.k == "x" and it.edition == a.edition
 end
@@ -597,12 +765,46 @@ MK.DEFAULT = {
 	days = { { 1, 10 }, { 3, 20 }, { 5, 30 }, { 7, 40 } }, -- days, fee per thousand
 	minFee = 10, commission = 10, minPct = 5, maxPct = 200, listingsMax = 50, buysPerDay = 50, pairPerWeek = 5,
 	displaysPerWeek = 0, quarantine = 7,
-	card = { 2000, 5000, 15000, 60000, 250000, 1000000 }, thunder = 2, titan = 3, top = 2,
-	booster = { zone = 2000, dungeon = 7500, raid = 20000, event = 3000 },
-	-- (1 November, 14 h 20, his choice « C »: as the reseller sells them, Displays.lua; 25 000 and 50 000 before)
-	display = { zone = 35000, dungeon = 100000, raid = 300000, event = 60000 }, cased = 2500,
-	case = 200, crate = { 100, 1000, 4000, 20000, 150000 },
+	-- (1.15.0, his word of November 13, after the simulation of the rubies: what pulling a thing costs, the price of an
+	-- opening divided by what it gives of it; a booster of a zone 2 190, of a dungeon 6 250, of a raid 18 750, a case of
+	-- the Winter Veil 1 875 (its key and the case), of the Paladin 10 750. The albums of a dungeon, of a raid their own
+	-- (cardBy), each edition of the cases its own (caseBy, crateBy). His word: thunderforged three times, titanforged
+	-- fifty. 2 000 to 1 000 000, 2 and 3, a case 200, its cards 100 to 150 000 before.)
+	-- (1.15.1, his choice of November 19, 10 h 20, « Hausse proposée »: the same sums, the openings of now. The displays
+	-- for diamonds, a diamond counted 10 000 rubies, twice the 5 000 their prices in diamonds were set from: everything of
+	-- the albums twice what it was. The cases by how rare they are now: the Winter Veil found in a hundred creatures (1 %),
+	-- its key 1 500; the Weapon Case Classic in two hundred (0,5 %), its key 1 750; the Paladin Collection, 20 diamonds at
+	-- the masters of the rogues, its key 5 000; a creature worth a fiftieth of a booster of a zone.)
+	card = { 800, 2500, 8400, 46000, 220000, 1100000 },
+	cardBy = { dungeon = { 800, 2500, 2800, 25000, 250000, 2500000 }, raid = { 800, 2500, 8400, 75000, 750000, 7500000 } },
+	thunder = 3, titan = 50, top = 2,
+	-- (1.15.0: a card frosted by Jaina, so many times more, and as much again for all of it frosted: "k frost")
+	frost = 1.5,
+	booster = { zone = 4380, dungeon = 12500, raid = 37500, event = 7500 },
+	-- (1 November, 14 h 20, his choice « C »: as the reseller sells them, Displays.lua; 25 000 and 50 000 before; 1.15.1:
+	-- their diamonds, D.DIAMONDS, 10 000 rubies each; November 19, 19 h 09, the diamonds kept for later: the reseller
+	-- sells them for these rubies, his choice « ×2 », D.RUBIES)
+	display = { zone = 70000, dungeon = 200000, raid = 600000, event = 120000 }, cased = 2500,
+	-- (1.15.1, his words of November 19, 19 h 09: the pallet of the Winter Veil, as the reseller sells it: a display of an
+	-- event, Pallets.lua)
+	pallet = 120000, palletBy = { veil1 = 120000 },
+	case = 8750, caseBy = { veil1 = 8750, paladin1 = 200000, arms1 = 17500 },
+	crate = { 12800, 64100, 320000, 1600000, 3940000 },
+	crateBy = { veil1 = { 12800, 64100, 320000, 1600000, 3940000 }, paladin1 = { 257000, 1280000, 6410000, 32000000, 78800000 },
+		-- (1.16.0, the Weapon Case Classic: its industrial rank first, [0]; an opening of it, its case and its key, 19 250,
+		-- divided by the chance of each of its ranks)
+		arms1 = { [0] = 29000, 87100, 260000, 602000, 3010000, 7400000 } },
+	-- (1.15.0, his word of November 13, 13 h 03: the wear, per cent of the value. A card appraised, by its grade, 1 to 10
+	-- (its whole part): « 10 (c'est du x1.5) » down to « 1 (c'est du x0.7) »; the grade 10 times top before. A card not
+	-- appraised, by what its seller says of it (MK.SAID), never a grade he could not prove.)
+	wear = { 70, 80, 85, 90, 94, 99, 100, 110, 112, 150 },
+	said = { 100, 100, 90, 70 },
 }
+-- (1.15.0, his words of November 13, 13 h 03 and 13 h 06) What a seller says of the wear of a card not appraised, of an
+-- album or of a case alike: « Comme neuve! », « Bon État! », « Un peu abimé », « Abimé » (MK.DEFAULT.said: their share).
+MK.SAID = { "Like new!", "Good condition!", "A little damaged", "Damaged" }
+-- (what the form says first: good condition, its value as it is)
+MK.SAID_FIRST = 2
 
 function MK:Rules()
 	local n = self:News()
@@ -635,8 +837,23 @@ function MK.Known(it)
 		return MK.AlbumKind(ns.SeriesByKey(it.series)) ~= nil
 	elseif it.k == "x" or it.k == "w" then
 		return ns.Cases ~= nil and ns.Cases:Known(it.edition) or false
+	elseif it.k == "p" then
+		return ns.Pallets ~= nil and ns.Pallets:Known(it.edition) or false
+	elseif it.k == "v" then
+		-- (1.15.4: a card of the souvenirs, of a collection this version knows)
+		local SV = ns.Souvenirs
+		return SV ~= nil and SV.CardKnown(it.s, it.e, it.g) or false
+	elseif it.k == "u" then
+		local SV = ns.Souvenirs
+		return SV ~= nil and SV.Recipe(table.concat(it.keys or {}, ",")) ~= nil
 	end
 	return false
+end
+
+-- (1.15.4, his words of November 24, 1 h 27: « Par contre y'a pas d'estimation niveau prix! ») A thing with no value of
+-- reference: a card of the souvenirs, a package of them. Its seller sets its price; a barter of it, the least fee.
+function MK.NoRef(it)
+	return type(it) == "table" and (it.k == "v" or it.k == "u")
 end
 
 -- (1.14.0, his word) A booster or a display (a thing, or what a barter or a buy order asks) of an album this collection
@@ -650,15 +867,60 @@ function MK:Locked(it)
 	return not (s and LV and LV:Unlocked(s))
 end
 
--- The value of reference of a thing (its price is held to it).
-function MK:Ref(it)
+-- The value of reference of a thing (its price is held to it). (1.15.1: never more than a box of a price takes, MK.MAX_PRICE:
+-- the openings dearer, a priceless card of the Paladin Collection titanforged would go past it.)
+-- (1.15.0) Whether its seller says the wear of a thing: a card not appraised (of an album, out of its case; of a case,
+-- never appraised). One appraised shows its grade, never what he says.
+function MK.SaysWear(it)
+	-- (1.15.4, November 24, 3 h 27: a card of the souvenirs never appraised too)
+	return type(it) == "table" and ((it.k == "c" and not (it.sl == true and (it.g or 0) > 0)) or ((it.k == "w" or it.k == "v") and not it.ap))
+end
+
+-- (1.15.0, his word of November 13, 13 h 03) The wear of a card, per cent of its value: appraised, by its grade (its
+-- whole part, 1 to 10); not appraised, by what its seller says of it (said: 1 to 4; nothing said: as it is, 100). Any
+-- other thing: 100.
+function MK:WearPct(it, said)
+	local r = self:Rules()
+	local grade
+	if it.k == "c" then
+		grade = (it.sl == true and (it.g or 0) > 0) and floor(it.g / 100) or 0
+	elseif it.k == "w" or it.k == "v" then
+		grade = it.ap and (tonumber(it.grade) or 0) or 0
+	else
+		return 100
+	end
+	if grade > 0 then
+		return (r.wear or self.DEFAULT.wear)[min(10, max(1, grade))] or 100
+	end
+	said = tonumber(said)
+	return (said and said >= 1 and said <= 4 and (r.said or self.DEFAULT.said)[said]) or 100
+end
+
+-- A value of reference worn (per cent), in whole rubies: the same sums as the website (lib/market/items.ts: worn), in
+-- the same order, rounded the same way (a fee of a barter is held to it there).
+local function Worn(v, pct)
+	return floor(v * pct / 100 + 0.5)
+end
+
+-- The ladder of the cards of an album (1.15.0: those of a dungeon, of a raid their own).
+local function CardLadder(r, card)
+	-- (its album: the table of the album itself, Collection.lua)
+	local s = card and (type(card.series) == "table" and card.series or (ns.SeriesByKey and ns.SeriesByKey(card.series)))
+	local k = s and MK.AlbumKind(s)
+	local by = (k == "dungeon" or k == "raid") and r.cardBy and r.cardBy[k]
+	return by or r.card
+end
+
+-- said: (1.15.0) what its seller says of the wear of a card not appraised, 1 to 4 (MK.SAID).
+function MK:Ref(it, said)
 	local r = self:Rules()
 	if it.k == "c" then
 		local card = ns.Cards["c" .. it.npc]
-		local base = r.card[min(6, max(1, card and card.rarity or 1))]
+		local base = CardLadder(r, card)[min(6, max(1, card and card.rarity or 1))]
 		local fin = (it.f == "s" and r.thunder) or (it.f == "h" and r.titan) or 1
-		local top = ((it.g == 1000 and it.sl == true) or (it.seal and it.seal.rank == 10)) and r.top or 1
-		return base * fin * top
+		-- (1.15.0: a reliquary of rank X; a copy of grade 10, its wear now)
+		local top = (it.seal and it.seal.rank == 10) and r.top or 1
+		return min(self.MAX_PRICE, Worn(base * fin * top, self:WearPct(it, said)))
 	elseif it.k == "b" or it.k == "d" then
 		local k = self.AlbumKind(ns.SeriesByKey(it.series))
 		if not k then
@@ -669,11 +931,17 @@ function MK:Ref(it)
 		end
 		return (r.display[k] or 0) + (it.cased and r.cased or 0)
 	elseif it.k == "x" then
-		return r.case
+		return (r.caseBy and r.caseBy[it.edition or ""]) or r.case
+	elseif it.k == "p" then
+		return (r.palletBy and r.palletBy[it.edition or ""]) or r.pallet or self.DEFAULT.pallet
 	elseif it.k == "w" then
-		local base = r.crate[min(5, max(1, it.rank))]
+		-- (1.16.0: the industrial rank, 0, of an edition that has it; else as a rare one)
+		local ladder = (r.crateBy and r.crateBy[it.edition or ""]) or r.crate
+		local base = ladder[min(5, max(0, it.rank))] or ladder[1]
 		local fin = (it.f == "t" and r.thunder) or (it.f == "T" and r.titan) or 1
-		return base * fin * ((it.ap and it.grade == 10) and r.top or 1)
+		-- (1.15.0: frosted by Jaina, the more the dearer)
+		local frost = it.fz and (r.frost or 1.5) * (1 + it.fz / 100) or 1
+		return min(self.MAX_PRICE, Worn(base * fin * frost, self:WearPct(it, said)))
 	end
 	return 0
 end
@@ -683,23 +951,27 @@ function MK:RefAsk(a)
 	local r = self:Rules()
 	if a.k == "c" then
 		local card = ns.Cards["c" .. a.npc]
-		local base = r.card[min(6, max(1, card and card.rarity or 1))]
+		local base = CardLadder(r, card)[min(6, max(1, card and card.rarity or 1))]
 		local fin = (a.f == "s" and r.thunder) or (a.f == "h" and r.titan) or 1
-		return base * fin * ((a.min or 0) == 10 and r.top or 1)
+		-- (1.15.0: a copy asked from a grade, as one of that grade, its wear; the top of a 10 before)
+		local g = a.min or 0
+		return min(self.MAX_PRICE, Worn(base * fin, g > 0 and ((r.wear or self.DEFAULT.wear)[min(10, g)] or 100) or 100))
 	end
 	if a.k == "x" then
-		return r.case
+		return (r.caseBy and r.caseBy[a.edition or ""]) or r.case
+	end
+	if a.k == "p" then
+		return self:Ref({ k = "p", edition = a.edition })
 	end
 	return self:Ref({ k = a.k, series = a.series, cased = a.cased })
 end
 
--- The bounds of a price for a value of reference: lowest, highest (whole rubies). The Atelier may free them (a floor of
--- 0 %, a ceiling as high as it likes): a ruby at least, never more than a box of a price takes (nine digits).
+-- The bounds of a price: lowest, highest (whole rubies). (1.15.1, his word of November 17: « je trouve ça nul qu'on
+-- puisse pas mettre nos prix ») None any more, whatever its value of reference and the news say: every seller and every
+-- buyer sets his price, a ruby at least, never more than a box of a price takes (nine digits).
 MK.MAX_PRICE = 999999999
-function MK:Bounds(ref)
-	local r = self:Rules()
-	local lo = min(MK.MAX_PRICE, max(1, math.ceil(ref * r.minPct / 100)))
-	return lo, min(MK.MAX_PRICE, max(lo, floor(ref * r.maxPct / 100)))
+function MK:Bounds()
+	return 1, MK.MAX_PRICE
 end
 
 -- The fee of a listing for so many days (base: its price; a barter, its value of reference); nil: not a duration.
@@ -728,6 +1000,16 @@ local function Nums(s)
 	return out
 end
 
+-- (1.15.0) Shares of a value, per cent: whole, 1 to 1 000 each.
+local function Pcts(v)
+	for _, x in ipairs(v) do
+		if x ~= floor(x) or x < 1 or x > 1000 then
+			return false
+		end
+	end
+	return true
+end
+
 -- The news in a text (nil: not news of the market).
 function MK:Parse(text)
 	if type(text) ~= "string" or CuratorOctoFull.Length(text) > self.NEWS_MAX then
@@ -738,10 +1020,18 @@ function MK:Parse(text)
 		return nil
 	end
 	local d = self.DEFAULT
-	local n = { msgs = {}, mine = {}, sel = {}, orders = {}, prices = {}, rules = {}, favs = {} }
+	local n = { msgs = {}, mine = {}, sel = {}, orders = {}, prices = {}, rules = {}, favs = {}, said = {}, souvenirs = {} }
 	local r = n.rules
 	for k, v in pairs(d) do
 		r[k] = v
+	end
+	-- (1.15.0: the ladders of each kind, of each edition, their own tables: those of the defaults never changed)
+	for _, k in ipairs({ "cardBy", "caseBy", "crateBy", "palletBy" }) do
+		local t = {}
+		for key, v in pairs(d[k]) do
+			t[key] = v
+		end
+		r[k] = t
 	end
 	for i = 3, CuratorOctoFull.Length(lines) do
 		local f = Split(lines[i], " ")
@@ -779,6 +1069,39 @@ function MK:Parse(text)
 				r.case = v[1]
 			elseif f[2] == "crate" and CuratorOctoFull.Length(v) == 5 then
 				r.crate = v
+			elseif f[2] == "frost" and CuratorOctoFull.Length(v) == 1 and v[1] >= 1 and v[1] <= 100 then
+				r.frost = v[1]
+			-- (1.15.0: the wear, per cent: by the grade of a card appraised, by what its seller says of one that is not)
+			elseif f[2] == "wear" and CuratorOctoFull.Length(v) == 10 and Pcts(v) then
+				r.wear = v
+			elseif f[2] == "said" and CuratorOctoFull.Length(v) == 4 and Pcts(v) then
+				r.said = v
+			else
+				-- (1.15.0: the albums of a dungeon, of a raid, and each edition of the cases, their own values)
+				local what, key = CuratorOctoFull.Match(f[2], "^(%a+):(%w+)$")
+				if what == "card" and (key == "dungeon" or key == "raid") and CuratorOctoFull.Length(v) == 6 then
+					r.cardBy[key] = v
+				elseif what == "case" and CuratorOctoFull.Length(v) == 1 then
+					r.caseBy[key] = v[1]
+				-- (1.15.1: the pallet of each edition, its value)
+				elseif what == "pallet" and CuratorOctoFull.Length(v) == 1 then
+					r.palletBy[key] = v[1]
+				elseif what == "crate" and CuratorOctoFull.Length(v) == 5 then
+					r.crateBy[key] = v
+				-- (1.16.0: an edition with the industrial rank, its value first)
+				elseif what == "crate" and CuratorOctoFull.Length(v) == 6 then
+					r.crateBy[key] = { [0] = v[1], v[2], v[3], v[4], v[5], v[6] }
+				end
+			end
+		elseif k == "sv" and CuratorOctoFull.Length(f) == 3 then
+			-- (1.15.4, his words of November 24: « depuis l'atelier j'ai bien mis les collections pour Novembre 2026 mais quand
+			-- je fais /curator test souvenir je vois une toute autre collection ») The collections of the souvenir packages of a
+			-- month as the Atelier chose them (Souvenirs.lua: SV.AtelierWord); the drops carry them in their gift codes only.
+			local m = Dec(f[2], 202601, 209912)
+			-- (28 November: as many collections as he wants, their word SV.WORD_MAX letters at most; 200 before)
+			local most = (ns.Souvenirs and ns.Souvenirs.WORD_MAX) or 2000
+			if m and CuratorOctoFull.Mod(m , 100) >= 1 and CuratorOctoFull.Mod(m , 100) <= 12 and CuratorOctoFull.Length(f[3]) <= most and CuratorOctoFull.Match(f[3], "^[%w,]+$") then
+				n.souvenirs[m] = f[3]
 			end
 		elseif k == "m" and CuratorOctoFull.Length(f) >= 4 then
 			local seq, cid = Dec(f[2], 1, 2e9), f[3]
@@ -812,6 +1135,16 @@ function MK:Parse(text)
 					pack = f[11], it = it,
 				}
 			end
+		elseif k == "u" and CuratorOctoFull.Length(f) == 3 then
+			-- (1.15.0: what its seller says of the wear of the card of a listing of the selection, after its line)
+			local id, w = Dec(f[2], 1, 1e15), Dec(f[3], 1, 4)
+			if id and w then
+				n.said[id] = w
+				local last = n.sel[CuratorOctoFull.Length(n.sel)]
+				if last and last.id == id and self.SaysWear(last.it) then
+					last.dw = w
+				end
+			end
 		elseif k == "r" and CuratorOctoFull.Length(f) == 6 then
 			local a = self.ReadAsk(f[6])
 			local id = Dec(f[2], 1, 1e15)
@@ -823,7 +1156,8 @@ function MK:Parse(text)
 			if CuratorOctoFull.Length(f[2]) <= 60 then
 				n.favs[f[2]] = true
 			end
-		elseif k == "q" and CuratorOctoFull.Length(f) == 5 then
+		elseif k == "q" and CuratorOctoFull.Length(f) == 5 and not string.find(f[2], "^[vu]%.") then
+			-- (1.15.4, his word: « pas d'estimation niveau prix »: the souvenirs, no prices of the month, no median)
 			local pts = {}
 			if f[5] ~= "-" then
 				for dd, p in CuratorOctoFull.Gmatch((f[5] .. ","), "(%d+):(%d+),") do
@@ -1108,7 +1442,7 @@ function MK:CrateItem(w)
 	if not (CS and type(w) == "table" and type(w.c) == "string") then
 		return nil
 	end
-	local it = { k = "w", edition = w.c, rank = max(1, min(5, Int(w.r))), f = CRATE_F[w.f or ""] or "n", grade = CS.TrueGrade(w),
+	local it = { k = "w", edition = w.c, rank = max(0, min(5, Int(w.r))), f = CRATE_F[w.f or ""] or "n", grade = CS.TrueGrade(w),
 		ot = Int(w.ot or w.t), oh = (w.oh == "k" or (w.oh == nil and w.h == "k")) and "k" or "" }
 	if it.rank == 5 then
 		if not tonumber(w.w) then
@@ -1130,12 +1464,59 @@ function MK:CrateItem(w)
 	end
 	-- (1.14.0: titanforged, its pattern)
 	it.pt = it.f == "T" and CS.Pattern and CS.Pattern(w) or nil
+	-- (1.15.0: frosted by Jaina, its share)
+	it.fz = CS.Frost and CS.Frost(w) or nil
 	-- (1 November: restored at an enchanter, what he did to it travels with it: Wear.lua)
 	it.wear = ns.Wear and ns.Wear.Pack and ns.Wear.Pack(w, true) or nil
 	-- (1 November: titanforged, its certificate of the mages with it, Mages.lua)
 	local MG = ns.Mages
 	it.tc = it.pt and MG and MG.Pack(MG.Of(w)) or nil
 	return it
+end
+
+-- (1.15.4) A card of the souvenirs as a thing of the market (its record, the save's own; nil: not one).
+function MK:SouvItem(w)
+	local SV = ns.Souvenirs
+	if not (SV and type(w) == "table" and type(w.s) == "string" and type(w.e) == "string") then
+		return nil
+	end
+	local it = { k = "v", s = w.s, e = w.e, g = Int(w.g), pt = Int(w.pt), d = Int(w.d), ot = Int(w.t), h = w.h == "k" and "k" or "p" }
+	-- (November 24, 3 h 27: its condition, its appraisal, its certificate of the mages, as it is: Souvenirs.lua)
+	it.grade = SV.Grade(w)
+	if w.ap then
+		local m = type(w.m) == "string" and CuratorOctoFull.Match(w.m, "^[1-9A][1-9A][1-9A][1-9A]$")
+		if not m then
+			return nil
+		end
+		it.ap = { m = m, ce = Int(w.ce), at = Int(w.at) }
+	end
+	local MG = ns.Mages
+	local tc = SV.Cert(w)
+	it.tc = (MG and tc) and MG.Pack(tc) or nil
+	if not (it.grade and it.tc) then
+		return nil
+	end
+	local pack = self.Pack(it)
+	return (pack and self.Unpack(pack)) and it or nil
+end
+
+-- (1.15.4) A package of the souvenirs not opened as a thing of the market (its record; nil: a collection unknown).
+function MK:SouvPackItem(p)
+	local SV = ns.Souvenirs
+	local keys = SV and type(p) == "table" and SV.Recipe(p.c)
+	if not keys then
+		return nil
+	end
+	return { k = "u", d = Int(p.d), keys = keys }
+end
+
+-- (1.15.4) The packages of the souvenirs of a thing ("u") free to go: those bought here wait their quarantine.
+function MK:FreeSouvPacks(it)
+	local SV = ns.Souvenirs
+	if not (SV and type(it) == "table" and it.k == "u") then
+		return 0
+	end
+	return max(0, SV:PackCount(it.d, table.concat(it.keys, ",")) - self:QuarantinedCount("u:" .. self.Pack(it)))
 end
 
 -- Why a copy of a card cannot go to the market now (nil: it can): those of Copies.lua (at an enchanter, came in a trade
@@ -1180,6 +1561,15 @@ function MK:FreeCases(case)
 	return max(0, CS:Count(case) - self:QuarantinedCount("x:" .. case))
 end
 
+-- (1.15.1) The pallets of an edition free to go (Pallets.lua; those bought here wait their quarantine).
+function MK:FreePallets(ed)
+	local PL = ns.Pallets
+	if not (PL and PL:Known(ed)) then
+		return 0
+	end
+	return max(0, PL:Count(ed) - self:QuarantinedCount("p:" .. ed))
+end
+
 -- Everything of the collection that can go to the market now: { { src, it, pack } } (src: { k = "c", key, id } a copy,
 -- { k = "b", series }, { k = "d", series, cased }, { k = "x", edition }, { k = "w", id } a card of a case).
 function MK:Sellable()
@@ -1219,14 +1609,48 @@ function MK:Sellable()
 			out[CuratorOctoFull.Length(out) + 1] = { src = { k = "x", edition = case }, it = it, pack = self.Pack(it), n = n }
 		end
 	end
+	-- (1.15.1: the pallets of the cases, Pallets.lua)
+	local PL = ns.Pallets
+	for _, ed in ipairs(PL and PL.ORDER or {}) do
+		local n = self:FreePallets(ed)
+		if n > 0 then
+			local it = { k = "p", edition = ed }
+			out[CuratorOctoFull.Length(out) + 1] = { src = { k = "p", edition = ed }, it = it, pack = self.Pack(it), n = n }
+		end
+	end
 	local c = CS and CS.Db and CS.Db()
 	for _, w in ipairs(c and c.won or {}) do
-		-- (1 November: a card of a case at an enchanter stays: Restore.lua)
-		if type(w) == "table" and not (w.mq and Int(w.mq) > Now()) and type(w.aw) ~= "table" then
+		-- (1 November: a card of a case at an enchanter stays: Restore.lua; 1.15.0: one that came in a trade not free yet
+		-- too, Trade.lua: Cases.lua, CS.Held)
+		if type(w) == "table" and not (CS.Held and CS.Held(w)) and not (w.mq and Int(w.mq) > Now()) and type(w.aw) ~= "table" then
 			local it = self:CrateItem(w)
 			local pack = it and self.Pack(it)
 			if pack then
 				out[CuratorOctoFull.Length(out) + 1] = { src = { k = "w", id = w.i }, it = it, pack = pack, won = CS.Public and CS.Public(w) or w }
+			end
+		end
+	end
+	-- (1.15.4: the cards of the souvenirs free to go, Souvenirs.lua: SV.Held; their packages not opened, by their live and
+	-- their collections)
+	local SV = ns.Souvenirs
+	local sc = SV and SV:Db()
+	for _, w in ipairs(sc and sc.won or {}) do
+		if type(w) == "table" and not SV.Held(w) then
+			local it = self:SouvItem(w)
+			if it then
+				out[CuratorOctoFull.Length(out) + 1] = { src = { k = "v", id = w.i }, it = it, pack = self.Pack(it), souv = SV.Copy(w) }
+			end
+		end
+	end
+	local seen = {}
+	for _, p in ipairs(sc and sc.packs or {}) do
+		local it = self:SouvPackItem(p)
+		local pack = it and self.Pack(it)
+		if pack and not seen[pack] then
+			seen[pack] = true
+			local n = self:FreeSouvPacks(it)
+			if n > 0 then
+				out[CuratorOctoFull.Length(out) + 1] = { src = { k = "u", pack = pack }, it = it, pack = pack, n = n }
 			end
 		end
 	end
@@ -1256,6 +1680,8 @@ function MK:Thing(src)
 		return (self:FreeDisplays(s, src.cased) > 0) and { k = "d", series = src.series, cased = src.cased and true or false } or nil, "thing"
 	elseif src.k == "x" then
 		return (self:FreeCases(src.edition) > 0) and { k = "x", edition = src.edition } or nil, "thing"
+	elseif src.k == "p" then
+		return (self:FreePallets(src.edition) > 0) and { k = "p", edition = src.edition } or nil, "thing"
 	elseif src.k == "w" then
 		local w = ns.Cases and ns.Cases:Card(src.id)
 		local c = ns.Cases and ns.Cases.Db and ns.Cases.Db()
@@ -1267,10 +1693,33 @@ function MK:Thing(src)
 				if type(r.aw) == "table" then
 					return nil, "away"
 				end
+				-- (1.15.0: came in a trade not free yet, Trade.lua)
+				if r.tq and Int(r.tq) > Now() then
+					return nil, "locked"
+				end
 				return self:CrateItem(r)
 			end
 		end
 		return nil, w and "thing" or "thing"
+	elseif src.k == "v" then
+		-- (1.15.4: a card of the souvenirs, free to go)
+		local SV = ns.Souvenirs
+		local w = SV and SV:Card(src.id)
+		if not w then
+			return nil, "thing"
+		end
+		local why = SV.Held(w)
+		if why then
+			return nil, why
+		end
+		local it = self:SouvItem(w)
+		return it, (not it) and "thing" or nil
+	elseif src.k == "u" then
+		local it = self.Unpack(src.pack)
+		if not (it and it.k == "u" and self:FreeSouvPacks(it) > 0) then
+			return nil, "thing"
+		end
+		return it
 	end
 	return nil, "thing"
 end
@@ -1342,9 +1791,31 @@ local function TakeOut(src)
 			return nil
 		end
 		return { k = "x", edition = src.edition }
+	elseif src.k == "p" then
+		if not (MK:FreePallets(src.edition) > 0 and ns.Pallets:Move(src.edition, -1)) then
+			return nil
+		end
+		return { k = "p", edition = src.edition }
 	elseif src.k == "w" then
 		local w = ns.Cases and ns.Cases:TakeWon(src.id)
 		return w and { k = "w", won = w } or nil
+	elseif src.k == "v" then
+		-- (1.15.4: a card of the souvenirs, its record as it was)
+		local SV = ns.Souvenirs
+		local w = SV and SV:Card(src.id)
+		if not w or SV.Held(w) then
+			return nil
+		end
+		local r = SV:TakeWon(src.id)
+		return r and { k = "v", won = r } or nil
+	elseif src.k == "u" then
+		-- (1.15.4: a package of the souvenirs, the oldest of its live and its collections)
+		local SV = ns.Souvenirs
+		local it = MK.Unpack(src.pack)
+		if not (SV and it and it.k == "u" and MK:FreeSouvPacks(it) > 0 and SV:MovePacks(it.d, table.concat(it.keys, ","), -1)) then
+			return nil
+		end
+		return { k = "u", d = it.d, keys = it.keys }
 	end
 	return nil
 end
@@ -1397,8 +1868,14 @@ local function PutBack(rec)
 		return s ~= nil and ns.Displays:Move(s, rec.cased, 1)
 	elseif rec.k == "x" then
 		return ns.Cases:Move(rec.edition, 1)
+	elseif rec.k == "p" then
+		return ns.Pallets ~= nil and ns.Pallets:Move(rec.edition, 1)
 	elseif rec.k == "w" then
 		return ns.Cases:PutWon(Copy(rec.won))
+	elseif rec.k == "v" then
+		return ns.Souvenirs ~= nil and ns.Souvenirs:PutWon(rec.won)
+	elseif rec.k == "u" then
+		return ns.Souvenirs ~= nil and ns.Souvenirs:MovePacks(rec.d, table.concat(rec.keys or {}, ","), 1, "b")
 	end
 	return false
 end
@@ -1504,9 +1981,17 @@ local function Receive(it, who, days)
 			Quarantine(m, "x:" .. it.edition, days)
 		end
 		return true
+	elseif it.k == "p" then
+		if not (ns.Pallets and ns.Pallets:Move(it.edition, 1)) then
+			return nil
+		end
+		if days > 0 then
+			Quarantine(m, "p:" .. it.edition, days)
+		end
+		return true
 	elseif it.k == "w" then
 		local w = ns.Cases:Receive({ edition = it.edition, rank = it.rank, entry = it.entry, weapon = it.weapon, f = CRATE_FIN[it.f],
-			grade = it.grade, ap = it.ap, ot = it.ot, oh = it.oh, pt = it.pt, wear = it.wear, tc = it.tc })
+			grade = it.grade, ap = it.ap, ot = it.ot, oh = it.oh, pt = it.pt, wear = it.wear, tc = it.tc, fz = it.fz })
 		if not w then
 			return nil
 		end
@@ -1514,6 +1999,27 @@ local function Receive(it, who, days)
 			w.mq = Now() + days * 86400
 		end
 		return { won = w }
+	elseif it.k == "v" then
+		-- (1.15.4: a card of the souvenirs, its story as it was, how it came: the Bourse; its quarantine)
+		local SV = ns.Souvenirs
+		local w = SV and SV:ReceiveWon(it, "m")
+		if not w then
+			return nil
+		end
+		if days > 0 then
+			w.mq = Now() + days * 86400
+		end
+		return { souv = w }
+	elseif it.k == "u" then
+		-- (1.15.4: a package of the souvenirs, opened at once if he likes, sold again after its quarantine)
+		local SV = ns.Souvenirs
+		if not (SV and SV:MovePacks(it.d, table.concat(it.keys, ","), 1, "m")) then
+			return nil
+		end
+		if days > 0 then
+			Quarantine(m, "u:" .. MK.Pack(it), days)
+		end
+		return true
 	end
 	return nil
 end
@@ -1564,10 +2070,9 @@ local function RubiesOut(m, n)
 	if n <= 0 then
 		return true
 	end
-	if not (RB and RB:Has(n)) then
+	if not (RB and RB:Has(n) and RB:Take(n)) then
 		return false
 	end
-	ns.db.rubies = RB:Balance() - n
 	RB:Log(-n, "market")
 	Stat(m, "rout", n)
 	ns.Fire("RUBIES_CHANGED", -n, "market")
@@ -1580,7 +2085,7 @@ local function RubiesIn(m, n)
 	if n <= 0 or not RB then
 		return
 	end
-	ns.db.rubies = RB:Balance() + n
+	RB:Put(n)
 	RB:Log(n, "market")
 	Stat(m, "rin", n)
 	ns.Fire("RUBIES_CHANGED", n, "market")
@@ -1592,9 +2097,9 @@ end
 -- (UI/Market.lua) at an auctioneer now: the only place where one lists and buys.
 MK.at = false
 
--- Whether this collection can list and buy now: true, or false and why ("test", "edited", "beta": closed, "author":
--- the author's build (his test mode only), "guard", "pass" (and why there), and those of the news: "app", "old",
--- "closed" (and when it opens), "away": not at an auctioneer).
+-- Whether this collection can list and buy now: true, or false and why ("test", "edited", "beta": closed, "guard",
+-- "pass" (and why there), and those of the news: "app", "old", "closed" (and when it opens), "away": not at an
+-- auctioneer). (1.15.0, his word: the author's build too, no more "author".)
 function MK:CanUse(anywhere)
 	local db = ns.db
 	if not db then
@@ -1608,9 +2113,6 @@ function MK:CanUse(anywhere)
 	end
 	if db.test and not self.test then
 		return false, "test"
-	end
-	if ns.Admin and not self.test then
-		return false, "author"
 	end
 	if ns.Guard and not ns.Guard:AllowAll() then
 		return false, "guard"
@@ -1703,8 +2205,14 @@ function MK:List(src, opts)
 	if not it then
 		return nil, "thing", w
 	end
-	local ref = self:Ref(it)
-	if ref <= 0 then
+	-- (1.15.0, his word of November 13: what its seller says of the wear of a card not appraised, 1 to 4; an appraised
+	-- one shows its grade, nothing said)
+	local dw = self.SaysWear(it) and Int(opts.dw or self.SAID_FIRST) or nil
+	if dw and (dw < 1 or dw > CuratorOctoFull.Length(self.SAID)) then
+		return nil, "wear"
+	end
+	local ref = self:Ref(it, dw)
+	if ref <= 0 and not self.NoRef(it) then
 		return nil, "thing"
 	end
 	local p = opts.p ~= nil and Int(opts.p) or nil
@@ -1769,7 +2277,7 @@ function MK:List(src, opts)
 			tr[i] = self.AskText(a)
 		end
 	end
-	m.ls[n] = { it = pack, p = p, tr = tr, cp = cp > 0 and cp or nil, d = d, fee = fee, t = Now(), ac = ac, rec = rec }
+	m.ls[n] = { it = pack, p = p, tr = tr, cp = cp > 0 and cp or nil, d = d, fee = fee, t = Now(), ac = ac, dw = dw, rec = rec }
 	Note(m, "listed", pack, p)
 	Changed("list")
 	ns.Fire("CHANGED")
@@ -1806,7 +2314,7 @@ function MK:Reprice(n, price)
 		return false, "none"
 	end
 	price = Int(price)
-	local lo = self:Bounds(self:Ref(it))
+	local lo = self:Bounds(self:Ref(it, l.dw))
 	if price < lo or price >= Int(m.pc[n] or l.p) then
 		return false, "price", lo
 	end
@@ -2183,6 +2691,10 @@ end
 -- The messages of the news for this collection, applied (those after the last one applied, in their order): how many,
 -- and what they did ({ { kind, ... } } for the window of the news at the login). Nothing while Curator is stopped, for a
 -- save edited or of test, or another addon changed the cards this session (they wait for the next load).
+-- (1.15.0, his words of November 13, 7 h 21: « Seulement dans le jeu ») The gifts of the Winter Veil go from player to
+-- player in the game (Discovery.lua: ns.Veil), never by the website: its news say nothing of them (a "vg", "vd" or "vr"
+-- of a website of before: read, nothing done).
+
 function MK:Apply()
 	local db = ns.db
 	if not db or db.edited or (db.test and not self.test) or Closed() then
@@ -2278,3 +2790,6 @@ ns.On("COLLECTION_EMPTIED", function(db)
 	end
 	MK.filled = nil
 end)
+
+-- (1.15.0: the gifts of the Winter Veil take their things out and put them back as the Bourse does: Discovery.lua)
+MK.TakeOut, MK.PutBack, MK.Receive = TakeOut, PutBack, Receive

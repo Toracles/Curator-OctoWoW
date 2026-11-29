@@ -1,37 +1,25 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 local L = setmetatable({}, { __index = function(_, k) return ns.L[k] end })
 
 -------------------------------------------------------------------------------
--- (1.12.1) The chat channel of the collectors: one for each faction, as the channels of the game are, CuratorHorde
--- and CuratorAlliance, joined at the login (off in the options, or by leaving it as any channel). The chat shows it
--- as "Curator [Horde]", and beside the name of each player who speaks there, the emblem of their rank and their
--- collector level. The level of a collector: said on the channel by each copy once there and when it changes; a
--- player not known yet who speaks there is asked by whisper. /curator chat opens the chat on it. Messages:
---   B:1:<level>       my collector level (on the channel; by whisper, the answer)
---   B:1:?             (whisper) what is your collector level?
--- (A custom channel of the game belongs to the first player in it, who may moderate it: nothing of the
--- collection goes through it, only the level and what the players write there.)
--- (1.14.3, his word of November 6: « il faut que les noms ne comportent pas "alliance" ni "horde", pas d'espace, pas de
--- crochet ... j'ai test avec Curatoralli ça marche »; then: « il faut des nom "curatoralli" et "curatorhord" donc
--- retirer les autres channel si possible ») The realms refuse what is said on a channel whose name holds the name of a
--- faction: the channels are curatoralli and curatorhord now, still shown "Curator [Alliance]" and "Curator [Horde]" by
--- the chat; those of before left by themselves at the login, and taken out of the chat windows (CH:LeaveOld).
+-- (1.12.1 to 1.14.3) The chat channel of the collectors: one for each faction (curatoralli and curatorhord since
+-- 1.14.3, CuratorAlliance and CuratorHorde before), joined at the login, the emblem of the rank and the collector level
+-- of each player beside their name there.
+-- (1.15.0, his word of November 10 at 18 h 57, after three tries of a lounge of its own in a window, all three refused
+-- by the game: « Retire aussi le canal /5 tant pis ! C'est pas grave ! ») Curator has no chat channel any more. WoW
+-- Forever lets an addon say nothing on a channel since its launch (no message of the addon, no line of the chat, not
+-- even the macro of a secure button readied by the addon): nothing of Curator went through it but what the players
+-- typed, and a player found it too much in his chat (« Perhaps also a way to turn off the chat channels its so
+-- annoying »). At the first login with 1.15.0, a moment after it, the channels of Curator are left (those of before
+-- too) and taken out of the chat windows, said once; after that Curator touches them no more (one who joins one by
+-- hand, /join, stays on it). /curator chat says it. (The hidden channel of the presence, Presence.lua: another thing.)
 -------------------------------------------------------------------------------
 local CH = {
 	NAMES = { Horde = "curatorhord", Alliance = "curatoralli" },
-	-- (the names of before 1.14.3, which the realms refuse)
+	-- (the names of before 1.14.3)
 	OLD = { "CuratorHorde", "CuratorAlliance" },
-	JOIN_DELAY = 20,     -- seconds after the login: the channels of the game and the hidden one of the presence first
-	SAY_COOLDOWN = 60,   -- my level said on the channel once a minute at most
-	ASK_EVERY = 3,       -- one question by whisper every 3 seconds at most
-	ASK_AGAIN = 600,     -- a player asked is not asked again within 10 minutes
-	ANSWER_COOLDOWN = 60, -- an asker answered once a minute at most
-	-- (1.13.1) The characters of the author of Curator, by their GUID (the game gives it with each line of a
-	-- channel, and no other player can take it): [ADMIN] before what they say there.
-	AUTHOR = {
-		["Player-4620-00DFCE57"] = true,
-	},
-	ADMIN_TAG = "|cffff8000[ADMIN]|r ",
+	LEAVE_DELAY = 20, -- seconds after the login: the channels of the game and the hidden one of the presence first
 }
 ns.Channel = CH
 
@@ -41,72 +29,6 @@ end
 
 local function Upper(s)
 	return type(s) == "string" and not Secret(s) and string.upper(s) or nil
-end
-
--- The players by their name, whatever its case and whether its realm is written.
-local function Key(name)
-	if type(name) ~= "string" or name == "" or Secret(name) then
-		return nil
-	end
-	local G = ns.Guild
-	local full = G and G:Full(name) or name
-	return G and G.Fold and G.Fold(full) or string.lower(full)
-end
-
--------------------------------------------------------------------------------
--- The channel
--------------------------------------------------------------------------------
--- The faction of the character (nil: none yet), and its name in the language of the game.
-function CH:Faction()
-	if not UnitFactionGroup then
-		return nil
-	end
-	local ok, faction, shown = pcall(UnitFactionGroup, "player")
-	if not ok or Secret(faction) or not self.NAMES[faction or ""] then
-		return nil
-	end
-	return faction, (type(shown) == "string" and not Secret(shown) and shown ~= "") and shown or faction
-end
-
--- The name of the channel of my faction (nil: no faction).
-function CH:Name()
-	local faction = self:Faction()
-	return faction and self.NAMES[faction] or nil
-end
-
--- On it (unless turned off in the options).
-function CH:Wanted()
-	return ns.db ~= nil and ns.db.chat ~= false and self:Name() ~= nil
-end
-
--- Its number (nil: not on it). (1.14.3: the realm may keep its name in another case, "Curatoralli" when a player made it
--- so: then found in the list of the channels.)
-function CH:Index()
-	local name = self:Name()
-	if not name then
-		return nil
-	end
-	if GetChannelName then
-		local ok, id = pcall(GetChannelName, name)
-		if ok and type(id) == "number" and not Secret(id) and id > 0 then
-			return id
-		end
-	end
-	if GetChannelList then
-		local ok, list = pcall(function()
-			return { GetChannelList() }
-		end)
-		if ok and type(list) == "table" then
-			local up = string.upper(name)
-			for i = 1, CuratorOctoFull.Length(list) - 1 do
-				local id, n = list[i], list[i + 1]
-				if type(id) == "number" and not Secret(id) and id > 0 and Upper(n) == up then
-					return id
-				end
-			end
-		end
-	end
-	return nil
 end
 
 -- A name of a channel, as the chat gives it ("5. curatorhord" or "curatorhord"), in capitals and without its number
@@ -119,13 +41,14 @@ local function Bare(name)
 	return CuratorOctoFull.Match(up, "^%d+%.%s*(.+)$") or up
 end
 
--- (1.14.3) One of the channels of before (CuratorHorde, CuratorAlliance).
-function CH:Old(name)
+-- A channel of Curator, by its name ("5. curatorhord" or "curatorhord"). (Comm.lua: a level said there by a copy of
+-- before 1.15.0, left unread.)
+function CH:Ours(localID, name)
 	local up = Bare(name)
 	if not up then
 		return false
 	end
-	for _, n in ipairs(self.OLD) do
+	for _, n in pairs(self.NAMES) do
 		if up == string.upper(n) then
 			return true
 		end
@@ -133,108 +56,38 @@ function CH:Old(name)
 	return false
 end
 
--- A channel of the collectors (by its name: "5. curatorhord" or "curatorhord", mine or the other one; without a name, by
--- its number). (1.14.3: its name first: the number of a channel of before, left, may be given to the new one at once.)
-function CH:Ours(localID, name)
-	local up = Bare(name)
-	if up then
-		for _, n in pairs(self.NAMES) do
-			if up == string.upper(n) then
-				return true
-			end
-		end
-		return false
-	end
-	local id = self:Index()
-	return (id and type(localID) == "number" and not Secret(localID) and localID == id) and true or false
+-- (Comm.lua gives what was said on a channel of Curator: nothing of it read any more.)
+function CH:OnMessage()
 end
 
--- "Curator [Horde]", as the chat shows it.
+-- "Curator [Horde]", as the chat showed it (the faction of the character).
 function CH:Shown()
-	local _, shown = self:Faction()
+	local shown
+	if UnitFactionGroup then
+		local ok, faction, named = pcall(UnitFactionGroup, "player")
+		if ok and not Secret(faction) and not Secret(named) then
+			shown = (type(named) == "string" and named ~= "") and named or faction
+		end
+	end
 	return string.format(("Curator [%s]"), shown or "?")
 end
 
--- Joined (a moment later: said there, given to the chat window, told once).
-function CH:Join()
-	if not self:Wanted() then
-		return false
+-- The channels of Curator (those of both factions, those of before) left, and taken out of the chat windows that
+-- showed them. How many were left.
+function CH:LeaveAll()
+	local names = { self.NAMES.Alliance, self.NAMES.Horde }
+	for _, n in ipairs(self.OLD) do
+		names[CuratorOctoFull.Length(names) + 1] = n
 	end
-	if not self:Index() then
-		local join = JoinTemporaryChannel or JoinChannelByName
-		if not join then
-			return false
-		end
-		-- (in the first chat window, as a channel joined by hand)
-		pcall(join, self:Name(), nil, DEFAULT_CHAT_FRAME and DEFAULT_CHAT_FRAME.GetID and DEFAULT_CHAT_FRAME:GetID() or 1)
-	end
-	ns.Delay(3, function()
-		CH:Joined()
-	end, CH)
-	return true
-end
-
--- In the chat window that shows the channels joined (the first one), as a channel joined by hand.
-local function Show(name)
-	local cf = DEFAULT_CHAT_FRAME or _G.ChatFrame1
-	if not (cf and type(cf.channelList) == "table") then
-		return
-	end
-	for _, v in pairs(cf.channelList) do
-		if Upper(v) == string.upper(name) then
-			return
-		end
-	end
-	local add = cf.AddChannel or ChatFrame_AddChannel
-	if add then
-		pcall(add, cf, name)
-	end
-end
-
-function CH:Joined()
-	local id = self:Index()
-	if not id then
-		-- (1.14.3, after his test: not on it yet: asked again twice, a moment apart; then said how to join it by hand)
-		self.tries = (self.tries or 0) + 1
-		if self.tries <= 2 then
-			ns.Delay(8, function()
-				CH:Join()
-			end, CH)
-		elseif self.tries == 3 and self:Wanted() then
-			ns.Print(L["The chat channel of the collectors could not be joined: /join %s joins it by hand."], self:Name())
-		end
-		return
-	end
-	self.tries = nil
-	Show(self:Name())
-	self:Say(true)
-	local db = ns.db
-	-- (1.14.3: told once again, its name and its number new)
-	if db and db.chatTold ~= 2 then
-		db.chatTold = 2
-		ns.Print(L["You are on the chat channel of the collectors of your faction, %s: /%d to talk there, /curator chat too (off in the options)."], self:Shown(), id)
-	end
-end
-
-function CH:Leave()
-	if self:Index() and LeaveChannelByName then
-		self.leaving = GetTime()
-		pcall(LeaveChannelByName, self:Name())
-	end
-end
-
--- (1.14.3) The channels of before (CuratorHorde, CuratorAlliance: nothing could be said there) left, and taken out of the
--- chat windows that showed them. How many were left.
-function CH:LeaveOld()
-	local n = 0
-	for _, name in ipairs(self.OLD) do
+	local left = 0
+	for _, name in ipairs(names) do
 		local ok, id = false, nil
 		if GetChannelName then
 			ok, id = pcall(GetChannelName, name)
 		end
 		if ok and type(id) == "number" and not Secret(id) and id > 0 and LeaveChannelByName then
 			pcall(LeaveChannelByName, name)
-			n = n + 1
+			left = left + 1
 		end
 		for i = 1, (NUM_CHAT_WINDOWS or 10) do
 			local cf = _G["ChatFrame" .. i]
@@ -251,299 +104,945 @@ function CH:LeaveOld()
 			end
 		end
 	end
-	return n
+	return left
 end
 
--- On it or not (the options).
-function CH:Set(on)
-	if not ns.db then
+-- /curator chat: there is none any more. (26 November: the lounge of Curator, below, CH:Open there.)
+
+ns.On("LOGIN", function()
+	local db = ns.db
+	if not db or db.chatGone == 1 then
 		return
 	end
-	if on then
-		ns.db.chat = nil
-		self:Join()
-	else
-		ns.db.chat = false
-		self:Leave()
-	end
-end
-
--------------------------------------------------------------------------------
--- The levels of the collectors
--------------------------------------------------------------------------------
-CH.levels = {}
-
--- My collector level, said on the channel (now: at once, else within SAY_COOLDOWN of the last time).
-function CH:Say(now)
-	local id = self:Index()
-	if not (id and ns.Level and ns.Guild) then
-		return false
-	end
-	local t = GetTime()
-	if not now and self.saidAt and t - self.saidAt < self.SAY_COOLDOWN then
-		if not self.sayLater then
-			self.sayLater = true
-			ns.Delay(self.SAY_COOLDOWN - (t - self.saidAt) + 0.5, function()
-				CH.sayLater = nil
-				CH:Say(true)
-			end, CH)
+	ns.Delay(CH.LEAVE_DELAY, function()
+		if not ns.db or ns.db.chatGone == 1 then
+			return
 		end
+		ns.db.chatGone = 1
+		if CH:LeaveAll() > 0 then
+			ns.Print(L["Curator no longer has a chat channel: you left %s."], CH:Shown())
+		end
+	end, CH)
+end)
+
+-------------------------------------------------------------------------------
+-- (1.15.1, his words of November 19, 21 h 53: « Je veux aussi que les joueurs me voit en Admin, idem dans le chat quand
+-- j'écris. genre [Admin Curator] ») The author of Curator, known by every player who has Curator: [Admin Curator] after
+-- the emblem of Curator, before his name in the chat, whatever its kind (said, yelled, an emote, the guild, a group, a
+-- whisper, a channel of the game), where the game shows the flag of a GM or of an AFK (the sixth argument of a line of
+-- the chat: the game shows _G["CHAT_FLAG_" .. that flag], ChatFrameUtil.GetPFlag); a line of its own in the tooltip of
+-- his character (UI/Players.lua); the same beside his name on the window of his collection as another player sees it
+-- (UI/Album.lua). (As the [ADMIN] of the chat channel of the collectors, 1.13.1 to 1.14.4.)
+-- Known by the GUID of the character, which the game gives with each line of the chat and with each unit, and which no
+-- other player can take: his characters here (his build keeps each one that logs in, db.authorChars, UI/Admin.lua; each
+-- release adds the new ones here); one made since, by its proof: its GUID signed with the key of the gifts, once, by his
+-- own build (Curator_Cle on), sent by his copy to whoever it talks with (a profile asked, a whisper, the guild, the group),
+-- checked here as a gift code is (Front.lua: F:Check; its public half, ns.GIFT_KEY) and kept (db.admins). In a window
+-- that knows a player by his name only: a name the chat, a tooltip or the game (GetPlayerInfoByGUID) gave with one of
+-- these GUIDs this session, and that no other GUID showed (two players under one name: by it, neither).
+--   a:1:<GUID>,<its signature, in base64url>      the proof of a character of the author (a message of Curator, Comm.lua;
+--                                                 a small letter: every capital one is taken, M by the gifts of the
+--                                                 discoveries, Discovery.lua)
+-------------------------------------------------------------------------------
+-- (his characters, as his build saw them log in)
+CH.AUTHOR = {
+	["Player-4620-00DFCE57"] = true,
+	["Player-4620-01129DD8"] = true,
+	["Player-4620-01756089"] = true,
+	["Player-4620-0199BAD7"] = true,
+	["Player-6841-0033F47E"] = true,
+	["Player-6841-007B23B4"] = true,
+	["Player-6841-0099FC19"] = true,
+	["Player-6841-0127219A"] = true,
+	["Player-6841-03016C05"] = true,
+	["Player-6841-03AFE89C"] = true,
+	["Player-6841-03D4F070"] = true,
+	["Player-6841-03D4F1CE"] = true,
+	["Player-6841-04D8BE83"] = true,
+	["Player-6841-04D8BF1E"] = true,
+	["Player-6841-065B3497"] = true,
+	["Player-6842-03B11B5E"] = true,
+	["Player-6952-02134E9E"] = true,
+}
+CH.TAG_COLOR = "ff8000"
+-- (the flag the game reads: CHAT_FLAG_CURATORADMIN; with AFK or DND, the tag before them)
+CH.FLAG = "CURATORADMIN"
+-- (what a proof signs, the GUID after it: no gift code starts so, Gifts.lua)
+CH.PROOF_HEAD = "curator-admin 1\ng "
+CH.ADMINS_MAX = 32  -- characters of the author known by their proof, kept
+CH.PROOF_WAIT = 30  -- seconds between two proofs checked from the same player
+CH.NAMES_MAX = 64   -- names seen with his GUIDs, this session
+CH.proven, CH.names, CH.tried, CH.contested = {}, {}, {}, {}
+
+-- A GUID of a character of the author.
+function CH:IsAdmin(guid)
+	if type(guid) ~= "string" or Secret(guid) or guid == "" then
 		return false
 	end
-	self.saidAt = t
-	return ns.Guild:Send(string.format(("B:1:%d"), ns.Level:Level()), "CHANNEL", tostring(id)) and true or false
+	if self.AUTHOR[guid] or self.proven[guid] then
+		return true
+	end
+	local kept = ns.db and type(ns.db.admins) == "table" and ns.db.admins[guid]
+	return type(kept) == "number"
 end
 
--- The collector level of a player (nil: not known): said, or known from their profile (the guild, the players met).
-function CH:Level(name)
-	local key = Key(name)
-	if not key then
+-- "Admin Curator", in the language of the game.
+function CH:Word()
+	return L["Curator Admin"]
+end
+
+-- The tag of the chat: the emblem of Curator, [Admin Curator] in orange, a space.
+function CH:Tag()
+	return string.format(("|T%sIcon:0|t |cff%s[%s]|r "), ns.MEDIA, self.TAG_COLOR, self:Word())
+end
+
+-- The same beside a name (a title).
+function CH:Inline()
+	return string.format(("|T%sIcon:0|t |cff%s[%s]|r"), ns.MEDIA, self.TAG_COLOR, self:Word())
+end
+
+-- The line of a tooltip (its colour: the line's).
+function CH:Badge()
+	return string.format(("|T%sIcon:16|t %s"), ns.MEDIA, self:Word())
+end
+
+-- The flags the game reads by their name: the tag, the tag before AFK, the tag before DND.
+local FLAG_OF = { [""] = CH.FLAG, AFK = CH.FLAG .. "AFK", DND = CH.FLAG .. "DND" }
+function CH:Flags()
+	local tag = self:Tag()
+	if self.flagsOf ~= tag then
+		self.flagsOf = tag
+		_G["CHAT_FLAG_" .. CH.FLAG] = tag
+		_G["CHAT_FLAG_" .. CH.FLAG .. "AFK"] = tag .. (_G.CHAT_FLAG_AFK or "<AFK>")
+		_G["CHAT_FLAG_" .. CH.FLAG .. "DND"] = tag .. (_G.CHAT_FLAG_DND or "<DND>")
+	end
+end
+
+-- A name the game showed with a GUID of the author (the chat, a tooltip): his, this session.
+local function NameKey(name)
+	if type(name) ~= "string" or Secret(name) or name == "" or string.find(name, "|", 1, true) then
 		return nil
 	end
 	local G = ns.Guild
-	if G and (Key(G:Me()) == key) and ns.Level then
-		return ns.Level:Level()
-	end
-	local lv = self.levels[key]
-	if lv then
-		return lv
-	end
-	local m = G and (G:Player(G:Full(name)) or G:Player(name))
-	local xp = m and m.i and tonumber(m.i.xp)
-	if xp and ns.Level and ns.Level.Of then
-		return (ns.Level.Of(xp))
-	end
-	return nil
+	local full = G and G.Full and G:Full(name) or name
+	return full and G and G.Fold and G.Fold(full) or nil
 end
 
--- Read from the messages (Comm.lua): a level said on the channel or by whisper, a question by whisper.
-function CH:OnMessage(body, channel, sender)
-	local key = Key(sender)
-	if not key then
+function CH:Learn(guid, name)
+	local key = NameKey(name)
+	if not key or self.contested[key] or not self:IsAdmin(guid) then
 		return
 	end
-	if body == "?" then
-		if channel ~= "WHISPER" or not self:Index() then
+	if self.names[key] == nil then
+		local n = 0
+		for _ in pairs(self.names) do
+			n = n + 1
+		end
+		if n >= self.NAMES_MAX then
 			return
 		end
-		self.answered = self.answered or {}
-		local t = GetTime()
-		if self.answered[key] and t - self.answered[key] < self.ANSWER_COOLDOWN then
-			return
+	end
+	self.names[key] = guid
+end
+
+-- The name of a character of the author (as Curator names players, "Name-Realm" or "First-Surname"). Not seen yet: the
+-- names the game knows of his GUIDs (GetPlayerInfoByGUID: a member of the guild, a player met), once in CH.LOOK_EVERY
+-- seconds.
+CH.LOOK_EVERY = 10
+function CH:AdminName(name)
+	local key = NameKey(name)
+	if not key or self.contested[key] then
+		return false
+	end
+	if self.names[key] == nil then
+		self:LookNames()
+	end
+	local guid = self.names[key]
+	return guid ~= nil and self:IsAdmin(guid)
+end
+
+function CH:LookNames()
+	local now = GetTime()
+	if not GetPlayerInfoByGUID or (self.lookedAt and now - self.lookedAt < self.LOOK_EVERY) then
+		return
+	end
+	self.lookedAt = now
+	local function Look(guid)
+		local ok, _, _, _, _, _, name, realm = pcall(GetPlayerInfoByGUID, guid)
+		if ok and type(name) == "string" and name ~= "" and not Secret(name) and not Secret(realm) then
+			-- (a whole name only: "First-Surname", "Name-Realm"; a first name alone could be another's)
+			local full = ns.Guild:Full(name, realm)
+			if full and string.find(full, "-", 1, true) then
+				self:Learn(guid, full)
+			end
 		end
-		self.answered[key] = t
-		if ns.Level and ns.Guild then
-			ns.Guild:Send(string.format(("B:1:%d"), ns.Level:Level()), "WHISPER", sender)
+	end
+	for guid in pairs(self.AUTHOR) do
+		Look(guid)
+	end
+	for guid in pairs(self.proven) do
+		Look(guid)
+	end
+	if ns.db and type(ns.db.admins) == "table" then
+		for guid in pairs(ns.db.admins) do
+			Look(guid)
 		end
-		return
-	end
-	local lv = ns.Guild and ns.Guild.Count(body)
-	if lv and lv >= 1 and lv <= ((ns.Level and ns.Level.MAX) or 100) then
-		self.levels[key] = lv
 	end
 end
 
--- A player not known yet who speaks on the channel: asked by whisper, one question every ASK_EVERY seconds.
-function CH:Ask(name)
-	local key = Key(name)
-	if not key or self:Level(name) then
-		return
-	end
-	self.asked = self.asked or {}
-	local t = GetTime()
-	if self.asked[key] and t - self.asked[key] < self.ASK_AGAIN then
-		return
-	end
-	self.asked[key] = t
-	self.toAsk = self.toAsk or {}
-	if CuratorOctoFull.Length(self.toAsk) >= 20 then
-		return
-	end
-	self.toAsk[CuratorOctoFull.Length(self.toAsk) + 1] = name
-	self:AskNext()
-end
-
-function CH:AskNext()
-	if self.askBusy then
-		return
-	end
-	local name = self.toAsk and CuratorOctoFull.Remove(self.toAsk, 1)
-	if not name then
-		return
-	end
-	self.askBusy = true
-	if not self:Level(name) and ns.Guild then
-		ns.Guild:Send("B:1:?", "WHISPER", name)
-	end
-	ns.Delay(self.ASK_EVERY, function()
-		CH.askBusy = nil
-		CH:AskNext()
-	end, CH)
-end
-
--- "<emblem> Coll. 23  ", in the colour of the rank (nil: the level not known).
-function CH:Badge(name)
-	local lv = self:Level(name)
-	local LV = ns.Level
-	if not (lv and LV and LV.RankOf) then
-		return nil
-	end
-	local r, rank = LV.RankOf(lv)
-	local c = rank and rank.color or { 1, 0.82, 0 }
-	local emblem = LV.EmblemText and LV.EmblemText(r, 0) or ""
-	return string.format(("%s|cff%02x%02x%02x%s|r  "), emblem ~= "" and (emblem .. " ") or "", math.floor(c[1] * 255 + 0.5), math.floor(c[2] * 255 + 0.5),
-		math.floor(c[3] * 255 + 0.5), string.format(L["Coll. %d"], lv))
-end
-
--------------------------------------------------------------------------------
--- The chat
--------------------------------------------------------------------------------
--- A line of the channel: its name "Curator [Horde]", the emblem and the level of the one who speaks before what
--- they say (asked of a player not known yet). (A character banned from Curator, Bans.lua: its lines hidden.)
--- (1.13.1) A character of the author of Curator, by its GUID.
-function CH:Admin(guid)
-	return type(guid) == "string" and not Secret(guid) and self.AUTHOR[guid] == true
-end
-
-local function Decorate(_, _, msg, author, language, channelString, target, flags, zoneID, localID, channelName, ...)
-	if Secret(msg) or Secret(author) or Secret(channelString) or Secret(channelName) or type(msg) ~= "string" then
+-- A unit that is a character of the author (another faction too); its name then his.
+function CH:UnitAdmin(unit)
+	if not (unit and UnitGUID) or Secret(unit) then
 		return false
 	end
-	if not CH:Ours(localID, channelName or channelString) then
+	local ok, guid = pcall(UnitGUID, unit)
+	if not ok or not self:IsAdmin(guid) then
 		return false
 	end
-	if type(author) == "string" and ns.Bans and ns.Bans:Sender(author) then
-		return true
+	local P = ns.Players
+	local name = P and P.UnitName and P:UnitName(unit)
+	if name == "me" then
+		name = ns.Guild:Me()
 	end
-	local num = type(channelString) == "string" and CuratorOctoFull.Match(channelString, "^(%d+)%.") or (type(localID) == "number" and tostring(localID))
-	local shown = (num and (num .. ". ") or "") .. CH:Shown()
-	local badge = CH:Badge(author)
-	if badge then
-		msg = badge .. msg
-	elseif type(author) == "string" and author ~= "" then
-		CH:Ask(author)
-	end
-	-- (1.13.1: the author of Curator, [ADMIN] first; the GUID of who wrote it, the twelfth argument of the event)
-	if CH:Admin((CuratorOctoFull.Select(3, unpack(arg, 1, arg.n)))) then
-		msg = CH.ADMIN_TAG .. msg
-	end
-	return false, msg, author, language, shown, target, flags, zoneID, localID, channelName, unpack(arg, 1, arg.n)
-end
-CH.Decorate = Decorate
-
--- The notices of the channel (joined, left, its owner): its name as the chat shows it; those of the players
--- who come and go: hidden.
-local function Notice(_, _, msg, author, language, channelString, target, flags, zoneID, localID, channelName, ...)
-	if Secret(channelString) or Secret(channelName) then
-		return false
-	end
-	if not CH:Ours(localID, channelName or channelString) then
-		return false
-	end
-	local num = type(channelString) == "string" and CuratorOctoFull.Match(channelString, "^(%d+)%.") or (type(localID) == "number" and tostring(localID))
-	return false, msg, author, language, (num and (num .. ". ") or "") .. CH:Shown(), target, flags, zoneID, localID, channelName, unpack(arg, 1, arg.n)
-end
-CH.Notice = Notice
-
-local function Comings(_, _, _, _, _, channelString, _, _, _, localID, channelName)
-	if Secret(channelString) or Secret(channelName) then
-		return false
-	end
-	return CH:Ours(localID, channelName or channelString)
-end
-CH.Comings = Comings
-
--- The chat on the channel: "/5 " typed for you, or a message said there at once.
-function CH:Open(text)
-	local id = self:Index()
-	if not id then
-		if not self:Wanted() then
-			ns.Print(L["The chat channel of the collectors is off: the options of Curator turn it on."])
-		else
-			ns.Print(L["Not on the chat channel of the collectors yet: a moment."])
-			self:Join()
-		end
-		return false
-	end
-	if type(text) == "string" and CuratorOctoFull.Match(text, "%S") then
-		-- (the newer clients: the number of the channel as a text; the older ones, as a number)
-		if CuratorOctoFull.Chat and CuratorOctoFull.Chat.SendChatMessage then
-			pcall(CuratorOctoFull.Chat.SendChatMessage, text, "CHANNEL", nil, tostring(id))
-		elseif SendChatMessage then
-			pcall(SendChatMessage, text, "CHANNEL", nil, id)
-		end
-		return true
-	end
-	local open = (ChatFrameUtil and ChatFrameUtil.OpenChat) or ChatFrame_OpenChat
-	if open then
-		open("/" .. id .. " ")
+	if name then
+		self:Learn(guid, name)
 	end
 	return true
 end
 
-ns.On("LOGIN", function()
-	local add = (ChatFrameUtil and ChatFrameUtil.AddMessageEventFilter) or ChatFrame_AddMessageEventFilter
-	-- (once: a filter given twice would put the level twice on a line)
-	if add and not CH.filtered then
-		CH.filtered = true
-		pcall(add, "CHAT_MSG_CHANNEL", Decorate)
-		pcall(add, "CHAT_MSG_CHANNEL_NOTICE", Notice)
-		pcall(add, "CHAT_MSG_CHANNEL_NOTICE_USER", Notice)
-		pcall(add, "CHAT_MSG_CHANNEL_JOIN", Comings)
-		pcall(add, "CHAT_MSG_CHANNEL_LEAVE", Comings)
-	end
-	-- (1.14.3, his word of November 6 after his test: « les channel ça ne me fait [pas] connecter automatiquement au channel
-	-- curatoralli et curatorhord ») Nothing could be said on the channels of before: whoever left one, or turned it off,
-	-- is on the new one once all the same (left again, or turned off again: off, the options take him back).
-	local db = ns.db
-	if db and db.chatAgain ~= 1 then
-		db.chatAgain = 1
-		if db.chat == false then
-			db.chat = nil
-		end
-	end
-	CH.tries = nil
-	-- (1.14.3: the channels of before left first, whether this one is wanted or not)
-	ns.Delay(CH.JOIN_DELAY, function()
-		CH:LeaveOld()
-		if CH:Wanted() then
-			CH:Join()
-		end
-	end, CH)
-end)
+-- The lines of the chat: the tag before his name (the twelfth argument of a line: the GUID of who wrote it; the
+-- sixth: its flag).
+CH.CHAT_EVENTS = {
+	"CHAT_MSG_SAY", "CHAT_MSG_YELL", "CHAT_MSG_EMOTE", "CHAT_MSG_TEXT_EMOTE", "CHAT_MSG_GUILD", "CHAT_MSG_OFFICER",
+	"CHAT_MSG_PARTY", "CHAT_MSG_PARTY_LEADER", "CHAT_MSG_RAID", "CHAT_MSG_RAID_LEADER", "CHAT_MSG_RAID_WARNING",
+	"CHAT_MSG_INSTANCE_CHAT", "CHAT_MSG_INSTANCE_CHAT_LEADER", "CHAT_MSG_WHISPER", "CHAT_MSG_WHISPER_INFORM",
+	"CHAT_MSG_AFK", "CHAT_MSG_DND", "CHAT_MSG_CHANNEL", "CHAT_MSG_COMMUNITIES_CHANNEL",
+}
 
--- (by whisper: the questions and the answers; on the channel, Comm.lua gives them)
+local function Tagged(_, _, ...)
+	local n = CuratorOctoFull.Select("#", unpack(arg, 1, arg.n))
+	local author, flag, guid = CuratorOctoFull.Select(2, unpack(arg, 1, arg.n)), CuratorOctoFull.Select(6, unpack(arg, 1, arg.n)), CuratorOctoFull.Select(12, unpack(arg, 1, arg.n))
+	if Secret(guid) or Secret(flag) or Secret(author) then
+		return false
+	end
+	if not CH:IsAdmin(guid) then
+		-- (a name of his shown with another GUID: two players under one name, his by it no more this session)
+		if next(CH.names) then
+			local key = NameKey(author)
+			if key and CH.names[key] and CH.names[key] ~= guid and type(guid) == "string" and guid ~= "" then
+				CH.names[key] = nil
+				CH.contested[key] = true
+			end
+		end
+		return false
+	end
+	CH:Learn(guid, author)
+	local args = { unpack(arg, 1, arg.n) }
+	local new = FLAG_OF[type(flag) == "string" and flag or ""]
+	if new then
+		CH:Flags()
+		args[6] = new
+	elseif type(args[1]) == "string" then
+		-- (another flag of the game stays: the tag goes before what he says)
+		args[1] = CH:Tag() .. args[1]
+	end
+	return false, unpack(args, 1, math.max(n, 12))
+end
+CH.Tagged = Tagged
+
+do
+	CH:Flags()
+	local add = (ChatFrameUtil and ChatFrameUtil.AddMessageEventFilter) or ChatFrame_AddMessageEventFilter
+	if add then
+		for _, e in ipairs(CH.CHAT_EVENTS) do
+			pcall(add, e, Tagged)
+		end
+	end
+end
+
+-- The bytes of a text in hexadecimal (a signature, for F:Check).
+local function Hex(bytes)
+	return (string.gsub(bytes, ".", function(c)
+		return string.format(("%02x"), CuratorOctoFull.Byte(c))
+	end))
+end
+
+-- A proof: the GUID signed with the key of the gifts (its signature in base64url).
+function CH:Proven(guid, sig64)
+	local G, F = ns.Gifts, ns.Front
+	local key = (G and G.giftKey) or ns.GIFT_KEY
+	if type(guid) ~= "string" or type(sig64) ~= "string" or not (G and G.Unbase64 and F and F.Check) or type(key) ~= "table"
+		or type(key.n) ~= "string" then
+		return false
+	end
+	local raw = G.Unbase64(sig64)
+	if not raw or CuratorOctoFull.Length(raw) * 2 ~= CuratorOctoFull.Length(key.n) then
+		return false
+	end
+	return F:Check(self.PROOF_HEAD .. guid, Hex(raw), key) == true
+end
+
+-- A proof come from a player (Comm.lua: a): kept when the key of the gifts signed it. Whether it is one.
+function CH:OnProof(body, sender)
+	if type(body) ~= "string" or CuratorOctoFull.Length(body) > 240 then
+		return false
+	end
+	local guid, sig = CuratorOctoFull.Match(body, "^(Player%-%d+%-%x+),([%w%-_]+)$")
+	if not guid or CuratorOctoFull.Length(guid) > 40 or CuratorOctoFull.Length(sig) > 200 then
+		return false
+	end
+	if self:IsAdmin(guid) then
+		return true
+	end
+	-- (a check costs: one from each player in CH.PROOF_WAIT seconds)
+	local now = GetTime()
+	local who = tostring(sender)
+	if self.tried[who] and now - self.tried[who] < self.PROOF_WAIT then
+		return false
+	end
+	self.tried[who] = now
+	if not self:Proven(guid, sig) then
+		return false
+	end
+	self.proven[guid] = true
+	self:Keep(guid)
+	ns.Fire("ADMIN_KNOWN", guid)
+	return true
+end
+
+-- Kept in the save (the oldest go past CH.ADMINS_MAX).
+function CH:Keep(guid)
+	local db = ns.db
+	if not db then
+		return
+	end
+	if type(db.admins) ~= "table" then
+		db.admins = {}
+	end
+	db.admins[guid] = CuratorOctoFull.ServerTime()
+	local list = {}
+	for g, t in pairs(db.admins) do
+		if type(t) ~= "number" then
+			db.admins[g] = nil
+		else
+			list[CuratorOctoFull.Length(list) + 1] = { g = g, t = t }
+		end
+	end
+	if CuratorOctoFull.Length(list) > self.ADMINS_MAX then
+		table.sort(list, function(a, b)
+			return a.t > b.t
+		end)
+		for i = self.ADMINS_MAX + 1, CuratorOctoFull.Length(list) do
+			db.admins[list[i].g] = nil
+		end
+	end
+end
+
 if ns.Guild and ns.Guild.Handle then
-	ns.Guild:Handle("B", function(body, channel, sender)
-		CH:OnMessage(body, channel, sender)
+	ns.Guild:Handle("a", function(body, channel, sender)
+		CH:OnProof(body, sender)
 	end)
 end
 
--- My level up: said on the channel.
-ns.On("LEVEL_UP", function()
-	CH:Say(false)
-end)
+-------------------------------------------------------------------------------
+-- (26 November, his word, after a card shown in his group of Battle.net stayed a text there, the game giving the addons
+-- a code for its messages, never their words: « Je pense que la meilleur solution c'est de faire un cannal ingame sans
+-- passer par le groupe bnet ») The lounge of Curator: a chat channel of the game, "Curator", one for each faction on each
+-- realm (the game cuts them so), not imposed this time (what took the channel away in 1.15.0, above). Asked a little
+-- after the login, in a small window (Join, Later), at each login until joined or turned off; then in the options
+-- (Sharing) and with /curator chat (off: left). Joined: kept from a login to the next on every character of the account (ns.db.salon); in the gold of Curator
+-- (once for its number of channel, ns.db.salonPaint: a colour the player gives it after stays); left by hand (/leave):
+-- out, until joined again. The cards shown there are links, as in every channel (UI/Links.lua); Curator says nothing
+-- there (WoW Forever lets an addon say nothing on a channel): only what the players type.
+-------------------------------------------------------------------------------
+CH.SALON = "Curator"
+CH.SALON_COLOR = { 0.91, 0.76, 0.42 } -- the gold of the lines of Curator in the chat (ns.Print)
+CH.ASK_DELAY = 30 -- seconds after the login (and its channels) before the window asks
+CH.ASK_AGAIN = 20 -- seconds, in a fight or during the guided tour: asked after
+CH.JOIN_WAIT = 6  -- seconds for the game to say the channel joined
 
--- Left by hand (/leave): not joined again (the options take you back).
-local ev = CreateFrame("Frame")
-ev:RegisterEvent("CHAT_MSG_CHANNEL_NOTICE")
-CuratorOctoFull.SetScript(ev, "OnEvent", function(_, _, kind, _, _, channelString, _, _, _, localID, channelName)
-	if Secret(kind) or kind ~= "YOU_LEFT" then
+-- The lounge, by its name in the chat ("6. Curator", "Curator").
+function CH:IsSalon(name)
+	local up = Bare(name)
+	return up ~= nil and up == string.upper(self.SALON)
+end
+
+-- Its number in the chat (0: not in it).
+function CH:SalonIndex()
+	if not GetChannelName then
+		return 0
+	end
+	local ok, id = pcall(GetChannelName, self.SALON)
+	if ok and type(id) == "number" and not Secret(id) and id > 0 then
+		return id
+	end
+	return 0
+end
+
+function CH:InSalon()
+	return self:SalonIndex() > 0
+end
+
+-- In the gold of Curator, once for its number (a colour given to it since, kept).
+function CH:Paint()
+	local i, db = self:SalonIndex(), ns.db
+	if i <= 0 or not db or db.salonPaint == i or not ChangeChatColor then
 		return
 	end
-	-- (1.14.3: a channel of before, left by Curator itself at the login: nothing to say, the new one stays wanted)
-	if CH:Old(channelName) or CH:Old(channelString) then
+	local c = self.SALON_COLOR
+	if pcall(ChangeChatColor, "CHANNEL" .. i, c[1], c[2], c[3]) then
+		db.salonPaint = i
+	end
+end
+
+-- In the main window of the chat, unless it is there already.
+function CH:InWindow()
+	local cf = DEFAULT_CHAT_FRAME
+	if type(cf) ~= "table" then
 		return
 	end
-	if not CH:Ours(localID, (Bare(channelName) and channelName) or channelString) then
+	if type(cf.channelList) == "table" then
+		for _, v in pairs(cf.channelList) do
+			if Upper(v) == string.upper(self.SALON) then
+				return
+			end
+		end
+	end
+	local add = cf.AddChannel or ChatFrame_AddChannel
+	if add then
+		pcall(add, cf, self.SALON)
+	end
+end
+
+-- How to write there, said in the chat.
+function CH:SayJoined()
+	local i = self:SalonIndex()
+	if i > 0 then
+		ns.Print(L["You joined the lounge of Curator (channel %d). To write there: /%d and your message."], i, i)
+	end
+end
+
+-- Joined (byHand: asked by the player, put in the main window of the chat and said there; else at the login, silently).
+function CH:Join(byHand)
+	if self:InSalon() then
+		self:Paint()
+		if byHand then
+			self:InWindow()
+			self:SayJoined()
+		end
 		return
 	end
-	if CH.leaving and GetTime() - CH.leaving < 10 then
-		CH.leaving = nil
+	self.joining = byHand and "hand" or "login"
+	local cf = DEFAULT_CHAT_FRAME
+	local frameID = (type(cf) == "table" and cf.GetID) and cf:GetID() or 1
+	local join = JoinPermanentChannel or JoinChannelByName
+	if join then
+		pcall(join, self.SALON, nil, frameID)
+	end
+	-- (not joined after a while: a password of its owner, ten channels already; said when the player asked it)
+	ns.Delay(self.JOIN_WAIT, function()
+		if self.joining and not self:InSalon() then
+			if self.joining == "hand" then
+				ns.Print(L["The game did not let you join the lounge of Curator for now. Try again later: /curator chat."])
+			end
+			self.joining, self.openAfter = nil, nil
+		end
+	end, self)
+end
+
+function CH:Leave()
+	if self:InSalon() and LeaveChannelByName then
+		self.leaving = true
+		pcall(LeaveChannelByName, self.SALON)
+		ns.Delay(self.JOIN_WAIT, function()
+			self.leaving = nil
+		end, self)
+	end
+end
+
+-- The lounge joined (on) or left, as the player asks it (the window, the options, /curator chat).
+function CH:SetSalon(on)
+	local db = ns.db
+	if not db then
 		return
 	end
-	if ns.db and ns.db.chat ~= false then
-		ns.db.chat = false
-		ns.Print(L["You left the chat channel of the collectors: the options of Curator take you back."])
+	if on then
+		db.salon = true
+		self:Join(true)
+	else
+		db.salon = false
+		self:Leave()
+		ns.Print(L["You left the lounge of Curator. To come back: /curator chat, or the options of Curator."])
 	end
+	if self.askFrame then
+		self.askFrame:Hide()
+	end
+	self:PlaceTab()
+end
+
+-- /curator chat: the lounge joined, or, joined already, the chat opened on it; /curator chat off: left.
+CH.OFF = { off = true, quit = true, leave = true, quitter = true, quitte = true, aus = true, verlassen = true,
+	salir = true, sair = true }
+function CH:Open(arg)
+	local word = type(arg) == "string" and CuratorOctoFull.Match(string.lower(arg), "^%s*(%S+)") or nil
+	if word and self.OFF[word] then
+		if self:InSalon() or (ns.db and ns.db.salon) then
+			self:SetSalon(false)
+		end
+		return false
+	end
+	if not self:InSalon() then
+		self:SetSalon(true)
+		return true
+	end
+	if ns.db then
+		ns.db.salon = true
+	end
+	self:Write()
+	return true
+end
+
+-- What the game says of the channel (CHAT_MSG_CHANNEL_NOTICE): joined (in gold; in the main window and said, when the
+-- player asked it), left by hand (out, until joined again).
+function CH:OnNotice(text, name, base)
+	if type(text) ~= "string" or Secret(text) or not (self:IsSalon(base) or self:IsSalon(name)) then
+		return
+	end
+	if text == "YOU_JOINED" or text == "YOU_CHANGED" then
+		local how = self.joining
+		self.joining = nil
+		self:Paint()
+		if how == "hand" then
+			self:InWindow()
+			self:SayJoined()
+			-- (asked by the tab: the chat opened on it)
+			if self.openAfter then
+				self.openAfter = nil
+				self:Write()
+			end
+		end
+	elseif text == "YOU_LEFT" then
+		if self.leaving then
+			self.leaving = nil
+		elseif ns.db and ns.db.salon then
+			ns.db.salon = false
+			ns.Print(L["You left the lounge of Curator. To come back: /curator chat, or the options of Curator."])
+			self:PlaceTab()
+		end
+	end
+end
+
+-- The window that asks, once.
+function CH:AskWindow()
+	if self.askFrame then
+		return self.askFrame
+	end
+	local S, MEDIA = ns.Skin, ns.MEDIA
+	local c = self.SALON_COLOR
+	local f = S.Window("CuratorSalon", 470, 270)
+	f:SetPoint("CENTER", 0, 140)
+	f:SetFrameStrata("DIALOG")
+	f:SetToplevel(true)
+	f:EnableMouse(true)
+	f:Hide()
+	tinsert(UISpecialFrames, "CuratorSalon")
+	if f.SetPortraitToAsset then
+		f:SetPortraitToAsset(MEDIA .. "Icon")
+	end
+	f:SetTitle(L["The lounge of Curator"])
+	f.drag = S.DragBar(f, 22)
+	f.head = S.Text(f, "GameFontNormalLarge", "CENTER")
+	f.head:SetPoint("TOPLEFT", 70, -46)
+	f.head:SetPoint("TOPRIGHT", -24, -46)
+	f.head:SetTextColor(c[1], c[2], c[3])
+	f.head:SetText(L["Chat with the other collectors"])
+	-- the bubble of the chat of the game beside it
+	f.icon = f:CreateTexture(nil, "ARTWORK")
+	CuratorOctoFull.SetSize(f.icon, 32, 32)
+	f.icon:SetPoint("TOPLEFT", 26, -80)
+	f.icon:SetTexture("Interface\\ChatFrame\\UI-ChatIcon-Chat-Up")
+	f.body = S.Text(f, "GameFontHighlight", "LEFT")
+	f.body:SetPoint("TOPLEFT", 70, -78)
+	f.body:SetPoint("TOPRIGHT", -24, -78)
+	f.body:SetSpacing(3)
+	CuratorOctoFull.SetWordWrap(f.body, true)
+	f.body:SetText(L["A chat channel of the game for the players of Curator of your faction on your realm: talk about cards, trades and pulls, and show your cards there (shift-click a card: everyone with Curator can open it)."])
+	f.note = S.Text(f, "GameFontNormalSmall", "LEFT")
+	f.note:SetPoint("BOTTOMLEFT", 70, 54)
+	f.note:SetPoint("BOTTOMRIGHT", -24, 54)
+	f.note:SetJustifyV("BOTTOM")
+	f.note:SetSpacing(2)
+	CuratorOctoFull.SetWordWrap(f.note, true)
+	f.note:SetTextColor(0.75, 0.75, 0.8)
+	f.note:SetText(L["Leave it or come back at any time: the options of Curator, or /curator chat."])
+	f.join = S.Button(f, L["Join"], 150, 24)
+	f.join:SetPoint("BOTTOMRIGHT", f, "BOTTOM", -6, 18)
+	CuratorOctoFull.SetScript(f.join, "OnClick", function()
+		ns.Play(ns.SND.click)
+		CH:SetSalon(true)
+	end)
+	f.later = S.Button(f, L["Later"], 150, 24)
+	f.later:SetPoint("BOTTOMLEFT", f, "BOTTOM", 6, 18)
+	CuratorOctoFull.SetScript(f.later, "OnClick", function()
+		ns.Play(ns.SND.click)
+		f:Hide()
+	end)
+	-- closed without joining (Later, its cross, Escape): asked again at the next login (his words of 26 November: « Le
+	-- canal soit demander a chaque connexion avec la fenetre »), how to come now and how to be asked no more said
+	CuratorOctoFull.HookScript(f, "OnHide", function()
+		local db = ns.db
+		if db and db.salon == nil then
+			ns.Print(L["The lounge of Curator: asked again at your next login. Join it now with /curator chat; to be asked no more, turn it off in the options of Curator."])
+		end
+	end)
+	self.askFrame = f
+	return f
+end
+
+-- (his build, /curator test salon, UI/Admin.lua) The lounge as never answered (out of its channel), its window at once:
+-- as a player who never joined it sees it at each login.
+function CH:TestAsk()
+	if self.askFrame then
+		self.askFrame:Hide()
+	end
+	self:Leave()
+	if ns.db then
+		ns.db.salon = nil
+	end
+	self:PlaceTab()
+	self:Ask()
+end
+
+-- Asked at each login until the lounge is joined, or turned off by the player (the options, /curator chat off, left by
+-- hand: ns.db.salon false); in a fight or during the guided tour, a little later; a Curator blocked, not.
+function CH:Ask()
+	local db = ns.db
+	if not db or db.salon ~= nil or (ns.Beta and ns.Beta.Blocked and ns.Beta:Blocked()) then
+		return
+	end
+	if (InCombatLockdown and InCombatLockdown()) or (ns.Tour and ns.Tour.active) then
+		ns.Delay(self.ASK_AGAIN, function()
+			CH:Ask()
+		end, self)
+		return
+	end
+	local f = self:AskWindow()
+	if not f:IsShown() then
+		ns.Play(ns.SND.open)
+		f:Show()
+		f:Raise()
+	end
+end
+
+-------------------------------------------------------------------------------
+-- (26 November, his word: « J'aimerai un bouton sur le chat a coté de "Journal de combat" un truc ou on clique dessus »)
+-- The lounge on the row of the tabs of the chat: a tab of its own, "Curator", after the last tab of the window of the
+-- chat (the art of the tabs of the game; a child of that tab, it fades with them). A click: the chat opened on the
+-- lounge, its number before what the player types ("/6 ", as a card shown opens the chat, UI/Links.lua: the game reads
+-- it when the player types); not in it yet: joined, then the chat opened on it. Shown unless the lounge was turned off.
+-- (his word, the same evening: « Le logo curator a droite ca sera plus lisible. et je trouve qu'il ne colle pas trop à la
+-- DA de blizzard ») As a tab of the game in all: its words in the font, the colour and the place of theirs, its width
+-- as the game gives theirs (the text, and the sides), its light over it tinted as theirs
+-- (DEFAULT_TAB_SELECTED_COLOR_TABLE); the emblem of Curator after its name, where the game puts the icon of a tab of a
+-- whisper before it; hanging on the selected tab, as faint as one not selected.
+-------------------------------------------------------------------------------
+CH.TAB_LOGO = 16 -- the emblem of Curator after the name of the tab (the size of the icon of a tab of the game)
+CH.TAB_GAP = 3
+CH.TAB_SIDES = 20 -- the room the game leaves around the text of a tab (CHAT_TAB_SIDES_PADDING)
+
+function CH:TabShown()
+	return ns.db ~= nil and ns.db.salon ~= false
+end
+
+-- The chat opened on the lounge; not in it: joined first (CH:OnNotice opens the chat then).
+function CH:Write()
+	local i = self:SalonIndex()
+	if i <= 0 then
+		self.openAfter = true
+		self:SetSalon(true)
+		return
+	end
+	local open = (ChatFrameUtil and ChatFrameUtil.OpenChat) or ChatFrame_OpenChat
+	if open then
+		pcall(open, "/" .. i .. " ")
+	end
+end
+
+function CH:Tab()
+	if self.tab then
+		return self.tab
+	end
+	local S = ns.Skin
+	local b = S and S.Make and S.Make("Button", "CuratorSalonTab", UIParent, "ChatTabArtTemplate")
+	if not b then
+		-- (the art of a tab by hand, a client without the template: as the tabs of the game now)
+		b = CreateFrame("Button", "CuratorSalonTab", UIParent)
+		CuratorOctoFull.SetSize(b, 64, 32)
+		local function Piece(file)
+			local tex = b:CreateTexture(nil, "BACKGROUND")
+			tex:SetTexture("Interface\\ChatFrame\\" .. file)
+			CuratorOctoFull.SetSize(tex, 16, 32)
+			return tex
+		end
+		b.Left = Piece("ChatFrameTab-BGLeft")
+		b.Left:SetPoint("BOTTOMLEFT", -2, 0)
+		b.Right = Piece("ChatFrameTab-BGRight")
+		b.Right:SetPoint("BOTTOMRIGHT", 2, 0)
+		b.Middle = Piece("ChatFrameTab-BGMid")
+		b.Middle:SetPoint("LEFT", b.Left, "RIGHT")
+		b.Middle:SetPoint("RIGHT", b.Right, "LEFT")
+		b:SetHighlightTexture("Interface\\ChatFrame\\ChatFrameTab-HighlightMid", "ADD")
+	end
+	-- (never the selected tab: its pieces of selection hidden, ActiveLeft... now, leftSelectedTexture... in Classic)
+	for _, k in ipairs({ "ActiveLeft", "ActiveMiddle", "ActiveRight", "leftSelectedTexture", "middleSelectedTexture",
+		"rightSelectedTexture", "glow" }) do
+		local tex = b[k]
+		if type(tex) == "table" and tex.Hide then
+			tex:Hide()
+		end
+	end
+	-- (its light over it, tinted as the game tints the tabs of the chat, FCFTab_UpdateColors)
+	local tint = DEFAULT_TAB_SELECTED_COLOR_TABLE
+	local tr, tg, tb = 1, 0.5, 0.25
+	if type(tint) == "table" and tonumber(tint.r) then
+		tr, tg, tb = tint.r, tint.g, tint.b
+	end
+	local lit = false
+	for _, k in ipairs({ "HighlightLeft", "HighlightMiddle", "HighlightRight", "leftHighlightTexture",
+		"middleHighlightTexture", "rightHighlightTexture" }) do
+		local tex = b[k]
+		if type(tex) == "table" and tex.SetVertexColor then
+			tex:SetVertexColor(tr, tg, tb)
+			lit = true
+		end
+	end
+	local hl = not lit and b.GetHighlightTexture and b:GetHighlightTexture()
+	if type(hl) == "table" and hl.SetVertexColor then
+		hl:SetVertexColor(tr, tg, tb)
+	end
+	b:SetAlpha(1)
+	b:RegisterForClicks("LeftButtonUp")
+	-- its name as the game writes the names of its tabs (GameFontNormalSmall, NORMAL_FONT_COLOR, 5 lower than the middle
+	-- of the tab; in Classic, after its left side), the emblem after it: the two together in the middle of the tab
+	b.label = b:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+	if b.leftTexture and b.middleTexture then
+		b.label:SetPoint("LEFT", b.leftTexture, "RIGHT", 0, -5)
+	else
+		b.label:SetPoint("CENTER", b, "CENTER", -math.floor((self.TAB_GAP + self.TAB_LOGO) / 2), -5)
+	end
+	local nr, ng, nb = 1, 0.82, 0
+	local normal = NORMAL_FONT_COLOR
+	if type(normal) == "table" and tonumber(normal.r) then
+		nr, ng, nb = normal.r, normal.g, normal.b
+	end
+	b.label:SetTextColor(nr, ng, nb)
+	b.label:SetText("Curator")
+	b.logo = b:CreateTexture(nil, "ARTWORK")
+	CuratorOctoFull.SetSize(b.logo, self.TAB_LOGO, self.TAB_LOGO)
+	b.logo:SetPoint("LEFT", b.label, "RIGHT", self.TAB_GAP, 0)
+	b.logo:SetTexture(ns.MEDIA .. "Icon")
+	self:FitTab(b)
+	CuratorOctoFull.HookScript(b, "OnShow", function(tab)
+		CH:FitTab(tab)
+	end)
+	CuratorOctoFull.SetScript(b, "OnClick", function()
+		ns.Play(ns.SND.click)
+		CH:Write()
+	end)
+	-- (its tooltip as the one of the tabs of the game: its title in white, its words in the colour of the game)
+	CuratorOctoFull.SetScript(b, "OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		GameTooltip:AddLine(L["The lounge of Curator"], 1, 1, 1)
+		local i = CH:SalonIndex()
+		if i > 0 then
+			GameTooltip:AddLine(string.format(L["Click: write in the lounge (channel %d)."], i), nr, ng, nb, true)
+		else
+			GameTooltip:AddLine(L["Click: join the lounge."], nr, ng, nb, true)
+		end
+		GameTooltip:AddLine(L["To leave it: the options of Curator, or /curator chat off."], nr, ng, nb, true)
+		GameTooltip:Show()
+	end)
+	CuratorOctoFull.SetScript(b, "OnLeave", function()
+		GameTooltip:Hide()
+	end)
+	b:Hide()
+	self.tab = b
+	return b
+end
+
+-- Its width, as the game gives the width of its tabs: the text and 10 on each side (CHAT_TAB_SIDES_PADDING, the art
+-- drawn on its whole width); here the emblem with the text. In Classic: two sides of 16 and the middle between, its
+-- width given. Its name not measured yet (0, at the login: his « Ca dépasse! »), the width of a name of 50 meanwhile.
+function CH:FitTab(b)
+	b = b or self.tab
+	if type(b) ~= "table" or not b.label then
+		return
+	end
+	local measure = b.label.GetUnboundedStringWidth or b.label.GetStringWidth
+	local ok, w = pcall(measure, b.label)
+	w = ok and tonumber(w) or 0
+	local content = (w > 0 and math.floor(w + 0.5) or 50) + self.TAB_GAP + self.TAB_LOGO
+	if b.leftTexture and b.middleTexture then
+		b.middleTexture:SetWidth(content + 2)
+		b:SetWidth(content + 2 + 32)
+	else
+		b:SetWidth(content + self.TAB_SIDES)
+	end
+end
+
+-- After the last tab of the window of the chat (the docked ones, as the game lays them, FCFDock_UpdateTabs), shown
+-- unless the lounge was turned off.
+function CH:PlaceTab()
+	local b = self.tab
+	if not b then
+		return
+	end
+	local dock = GENERAL_CHAT_DOCK
+	local last
+	if type(dock) == "table" and type(dock.DOCKED_CHAT_FRAMES) == "table" then
+		for _, cf in ipairs(dock.DOCKED_CHAT_FRAMES) do
+			local tab = type(cf) == "table" and cf.GetName and _G[cf:GetName() .. "Tab"]
+			if tab and tab.IsShown and tab:IsShown() then
+				last = tab
+			end
+		end
+	end
+	last = last or _G.ChatFrame1Tab
+	if not last or not self:TabShown() then
+		b:Hide()
+		return
+	end
+	if b:GetParent() ~= last then
+		b:SetParent(last)
+	end
+	b:ClearAllPoints()
+	b:SetPoint("LEFT", last, "RIGHT", 0, 0)
+	if last.GetFrameLevel then
+		b:SetFrameLevel(last:GetFrameLevel())
+	end
+	-- (hanging on the selected tab, brighter than the others: brought back to a tab not selected)
+	local selected = type(dock) == "table" and FCFDock_GetSelectedWindow and FCFDock_GetSelectedWindow(dock)
+	local selTab = type(selected) == "table" and selected.GetName and _G[selected:GetName() .. "Tab"]
+	local normalAlpha = tonumber(CHAT_FRAME_TAB_NORMAL_MOUSEOVER_ALPHA) or 0.6
+	local selectedAlpha = tonumber(CHAT_FRAME_TAB_SELECTED_MOUSEOVER_ALPHA) or 1
+	if selTab == last and selectedAlpha > 0 then
+		b:SetAlpha(math.min(1, normalAlpha / selectedAlpha))
+	else
+		b:SetAlpha(1)
+	end
+	b:Show()
+	self:FitTab(b)
+end
+
+-- Made at the login, and placed again each time the game lays its tabs.
+function CH:MakeTab()
+	if self.tabHooked then
+		self:PlaceTab()
+		return
+	end
+	self.tabHooked = true
+	self:Tab()
+	if hooksecurefunc and type(FCFDock_UpdateTabs) == "function" then
+		hooksecurefunc("FCFDock_UpdateTabs", function()
+			CH:PlaceTab()
+		end)
+	end
+	self:PlaceTab()
+	-- (its name measured again once the game has drawn it)
+	ns.Delay(2, function()
+		CH:FitTab()
+	end, self)
+end
+
+-------------------------------------------------------------------------------
+-- (26 November, his words: « Le petit logo du canal ») The emblem of Curator in the name of the lounge, on each of its
+-- lines in the chat ("[6. <emblem> Curator]", the emblem of the tag of the author, CH:Tag): the game writes that name
+-- from the fourth argument of the line, changed here; the channel itself never (its number and its name, the eighth and
+-- the ninth, by which the windows of the chat know it).
+-------------------------------------------------------------------------------
+function CH:Logo()
+	return string.format(("|T%sIcon:0|t"), ns.MEDIA)
+end
+
+local function Emblem(_, _, ...)
+	local n = CuratorOctoFull.Select("#", unpack(arg, 1, arg.n))
+	local shown, base = CuratorOctoFull.Select(4, unpack(arg, 1, arg.n)), CuratorOctoFull.Select(9, unpack(arg, 1, arg.n))
+	if type(shown) ~= "string" or Secret(shown) or Secret(base) or string.find(shown, "|T", 1, true) then
+		return false
+	end
+	if not (CH:IsSalon(base) or CH:IsSalon(shown)) then
+		return false
+	end
+	local args = { unpack(arg, 1, arg.n) }
+	local number, name = CuratorOctoFull.Match(shown, "^(%d+%.%s*)(.+)$")
+	args[4] = number and (number .. CH:Logo() .. " " .. name) or (CH:Logo() .. " " .. shown)
+	return false, unpack(args, 1, math.max(n, 4))
+end
+CH.Emblem = Emblem
+
+do
+	local add = (ChatFrameUtil and ChatFrameUtil.AddMessageEventFilter) or ChatFrame_AddMessageEventFilter
+	if add then
+		pcall(add, "CHAT_MSG_CHANNEL", Emblem)
+	end
+end
+
+-------------------------------------------------------------------------------
+-- (28 November, his words: « pour eviter les flood, possible de retirer tout ce qui est "machin a rejoint le canal"
+-- "machin a quitter le canal" etc etc ? ») The comings and goings of the lounge out of the chat: who joined it, who
+-- left it (CHAT_MSG_CHANNEL_JOIN, CHAT_MSG_CHANNEL_LEAVE), its owner or a moderator changed (CHAT_MSG_CHANNEL_NOTICE_USER,
+-- those of CH.QUIET_NOTICES: the game passes the channel to another when its owner goes). Only those of the lounge, by
+-- its name (the fourth argument and the ninth, never secret); the other channels as the game shows them. What the game
+-- says to the player himself (joined, left: CHAT_MSG_CHANNEL_NOTICE, CH:OnNotice) stays, and what an owner does by hand
+-- (a player put out or banned, a password, the announcements).
+-------------------------------------------------------------------------------
+CH.QUIET_EVENTS = { "CHAT_MSG_CHANNEL_JOIN", "CHAT_MSG_CHANNEL_LEAVE", "CHAT_MSG_CHANNEL_NOTICE_USER" }
+CH.QUIET_NOTICES = { OWNER_CHANGED = true, SET_MODERATOR = true, UNSET_MODERATOR = true }
+
+local function Quiet(_, event, ...)
+	local what, shown, base = CuratorOctoFull.Select(1, unpack(arg, 1, arg.n)), CuratorOctoFull.Select(4, unpack(arg, 1, arg.n)), CuratorOctoFull.Select(9, unpack(arg, 1, arg.n))
+	if Secret(shown) or Secret(base) or not (CH:IsSalon(base) or CH:IsSalon(shown)) then
+		return false
+	end
+	if event == "CHAT_MSG_CHANNEL_NOTICE_USER" then
+		return type(what) == "string" and not Secret(what) and CH.QUIET_NOTICES[what] == true
+	end
+	return true
+end
+CH.Quiet = Quiet
+
+do
+	local add = (ChatFrameUtil and ChatFrameUtil.AddMessageEventFilter) or ChatFrame_AddMessageEventFilter
+	if add then
+		for _, e in ipairs(CH.QUIET_EVENTS) do
+			pcall(add, e, Quiet)
+		end
+	end
+end
+
+do
+	local ev = CreateFrame("Frame")
+	ev:RegisterEvent("CHAT_MSG_CHANNEL_NOTICE")
+	CuratorOctoFull.SetScript(ev, "OnEvent", function(_, _, text, _, _, name, _, _, _, _, base)
+		CH:OnNotice(text, name, base)
+	end)
+end
+
+-- At the login, once the channels of the game are joined: back in the lounge (on), or asked (not joined yet, not turned
+-- off). Its tab on the chat at once.
+ns.On("LOGIN", function()
+	CH:MakeTab()
+	ns.Delay(CH.LEAVE_DELAY + 2, function()
+		local db = ns.db
+		if not db then
+			return
+		end
+		if db.salon == true then
+			CH:Join(false)
+		elseif db.salon == nil then
+			ns.Delay(CH.ASK_DELAY, function()
+				CH:Ask()
+			end, CH)
+		end
+	end, CH)
 end)

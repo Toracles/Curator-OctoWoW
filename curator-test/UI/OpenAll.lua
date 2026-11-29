@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 local L = setmetatable({}, { __index = function(_, k) return ns.L[k] end })
 local MEDIA = ns.MEDIA
@@ -20,6 +21,13 @@ local C = ns.Collection
 -- the creatures of the best ones only, still (in the window of the others, the portrait of their creature, a
 -- picture the client draws once); the card under the mouse comes larger, its creature with it; a click looks at it
 -- closely (UI/Inspect.lua).
+-- (1.15.0, his word of November 12 at 17 h 36: « améliorer de façon significative l'ouverture des multiples boosters car
+-- c'est trop simple ») Once the cards are down, the player turns them over: a click on one, or the button held down and
+-- swept over them (the best ones, that shine, want a click of their own: their light, their entrance). « Tout retourner »
+-- sends the wave of before, and a box keeps it for the next times (db.batchAuto). Under the name of the album, what came
+-- is counted as it comes, by rarity. At the end, the best cards come out of the grid to the front of the scene, large,
+-- what the boosters gave under them (the rarities, the finishes, the new cards, the duplicates); a click sends them back,
+-- and the grid can be sorted by rarity, or show its new cards alone.
 -------------------------------------------------------------------------------
 local B = ns.Booster
 local U = B.U
@@ -62,16 +70,56 @@ local ZOOM = 1.9
 -- A sound of a card turned over at most every FLIP_EVERY seconds (a hundred of them at once would be noise), of a
 -- rare one every RARE_EVERY.
 local FLIP_EVERY, RARE_EVERY = 0.06, 0.12
+-- (1.15.0) The best cards at the end: SHOW_MAX at most, SHOW_GAP of their width apart, as large as the place lets them
+-- (SHOW_K times the large card at most), the finest in the middle SHOW_TOP times larger; over them the room of their title (SHOW_OVER), under them the
+-- room of what the boosters gave and of its button (SHOW_UNDER). A face down card under the mouse: the sound of its light
+-- (rare and up) at most every HOVER_EVERY seconds.
+local SHOW_MAX, SHOW_GAP, SHOW_TOP, SHOW_K = 5, 0.2, 1.12, 1.3
+local SHOW_OVER, SHOW_UNDER = 46, 112
+local HOVER_EVERY = 0.15
 
 -- The best cards of the batch, those that turn over after the wave: epic and up, or with a finish.
 local function Special(pick)
 	return pick.card.rarity >= 4 or pick.finish ~= nil
 end
 
+-- (1.15.1, his word of November 18: « Retourner toutes les commune, peu commune » ? (sans que ça retourne les thunder et
+-- titanfored)) The plain cards, those its button turns over at once: common or uncommon, without a finish (a thunderforged,
+-- titanforged or corrupted one waits for a click of its own, as the best ones).
+local function Plain(pick)
+	return pick.card.rarity <= 2 and pick.finish == nil
+end
+
+-- (1.15.1) Those that shine face down (epic and up: B:BatchLand), that want a click of their own. A forged card of a
+-- lesser rarity does not shine: a click or the button held down over it, as the others, and it comes with its light and
+-- its entrance all the same (B:BatchTurn, B:BatchBig).
+local function Shines(pick)
+	return pick.card.rarity >= 4
+end
+
 -- Their order: the lesser ones first; the finishes after the cards of their rarity (a titanforged or corrupted
 -- one after all of them, as in a booster).
 local function Rank(pick)
 	return pick.card.rarity * 10 + (pick.finish and 4 or 0) + (Struck(C:FinishLook(pick.card, pick.finish)) and 60 or 0)
+end
+
+-- (1.15.0) The finer of two cards of the grid, for the best cards of the end and the grid sorted by rarity: the rarity
+-- first, then the finish (a titanforged or corrupted one before a thunderforged one, before a plain one), the new ones
+-- before the others, then their order.
+local function Finer(a, z)
+	local ra, rz = a.pick.card.rarity, z.pick.card.rarity
+	if ra ~= rz then
+		return ra > rz
+	end
+	ra, rz = Rank(a.pick), Rank(z.pick)
+	if ra ~= rz then
+		return ra > rz
+	end
+	local na, nz = a.pick.new and 1 or 0, z.pick.new and 1 or 0
+	if na ~= nz then
+		return na > nz
+	end
+	return a.gridI < z.gridI
 end
 
 -- A card shown without its creature (the creature costs; the creatures of the best ones only): the card itself
@@ -146,7 +194,8 @@ function B:BatchLayout(animate)
 	local x0, x1, y0, y1 = self:BatchArea()
 	local cw, ch = unpack(ns.CARD_SIZES.small)
 	local n = math.max(CuratorOctoFull.Length(b.cards), b.total)
-	local g = Fit(n, b.per, x1 - x0, y1 - y0, cw, ch)
+	-- (1.15.0: sorted by rarity, no booster is whole on a row any more)
+	local g = Fit(n, b.sort ~= "rarity" and b.per or nil, x1 - x0, y1 - y0, cw, ch)
 	g.cx, g.cy = (x0 + x1) / 2, (y0 + y1) / 2
 	g.cw, g.ch = cw * g.k, ch * g.k
 	g.n = n
@@ -286,6 +335,15 @@ function B:BatchFit()
 		s.stop:ClearAllPoints()
 		s.stop:SetPoint("RIGHT", s.counter, "LEFT", -16, 0)
 	end
+	-- (1.15.0) the buttons of the cards to turn over, the best cards in front of the grid, the buttons of the grid
+	if b.phase == "manual" then
+		self:BatchManualUI(true)
+	end
+	if b.show then
+		self:BatchShowPlace(false)
+	elseif b.show == false then
+		self:BatchGridTools(false)
+	end
 end
 
 -------------------------------------------------------------------------------
@@ -331,6 +389,93 @@ function B:BatchBuild()
 	end)
 	nx:Hide()
 	s.batchNext = nx
+	-- (1.15.0) the cards down: the rest of them turned over at once (the wave), and the box that keeps it for the next
+	-- times (db.batchAuto)
+	local S = ns.Skin
+	local fl = ns.Button(s, L["Reveal all"], 180, 26)
+	CuratorOctoFull.SetScript(fl, "OnClick", function()
+		ns.Play(ns.SND.click)
+		B:BatchRevealRest()
+	end)
+	fl:Hide()
+	s.batchFlip = fl
+	-- (1.15.1, his word of November 18) the commons and the uncommons turned over at once, the rest left to the player
+	-- (B:BatchRevealPlain); its width, its words (B:BatchManualUI)
+	local pl = ns.Button(s, L["Reveal commons and uncommons"], 180, 26)
+	CuratorOctoFull.SetScript(pl, "OnClick", function()
+		ns.Play(ns.SND.click)
+		B:BatchRevealPlain()
+	end)
+	pl:Hide()
+	s.batchPlain = pl
+	local auto = S.Check(s, L["Turn the cards over automatically"])
+	CuratorOctoFull.SetScript(auto, "OnClick", function(box)
+		ns.Play(ns.SND.click)
+		ns.db.batchAuto = box:GetChecked() and true or nil
+		if ns.db.batchAuto then
+			B:BatchRevealRest()
+		end
+	end)
+	CuratorOctoFull.SetScript(auto, "OnEnter", function(box)
+		GameTooltip:SetOwner(box, "ANCHOR_TOP")
+		GameTooltip:AddLine(L["Turn the cards over automatically"], 1, 1, 1)
+		GameTooltip:AddLine(L["The cards of several boosters turn over by themselves, as a wave, the best ones last. Unticked: you turn them over yourself."], 0.85, 0.85, 0.85, true)
+		GameTooltip:Show()
+	end)
+	CuratorOctoFull.SetScript(auto, "OnLeave", function()
+		GameTooltip:Hide()
+	end)
+	auto:Hide()
+	s.batchAuto = auto
+	-- (1.15.0) the grid at the end: sorted by rarity (or by booster again), its new cards alone
+	local so = ns.Button(s, L["Sort by rarity"], 180, 22)
+	CuratorOctoFull.SetScript(so, "OnClick", function()
+		ns.Play(ns.SND.click)
+		B:BatchSort()
+	end)
+	so:Hide()
+	s.batchSort = so
+	local only = S.Check(s, L["New cards only"])
+	CuratorOctoFull.SetScript(only, "OnClick", function(box)
+		ns.Play(ns.SND.click)
+		B:BatchOnlyNew(box:GetChecked() and true or false)
+	end)
+	only:Hide()
+	s.batchNew = only
+	-- (1.15.0) the best cards at the end, in front of the grid: their title, their cards (B:BatchShowCard), what the
+	-- boosters gave under them, its button; the place of the grid catches a click and sends them back
+	local sh = CreateFrame("Frame", nil, st)
+	CuratorOctoFull.SetSize(sh, 2, 2)
+	sh:SetPoint("CENTER")
+	sh:SetFrameLevel(lvl + 30)
+	sh:Hide()
+	s.showcase = sh
+	local catch = CreateFrame("Frame", nil, sh)
+	catch:SetFrameLevel(sh:GetFrameLevel())
+	catch:EnableMouse(true)
+	CuratorOctoFull.SetScript(catch, "OnMouseUp", function()
+		B:BatchShowcaseClose()
+	end)
+	sh.catch = catch
+	sh.title = S.Text(sh, "GameFontNormalHuge")
+	sh.title:SetText(L["Your best cards"])
+	sh.line = S.Text(sh, "GameFontHighlight")
+	sh.chips = {}
+	local back = ns.Button(sh, L["See all the cards"], 210, 24)
+	back:SetFrameLevel(sh:GetFrameLevel() + 12)
+	CuratorOctoFull.SetScript(back, "OnClick", function()
+		ns.Play(ns.SND.click)
+		B:BatchShowcaseClose()
+	end)
+	sh.back = back
+	s.showCards = {}
+	-- the button held down over the cards turns them over (full screen: from anywhere on it; the small window moves when
+	-- it is dragged, from a card only)
+	CuratorOctoFull.HookScript(s, "OnMouseDown", function(_, button)
+		if button == "LeftButton" and B.batch and not B:Small() then
+			B:BatchPress(nil)
+		end
+	end)
 end
 
 -- The i-th card of the grid (made the first time).
@@ -351,6 +496,12 @@ function B:BatchCard(i)
 	end)
 	CuratorOctoFull.SetScript(c, "OnLeave", function(card)
 		B:GridHover(card, false)
+	end)
+	-- (1.15.0) the button held down on it: it turns over, and the others the mouse passes over (B:BatchSweepTick)
+	CuratorOctoFull.SetScript(c, "OnMouseDown", function(card, button)
+		if button == "LeftButton" then
+			B:BatchPress(card)
+		end
 	end)
 	self.gridCards[i] = c
 	return c
@@ -491,7 +642,10 @@ function B:Batch(headDelay)
 	self:BatchBuild()
 	local s, p = self.frame, self.frame.pack
 	local series = self.series
-	local n = math.min(MAX, ns.Packs(series))
+	-- (1.15.0, his word: so many as were chosen on the page of the boosters, UI/Boosters.lua: A:AtOnce; All: ten)
+	local count = self.opts and tonumber(self.opts.count)
+	count = (count and count >= 2) and math.min(MAX, math.floor(count)) or nil
+	local n = math.min(count or MAX, ns.Packs(series))
 	self.autoAll = nil
 	-- (the states of the cards being drawn and turned over: the toasts, the achievements, the save wait for the end)
 	self.state = "dealing"
@@ -506,10 +660,13 @@ function B:Batch(headDelay)
 		self.snapped = true
 	end
 	local b = {
-		series = series, n = n, opened = 0, picks = {}, packs = {}, cards = {}, landed = 0, phase = "packs",
+		series = series, n = n, count = count, opened = 0, picks = {}, packs = {}, cards = {}, landed = 0, phase = "packs",
 		per = (series.dungeon and C.DUNGEON.size) or (series.event and C.EVENT.size) or C.ODDS.cards,
 		-- (the creatures of the best ones only: a dungeon has nothing under rare)
 		floor = series.dungeon and 4 or 3, glowing = {}, hidden = {}, flipSnd = 0, rareSnd = 0,
+		-- (1.15.0: what came, counted as it is turned over; the best cards waiting their turn to be turned over by the
+		-- player; the presses of the button of the mouse)
+		tally = { n = 0, new = 0, dup = 0 }, bigQ = {}, press = 0, hoverSnd = 0,
 	}
 	b.total = n * b.per
 	self.batch = b
@@ -695,6 +852,8 @@ function B:BatchDress(c, pick)
 	pick.look = C:FinishLook(pick.card, pick.finish)
 	c.pick = pick
 	c.free, c.revealed, c.busy = false, false, false
+	-- (1.15.0: not counted yet, not turned over by a press, not waiting its turn)
+	c.counted, c.pressed, c.queued = nil, nil, nil
 	c.glowBase = 0
 	c:SetAlpha(0)
 	c:SetScale(1)
@@ -985,7 +1144,11 @@ function B:BatchCardsDown()
 		if b.stopped then
 			return self:BatchQuick()
 		end
-		self:BatchWave()
+		-- (1.15.0, his word: the player turns them over; the box ticked, the wave of before)
+		if ns.db and ns.db.batchAuto then
+			return self:BatchWave()
+		end
+		self:BatchManual()
 	end, self)
 end
 
@@ -1001,7 +1164,10 @@ function B:BatchWave()
 	local span = math.max(1, (g.cols - 1) + (g.rows - 1) * 1.4)
 	local queue, special = {}, {}
 	for i, c in ipairs(b.cards) do
-		if Special(c.pick) then
+		-- (1.15.0: those the player turned over already, or that turn over now, stay as they are)
+		if c.revealed or c.busy then
+			-- (nothing)
+		elseif Special(c.pick) then
 			special[CuratorOctoFull.Length(special) + 1] = c
 		else
 			local col = CuratorOctoFull.Mod((i - 1) , g.cols)
@@ -1023,7 +1189,31 @@ function B:BatchWave()
 	end)
 	b.queue, b.special, b.waveI, b.waveT = queue, special, 1, 0
 	b.waveEnd = (CuratorOctoFull.Length(queue) > 0 and WAVE or 0) + 0.45
+	self:BatchAutoUI()
 	ns.Play(ns.SND.whoosh)
+end
+
+-- (1.15.1, the ticket of Voidknight) The box of the wave while it runs, alone, in the middle, where the button of the
+-- cards to turn over and its box stand when the player turns them over (B:BatchManualUI): ticked, the cards of the next
+-- times turned over by themselves, that button never came again, and the box could no longer be unticked. Unticked
+-- here: this wave goes on, the next cards are turned over by the player. Gone with the buttons of the cards
+-- (B:BatchManualUI(false): the best cards, the end).
+function B:BatchAutoUI()
+	local s = self.frame
+	if not (s and s.batchAuto) then
+		return
+	end
+	local ui = self.uiK or 1
+	local y = self:BatchEndY()
+	if s.batchAuto.SetScale then
+		s.batchAuto:SetScale(ui)
+	end
+	s.batchAuto:SetChecked(ns.db and ns.db.batchAuto and true or false)
+	local w = 26 + ((s.batchAuto.Text and ns.TextWidth(s.batchAuto.Text)) or 0)
+	At(s.batchAuto, "LEFT", s, "CENTER", -w * ui / 2, y - 40)
+	if not s.batchAuto:IsShown() then
+		FadeIn(s.batchAuto, 0.3, self)
+	end
 end
 
 -- (every frame) The wave goes on; it waits while a card is looked at closely.
@@ -1081,7 +1271,7 @@ function B:BatchRevealed(c, quiet, cine)
 	local k = b.g.k
 	if (r >= 4 or pick.finish) and not pick.told then
 		pick.told = true
-		ns.Guild:Announce(pick.card, pick.finish)
+		ns.Guild:Announce(pick.card, pick.finish, pick.ci)
 	end
 	c.back.glow:SetAlpha(0)
 	c.back.core:SetAlpha(0)
@@ -1125,8 +1315,15 @@ function B:BatchRevealed(c, quiet, cine)
 		end, Ease.outBack, self, quiet and 0 or 0.15)
 	end
 	self:BatchName(c)
-	if c:IsMouseOver() then
+	-- (1.15.0: turned over by the player, it comes larger once the mouse comes back to it: the next one is not hidden)
+	if c:IsMouseOver() and b.phase ~= "manual" then
 		self:GridHover(c, true)
+	end
+	-- (1.15.0) counted under the name of the album; the player turning them over: what is left to do, the end
+	self:BatchCount(c)
+	if b.phase == "manual" then
+		self:BatchHint()
+		self:BatchCheckDone()
 	end
 end
 
@@ -1139,13 +1336,14 @@ local function Spot(c, b)
 end
 
 -- The best ones, one after the other: they gather their light and turn over, with their sound; a legendary or
--- a mythic card makes its entrance (its card turned over under its last flash).
+-- a mythic card makes its entrance (its card turned over under its last flash). (1.15.0: one the player turns over
+-- meanwhile is waited for: B:BatchBig)
 function B:BatchSpecial(k)
 	local b = self.batch
 	if not b or b.stopped then
 		return
 	end
-	if self.inspecting or (ns.Cinematic and ns.Cinematic:IsPlaying()) then
+	if self.inspecting or b.big or (ns.Cinematic and ns.Cinematic:IsPlaying()) then
 		ns.Delay(0.25, function()
 			if self.batch == b then
 				self:BatchSpecial(k)
@@ -1155,11 +1353,28 @@ function B:BatchSpecial(k)
 	end
 	local c = b.special[k]
 	if not c then
-		return self:BatchFinish()
+		return self:BatchFinishWhenReady()
 	end
 	if c.revealed or c.busy then
 		return self:BatchSpecial(k + 1)
 	end
+	self:BatchBig(c, function(beat)
+		ns.Delay(beat, function()
+			if self.batch == b then
+				if b.big == c then
+					b.big = nil
+				end
+				self:BatchSpecial(k + 1)
+			end
+		end, self)
+	end)
+end
+
+-- (1.15.0) One of the best cards turned over (in the wave, or by the player): it gathers its light and turns over, with
+-- its sound; a legendary or a mythic card makes its entrance. after(beat): once it is turned over, with the time its
+-- light still wants (b.big until then: the next one waits).
+function B:BatchBig(c, after)
+	local b = self.batch
 	local pick = c.pick
 	local r = pick.card.rarity
 	local col = ns.RARITY[r].glow
@@ -1168,14 +1383,9 @@ function B:BatchSpecial(k)
 	local spot = Spot(c, b)
 	local own = self:Owner()
 	b.own = own
+	b.big = c
 	c.busy = true
-	local function after(beat)
-		ns.Delay(beat, function()
-			if self.batch == b then
-				self:BatchSpecial(k + 1)
-			end
-		end, self)
-	end
+	c.queued = nil
 	-- it gathers its light: it rises toward you, trembles, its light breaks through its back
 	local wind = (r >= 6 and 1.2) or (r == 5 and 0.9) or (r == 4 and 0.32) or 0.2
 	local k0 = kk
@@ -1342,6 +1552,9 @@ function B:BatchQuick()
 	local b = self.batch
 	b.phase = "best"
 	self.state = "cards"
+	-- (1.15.0: the player turning them over: no more waiting, no more buttons for it)
+	b.big, b.bigQ, b.sweep = nil, {}, false
+	self:BatchManualUI(false)
 	if b.own then
 		ns.CancelOwner(b.own)
 	end
@@ -1417,6 +1630,7 @@ function B:BatchEnd()
 	local s = self.frame
 	s.stop:Hide()
 	s.hint:SetText("")
+	self:BatchManualUI(false)
 	local new = 0
 	for _, p in ipairs(b.picks) do
 		if p.new then
@@ -1424,7 +1638,11 @@ function B:BatchEnd()
 		end
 	end
 	local owned, total = C:Progress(b.series)
-	s.subtitle:SetText(string.format(L["Boosters opened: %d"], b.opened))
+	-- (1.15.0: and what came, by rarity; every card counted, those turned over at once too)
+	for _, c in ipairs(b.cards) do
+		self:BatchCount(c, true)
+	end
+	self:BatchTally()
 	s.summary:SetText(string.format(L["New cards: %d"], new) .. "   ·   " .. string.format(L["%d / %d cards"], owned, total))
 	FadeIn(s.summary, 0.3, self)
 	self:UpdateCounter()
@@ -1436,6 +1654,8 @@ function B:BatchEnd()
 		self.xp0 = nil
 	end
 	self:BatchButtons(true)
+	-- (1.15.0) the best cards, in front of the grid
+	self:BatchShowcase()
 end
 
 -- The buttons of the end: the album, the ten next boosters (or the last ones; the last one alone, as any
@@ -1452,9 +1672,11 @@ function B:BatchButtons(fade)
 	self:BatchEndPlace()
 	local nx = s.batchNext
 	local main
-	if left >= 2 then
-		local n = math.min(MAX, left)
-		nx:SetLabel(left > MAX and string.format(L["Open the next %d (%d left)"], n, left) or string.format(L["Open the last %d"], n))
+	-- (1.15.0, his word: as many as the last ones, or so many as are chosen with the arrows on each side, B:Picked; one:
+	-- the next one alone, as any booster)
+	local n = (left >= 2 and self.Picked) and self:Picked("next", left) or math.min(b.count or MAX, left)
+	if left >= 2 and n >= 2 then
+		nx:SetLabel(left > n and string.format(L["Open the next %d (%d left)"], n, left) or string.format(L["Open the last %d"], n))
 		local w = (nx.label and ns.TextWidth and ns.TextWidth(nx.label)) or 0
 		nx:SetWidth(math.max(220, math.ceil(w) + 44))
 		if nx.SetScale then
@@ -1472,11 +1694,15 @@ function B:BatchButtons(fade)
 		At(s.again, "CENTER", s, "CENTER", 0, y)
 		main = s.again
 	end
+	if self.ShowPick then
+		self:ShowPick(main, "next", left)
+	end
+	local gap = self.PICK_GAP or 14
 	s.album:SetLabel(L[(self.opts and self.BACK_LABEL and self.BACK_LABEL[self.opts.from or ""]) or "Album"])
 	s.album:ClearAllPoints()
-	s.album:SetPoint("RIGHT", main, "LEFT", -14, 0)
+	s.album:SetPoint("RIGHT", main, "LEFT", -gap, 0)
 	s.close:ClearAllPoints()
-	s.close:SetPoint("LEFT", main, "RIGHT", 14, 0)
+	s.close:SetPoint("LEFT", main, "RIGHT", gap, 0)
 	if fade then
 		FadeIn(s.album, 0.3, self)
 		FadeIn(s.close, 0.3, self)
@@ -1520,7 +1746,8 @@ function B:BatchAgain()
 		return self:Again()
 	end
 	self.state = "done"
-	self:Open(series, { from = self.opts and self.opts.from })
+	-- (1.15.0: as many as the last ones)
+	self:Open(series, { from = self.opts and self.opts.from, count = b and b.count })
 	if self.state ~= "landing" then
 		return
 	end
@@ -1537,11 +1764,867 @@ function B:BatchStop()
 	end
 	b.stopped = true
 	self.frame.stop:Hide()
-	if b.phase == "wave" or b.phase == "best" then
+	if b.phase == "wave" or b.phase == "best" or b.phase == "manual" then
 		return self:BatchQuick()
 	end
 	-- (the packs: the one being opened bursts as it was going to, its cards are drawn; no other opens, and the
 	-- cards turn over at once once they are down: B:BatchCharge, B:BatchCardsDown)
+end
+
+-------------------------------------------------------------------------------
+-- (1.15.0) The player turns them over
+-------------------------------------------------------------------------------
+-- Every card down: the player turns them over (a click, the button held down over them); the button of the wave and its
+-- box under them.
+function B:BatchManual()
+	local b = self.batch
+	b.phase = "manual"
+	self.state = "cards"
+	b.bigQ = {}
+	self.frame.stop:Hide()
+	self:BatchManualUI(true)
+	-- (the mouse already over a card: its light)
+	for _, c in ipairs(b.cards) do
+		if c:IsMouseOver() then
+			self:GridHover(c, true)
+		end
+	end
+end
+
+-- The words and the buttons of the cards to turn over (on), else gone: where the words of the end will be (B:BatchEndY),
+-- the button of the wave under them, its box beside it.
+function B:BatchManualUI(on)
+	local s = self.frame
+	local b = self.batch
+	if not (s and s.batchFlip) then
+		return
+	end
+	if not on then
+		s.batchFlip:Hide()
+		s.batchPlain:Hide()
+		s.batchAuto:Hide()
+		self:StopLoop("oaHover", 150)
+		if b then
+			b.hoverOf = nil
+		end
+		if b and b.hinted then
+			b.hinted = nil
+			s.hint:SetText("")
+		end
+		return
+	end
+	local ui = self.uiK or 1
+	local y = self:BatchEndY()
+	At(s.hint, "CENTER", s, "CENTER", 0, y)
+	self:BatchHint()
+	s.batchAuto:SetChecked(ns.db and ns.db.batchAuto and true or false)
+	-- (the buttons and the box together in the middle, on one line; 1.15.1: the button of the commons and the uncommons
+	-- between them, when the boosters gave some (never those of a dungeon); where the scene is too narrow for them, the box
+	-- under the buttons, and all of them a little smaller if they still do not fit)
+	if b and b.anyPlain == nil then
+		b.anyPlain = false
+		for _, c in ipairs(b.cards) do
+			if c.pick and Plain(c.pick) then
+				b.anyPlain = true
+				break
+			end
+		end
+	end
+	local plainOn = b and b.anyPlain
+	local gap = 14
+	local fw = s.batchFlip:GetWidth() or 180
+	local pw = math.max(180, math.ceil(((s.batchPlain.label and ns.TextWidth(s.batchPlain.label)) or 0) + 44))
+	s.batchPlain:SetWidth(pw)
+	local bw = 26 + ((s.batchAuto.Text and ns.TextWidth(s.batchAuto.Text)) or 0)
+	local btns = fw + (plainOn and (gap + pw) or 0)
+	local room = (s:GetWidth() or 1200) - 2 * SIDE
+	local one, two = btns + gap + bw, math.max(btns, bw)
+	local k, split = ui, one * ui > room
+	if split then
+		k = math.min(ui, room / two)
+	end
+	for _, w in ipairs({ s.batchFlip, s.batchPlain, s.batchAuto }) do
+		if w.SetScale then
+			w:SetScale(k)
+		end
+	end
+	At(s.batchFlip, "LEFT", s, "CENTER", -(split and btns or one) * k / 2, y - 40)
+	s.batchPlain:ClearAllPoints()
+	s.batchPlain:SetPoint("LEFT", s.batchFlip, "RIGHT", gap, 0)
+	if split then
+		At(s.batchAuto, "LEFT", s, "CENTER", -bw * k / 2, y - 40 - 34 * k)
+	else
+		s.batchAuto:ClearAllPoints()
+		s.batchAuto:SetPoint("LEFT", plainOn and s.batchPlain or s.batchFlip, "RIGHT", gap, 0)
+	end
+	if not s.batchFlip:IsShown() then
+		FadeIn(s.batchFlip, 0.3, self)
+		if plainOn then
+			FadeIn(s.batchPlain, 0.3, self)
+		end
+		FadeIn(s.batchAuto, 0.3, self)
+	end
+	if not plainOn then
+		s.batchPlain:Hide()
+	end
+end
+
+-- What is left to do: the cards to turn over, else the best ones, that want a click each.
+function B:BatchHint()
+	local b = self.batch
+	local s = self.frame
+	if not (b and b.phase == "manual") then
+		return
+	end
+	local plain, best, easy = 0, 0, 0
+	for _, c in ipairs(b.cards) do
+		if not c.revealed and not c.busy then
+			if Shines(c.pick) then
+				best = best + 1
+			else
+				plain = plain + 1
+			end
+			-- (1.15.1: a common or an uncommon its button has not sent yet)
+			if Plain(c.pick) and not (b.plainSet and b.plainSet[c]) then
+				easy = easy + 1
+			end
+		end
+	end
+	if s.batchPlain then
+		CuratorOctoFull.SetEnabled(s.batchPlain, easy > 0)
+	end
+	b.hinted = true
+	if plain > 0 then
+		s.hint:SetText(L["Click a card to turn it over, or hold the button down and sweep over them."])
+	elseif best > 0 then
+		s.hint:SetText(L["The cards that shine want a click each."])
+	else
+		s.hint:SetText("")
+	end
+end
+
+-- The button of the mouse pressed (on a card, or on the scene: c nil). The player turning them over: the sweep begins, and
+-- the card under it turns over.
+function B:BatchPress(c)
+	local b = self.batch
+	if not b then
+		return
+	end
+	b.press = b.press + 1
+	if b.phase ~= "manual" then
+		return
+	end
+	b.sweep = true
+	b.sweepX, b.sweepY = nil, nil
+	if c and c.pick and c.free and not c.revealed and not c.busy and not Shines(c.pick) then
+		c.pressed = b.press
+		self:BatchTurn(c, true)
+	end
+end
+
+-- (every frame, the button held down) The cards the mouse passed over since the last frame turn over (the best ones wait
+-- for a click of their own).
+function B:BatchSweepTick()
+	local b = self.batch
+	if b.phase ~= "manual" or not (IsMouseButtonDown and IsMouseButtonDown("LeftButton")) then
+		b.sweep = false
+		return
+	end
+	local grid = self.frame.grid
+	local mx, my = GetCursorPosition()
+	local es = CuratorOctoFull.GetEffectiveScale(grid)
+	local gx, gy = grid:GetCenter()
+	if not (mx and my and es and es > 0 and gx and gy) then
+		return
+	end
+	local x1, y1 = mx / es - gx, my / es - gy
+	local x0, y0 = b.sweepX or x1, b.sweepY or y1
+	b.sweepX, b.sweepY = x1, y1
+	local k = b.g.k
+	local cw = ns.CARD_SIZES.small[1] * k
+	-- (along the way of the mouse since the last frame: a quick sweep misses none)
+	local steps = math.max(1, math.min(16, math.ceil(math.sqrt((x1 - x0) ^ 2 + (y1 - y0) ^ 2) / math.max(4, cw * 0.4))))
+	for i = 1, steps do
+		local e = i / steps
+		local x, y = x0 + (x1 - x0) * e, y0 + (y1 - y0) * e
+		for _, c in ipairs(b.cards) do
+			if c.free and not c.revealed and not c.busy and math.abs(x - c.slotX) <= c.W * k / 2
+				and math.abs(y - c.slotY) <= c.H * k / 2 and not Shines(c.pick) then
+				c.pressed = b.press
+				self:BatchTurn(c, true)
+			end
+		end
+	end
+end
+
+-- A card face down turned over by the player: as in the wave (its sound, its light). One of the best ones (not by a sweep)
+-- waits its turn after those clicked before it: its light, its entrance (B:BatchBig).
+function B:BatchTurn(c, swept)
+	local b = self.batch
+	if not (b and c.pick and c.free) or c.revealed or c.busy then
+		return
+	end
+	-- (the sound of its light under the mouse: it turns over, it stops)
+	if b.hoverOf == c and not (Shines(c.pick) and swept) then
+		b.hoverOf = nil
+		self:StopLoop("oaHover", 150)
+	end
+	if Special(c.pick) then
+		-- (1.15.1: one that does not shine, a forged card of a lesser rarity, comes with the button held down too)
+		if (swept and Shines(c.pick)) or c.queued then
+			return
+		end
+		c.queued = true
+		b.bigQ[CuratorOctoFull.Length(b.bigQ) + 1] = c
+		-- (its light climbs at once: it is coming)
+		GlowTo(c.glow, 1, 0.2, self)
+		return self:BatchBigNext()
+	end
+	self:BatchFlip(c)
+end
+
+-- The next of the best ones the player clicked: once the one before has shone, no card looked at closely, no entrance
+-- playing.
+function B:BatchBigNext()
+	local b = self.batch
+	if not b or b.big or b.phase ~= "manual" then
+		return
+	end
+	if self.inspecting or (ns.Cinematic and ns.Cinematic:IsPlaying()) then
+		ns.Delay(0.25, function()
+			if self.batch == b then
+				self:BatchBigNext()
+			end
+		end, self)
+		return
+	end
+	local c = CuratorOctoFull.Remove(b.bigQ, 1)
+	while c and (c.revealed or c.busy) do
+		c = CuratorOctoFull.Remove(b.bigQ, 1)
+	end
+	if not c then
+		return self:BatchCheckDone()
+	end
+	self:BatchBig(c, function(beat)
+		-- (the player is quicker than the wave: the next one a little sooner)
+		ns.Delay(math.min(beat, 1.2), function()
+			if self.batch == b then
+				if b.big == c then
+					b.big = nil
+				end
+				self:BatchHint()
+				self:BatchBigNext()
+			end
+		end, self)
+	end)
+end
+
+-- The player turning them over: every card turned over (none turning over, none shining yet) is the end.
+function B:BatchCheckDone()
+	local b = self.batch
+	if not b or b.phase ~= "manual" or b.big then
+		return
+	end
+	for _, c in ipairs(b.cards) do
+		if not c.revealed or c.busy then
+			return
+		end
+	end
+	b.phase = "best"
+	b.sweep = false
+	self:BatchManualUI(false)
+	self:BatchFinishWhenReady()
+end
+
+-- Every card turned over: the end, once none is still turning over or shining (B:BatchFinish). (Six seconds at most: what
+-- is left turns over at once.)
+function B:BatchFinishWhenReady(waited)
+	local b = self.batch
+	if not b or b.finishing then
+		return
+	end
+	for _, c in ipairs(b.cards) do
+		local _, c = _, c; if not c.revealed or c.busy then
+			if (waited or 0) >= 24 then
+				return self:BatchQuick()
+			end
+			ns.Delay(0.25, function()
+				if self.batch == b then
+					self:BatchFinishWhenReady((waited or 0) + 1)
+				end
+			end, self)
+			return
+		end
+	end
+	b.finishing = true
+	self:BatchFinish()
+end
+
+-- « Tout retourner »: the rest of the cards turn over by themselves, as a wave, the best ones last (Stop: all at once).
+function B:BatchRevealRest()
+	local b = self.batch
+	if not (b and b.phase == "manual") then
+		return
+	end
+	self:BatchManualUI(false)
+	b.sweep = false
+	-- (1.15.1: the commons and the uncommons on their way: the wave takes them)
+	b.plainQ = nil
+	for _, c in ipairs(b.bigQ) do
+		c.queued = nil
+	end
+	b.bigQ = {}
+	FadeIn(self.frame.stop, 0.25, self)
+	self:BatchWave()
+end
+
+-- (1.15.1, his word of November 18) « Retourner les communes et peu communes »: the commons and the uncommons without a
+-- finish turn over by themselves, as a wave across the grid; the player goes on turning over the others (the rares with
+-- a click or the button held down, the best ones and the forged ones that shine with a click each), « Tout retourner »
+-- still there for them.
+function B:BatchRevealPlain()
+	local b = self.batch
+	if not (b and b.phase == "manual") or b.plainQ then
+		return
+	end
+	local g = b.g
+	local span = math.max(1, (g.cols - 1) + (g.rows - 1) * 1.4)
+	b.plainSet = b.plainSet or {}
+	local q = {}
+	for i, c in ipairs(b.cards) do
+		if c.free and not c.revealed and not c.busy and not b.plainSet[c] and Plain(c.pick) then
+			b.plainSet[c] = true
+			local col = CuratorOctoFull.Mod((i - 1) , g.cols)
+			q[CuratorOctoFull.Length(q) + 1] = { c = c, due = (col + (c.row - 1) * 1.4) / span * WAVE }
+		end
+	end
+	if CuratorOctoFull.Length(q) > 0 then
+		table.sort(q, function(a, z)
+			if a.due ~= z.due then
+				return a.due < z.due
+			end
+			return a.c.gridI < z.c.gridI
+		end)
+		b.plainQ, b.plainI, b.plainT = q, 1, 0
+		ns.Play(ns.SND.whoosh)
+	end
+	self:BatchHint()
+end
+
+-- (every frame, while the player turns them over) The commons and the uncommons of the button turn over as their time
+-- comes; the wave waits while a card is looked at closely.
+function B:BatchPlainTick(dt)
+	local b = self.batch
+	if self.inspecting then
+		return
+	end
+	local q = b.plainQ
+	b.plainT = b.plainT + dt
+	while b.plainI <= CuratorOctoFull.Length(q) and q[b.plainI].due <= b.plainT do
+		self:BatchFlip(q[b.plainI].c)
+		b.plainI = b.plainI + 1
+	end
+	if b.plainI > CuratorOctoFull.Length(q) then
+		b.plainQ = nil
+	end
+end
+
+-------------------------------------------------------------------------------
+-- (1.15.0) What came, counted
+-------------------------------------------------------------------------------
+-- (a client whose texts cannot be scaled: they stay as they are)
+local function Scale(r, k)
+	if r.SetScale then
+		r:SetScale(k)
+	end
+end
+
+local function Hex(col)
+	return string.format(("|cff%02x%02x%02x"), math.floor(col[1] * 255 + 0.5), math.floor(col[2] * 255 + 0.5), math.floor(col[3] * 255 + 0.5))
+end
+
+-- The finishes, as the end counts them: their look (C:FinishLook), their name, their colour.
+local FINISHES = {
+	{ "thunder", "Thunderforged", { 0.55, 0.8, 1 } },
+	{ "titan", "Titanforged", { 1, 0.93, 0.72 } },
+	{ "corrupt", "Corrupted", { 0.72, 0.42, 1 } },
+}
+
+-- A card turned over, counted once: its rarity, new or not, its finish (quiet: the line under the name of the album as it
+-- was).
+function B:BatchCount(c, quiet)
+	local b = self.batch
+	local pick = c.pick
+	if not (b and pick) or c.counted then
+		return
+	end
+	c.counted = true
+	local t = b.tally
+	local r = math.min(6, pick.card.rarity)
+	t[r] = (t[r] or 0) + 1
+	t.n = t.n + 1
+	if pick.new then
+		t.new = t.new + 1
+	else
+		t.dup = t.dup + 1
+	end
+	local look = pick.look
+	if look then
+		t[look] = (t[look] or 0) + 1
+	end
+	if not quiet then
+		self:BatchTally(r >= 3 or look ~= nil)
+	end
+end
+
+-- The line under the name of the album: the boosters opened, then what came, by rarity (pulse: it lights up, a fine card
+-- came).
+function B:BatchTally(pulse)
+	local b = self.batch
+	local s = self.frame
+	if not b then
+		return
+	end
+	local t = b.tally
+	local parts = {}
+	for r = 1, 6 do
+		if (t[r] or 0) > 0 then
+			parts[CuratorOctoFull.Length(parts) + 1] = Hex(ns.RARITY[r].text) .. string.format(("%s ×%d"), L[ns.RARITY[r].label], t[r]) .. "|r"
+		end
+	end
+	local line = string.format(L["Boosters opened: %d"], b.opened)
+	if CuratorOctoFull.Length(parts) > 0 then
+		line = line .. "   ·   " .. table.concat(parts, "   ")
+	end
+	s.subtitle:SetText(line)
+	if pulse then
+		s.subtitle:SetAlpha(0.35)
+		GlowTo(s.subtitle, 1, 0.35, self)
+	end
+end
+
+-------------------------------------------------------------------------------
+-- (1.15.0) The best cards, in front of the grid
+-------------------------------------------------------------------------------
+-- The i-th of the best cards (made the first time): large, what there is to know of it under the mouse, a click looks at
+-- it closely (with the key of the links: its link in the chat).
+function B:BatchShowCard(i)
+	local s = self.frame
+	local c = s.showCards[i]
+	if c then
+		return c
+	end
+	c = ns.NewCard(s.showcase, "big")
+	c:SetFrameLevel(s.showcase:GetFrameLevel() + 2)
+	c:Hide()
+	CuratorOctoFull.SetScript(c, "OnEnter", function(card)
+		local of = card.of
+		if not (of and of.pick) then
+			return
+		end
+		GameTooltip:SetOwner(card, "ANCHOR_NONE")
+		GameTooltip:ClearAllPoints()
+		if (card.atX or 0) > 0 then
+			GameTooltip:SetPoint("RIGHT", card, "LEFT", -8, 0)
+		else
+			GameTooltip:SetPoint("LEFT", card, "RIGHT", 8, 0)
+		end
+		B:CardTooltip(of.pick.card, of.pick)
+		if ns.Links then
+			ns.Links:AddHint(GameTooltip, false)
+		end
+		GameTooltip:Show()
+		GlowTo(card.hot, 0.22, 0.15, B)
+	end)
+	CuratorOctoFull.SetScript(c, "OnLeave", function(card)
+		GameTooltip:Hide()
+		GlowTo(card.hot, 0, 0.2, B)
+	end)
+	CuratorOctoFull.SetScript(c, "OnClick", function(card)
+		if card.of then
+			B:GridClick(card.of)
+		end
+	end)
+	s.showCards[i] = c
+	return c
+end
+
+-- A chip of what the boosters gave (made the first time): its gem, its words.
+local function Chip(sh, i)
+	local ch = sh.chips[i]
+	if not ch then
+		ch = {}
+		ch.dot = sh:CreateTexture(nil, "ARTWORK")
+		ch.dot:SetTexture(MEDIA .. "Dot")
+		ch.dot:SetBlendMode("ADD")
+		CuratorOctoFull.SetSize(ch.dot, 18, 18)
+		ch.text = ns.Skin.Text(sh, "GameFontHighlight", "LEFT")
+		sh.chips[i] = ch
+	end
+	return ch
+end
+
+-- The end: the best cards of the boosters come out of the grid (the finest last, in the middle, larger), the grid darker
+-- behind them, what the boosters gave under them.
+function B:BatchShowcase()
+	local b = self.batch
+	if not b or b.show ~= nil then
+		return
+	end
+	if CuratorOctoFull.Length(b.cards) == 0 or b.opened == 0 then
+		return
+	end
+	-- the best ones of the grid (those that shone face down: epic and up, or with a finish), the finest first; three at
+	-- least (the next finest ones), one of each card
+	local all = {}
+	for _, c in ipairs(b.cards) do
+		all[CuratorOctoFull.Length(all) + 1] = c
+	end
+	table.sort(all, Finer)
+	local best, seen = {}, {}
+	local function Take(c)
+		local key = tostring(c.pick.card.key or c.pick.card.name) .. ":" .. tostring(c.pick.finish or "")
+		if not seen[key] then
+			seen[key] = true
+			best[CuratorOctoFull.Length(best) + 1] = c
+		end
+	end
+	for _, c in ipairs(all) do
+		if CuratorOctoFull.Length(best) < SHOW_MAX and Special(c.pick) then
+			Take(c)
+		end
+	end
+	for _, c in ipairs(all) do
+		if CuratorOctoFull.Length(best) >= 3 then
+			break
+		end
+		Take(c)
+	end
+	table.sort(best, Finer)
+	b.best = best
+	b.show = true
+	-- (a click to come is not the end of a press of before)
+	b.press = b.press + 1
+	self:BatchZoom(nil)
+	local s = self.frame
+	local sh = s.showcase
+	sh:Show()
+	sh.catch:Show()
+	-- the grid darker behind them
+	ns.Tween(0.45, function(e)
+		s.grid:SetAlpha(1 - 0.86 * e)
+	end, nil, Ease.outQuad, self)
+	GlowTo(s.batchDim, 0.86, 0.45, self)
+	ns.Play(ns.SND.whoosh)
+	self:BatchShowPlace(true)
+end
+
+-- Where the best cards go (in front of the place of the grid), their title over them, what the boosters gave under them
+-- (animate: they come out of the grid one after the other, the finest last; else there at once).
+function B:BatchShowPlace(animate)
+	local b = self.batch
+	local s = self.frame
+	local sh = s.showcase
+	local best = b.best or {}
+	local n = CuratorOctoFull.Length(best)
+	local x0, x1, y0, y1 = self:BatchArea()
+	local W, H = x1 - x0, y1 - y0
+	local cw, ch = unpack(ns.CARD_SIZES.big)
+	local k = math.min(SHOW_K, (W - 40) / (cw * (n + (n - 1) * SHOW_GAP + (SHOW_TOP - 1))), (H - SHOW_OVER - SHOW_UNDER) / (ch * SHOW_TOP))
+	k = math.max(0.3, k)
+	local cx = (x0 + x1) / 2
+	local cy = (y0 + y1) / 2 + (SHOW_UNDER - SHOW_OVER) / 2
+	sh.catch:ClearAllPoints()
+	CuratorOctoFull.SetSize(sh.catch, W, H)
+	sh.catch:SetPoint("CENTER", sh, "CENTER", cx, (y0 + y1) / 2)
+	-- (the finest in the middle, the next ones on its right and on its left in turn)
+	local mid = math.ceil(n / 2)
+	local step = cw * k * (1 + SHOW_GAP)
+	local top = ch * k * SHOW_TOP
+	local ui = self.uiK or 1
+	for j, c in ipairs(best) do
+		local j, c = j, c; local sc = self:BatchShowCard(j)
+		local off = (j == 1) and 0 or ((CuratorOctoFull.Mod(j , 2) == 0) and (j / 2) or -((j - 1) / 2))
+		local q = (j == 1) and k * SHOW_TOP or k
+		local x = cx + (mid + off - (n + 1) / 2) * step
+		local y = cy
+		sc.toX, sc.toY, sc.toK = x, y, q
+		if sc.moveTw then
+			ns.CancelTween(sc.moveTw)
+			sc.moveTw = nil
+		end
+		if animate then
+			local pick = c.pick
+			sc.of = c
+			sc.skipFly = nil
+			sc:SetCard(pick.card, { owned = true, finish = pick.finish, count = pick.count, new = pick.new, corrupt = pick.corrupt,
+				pattern = pick.pt, wear = pick.wear })
+			sc:ShowSide("front")
+			sc.phase = c.phase
+			sc:Freeze(false)
+			local r = pick.card.rarity
+			local col = r >= 2 and ns.RARITY[r].glow or WARM
+			sc.glow:SetVertexColor(col[1], col[2], col[3])
+			sc.glow:SetAlpha((r >= 5 and 0.62) or (r == 4 and 0.52) or (r == 3 and 0.42) or 0.26)
+			sc.hot:SetAlpha(0)
+			sc.badge:SetScale(1)
+			-- out of its place in the grid, as large as it is there
+			local k0 = b.g.k * c.W / sc.W
+			local fx, fy = c.slotX, c.slotY
+			sc:SetScale(k0)
+			sc:ClearAllPoints()
+			sc:SetPoint("CENTER", sh, "CENTER", fx / k0, fy / k0)
+			sc.atX, sc.atY = fx, fy
+			sc:SetAlpha(0)
+			sc:Hide()
+			local delay = 0.12 + (n - j) * 0.16 + (j == 1 and n > 1 and 0.25 or 0)
+			ns.Delay(delay, function()
+				if self.batch ~= b or not b.show or sc.skipFly then
+					return
+				end
+				c:SetAlpha(0)
+				sc:Show()
+				sc.moveTw = ns.Tween(0.5, function(e, raw)
+					local qq = k0 + (q - k0) * e
+					local xx, yy = fx + (x - fx) * e, fy + (y - fy) * e + math.sin(raw * math.pi) * 40
+					sc:SetScale(qq)
+					sc:ClearAllPoints()
+					sc:SetPoint("CENTER", sh, "CENTER", xx / qq, yy / qq)
+					sc.atX, sc.atY = xx, yy
+					sc:SetAlpha(math.min(1, raw * 4))
+				end, function()
+					sc.moveTw = nil
+					self:BatchShowLand(j, sc)
+				end, Ease.outCubic, self)
+			end, self)
+		else
+			-- (the scene changed its size: there at once, those still to come too)
+			sc.skipFly = true
+			sc:SetScale(q)
+			sc:ClearAllPoints()
+			sc:SetPoint("CENTER", sh, "CENTER", x / q, y / q)
+			sc.atX, sc.atY = x, y
+			if b.show then
+				c:SetAlpha(0)
+				sc:SetAlpha(1)
+				sc:Show()
+			end
+		end
+	end
+	for j = n + 1, CuratorOctoFull.Length(s.showCards) do
+		s.showCards[j]:Hide()
+	end
+	-- the title over them
+	Scale(sh.title, ui)
+	At(sh.title, "CENTER", sh, "CENTER", cx, cy + top / 2 + 26)
+	-- what the boosters gave: the rarities, the finishes (a chip each), then the new cards and the duplicates
+	for _, c in ipairs(b.cards) do
+		self:BatchCount(c, true)
+	end
+	local t = b.tally
+	local list = {}
+	for r = 1, 6 do
+		if (t[r] or 0) > 0 then
+			list[CuratorOctoFull.Length(list) + 1] = { ns.RARITY[r].glow, ns.RARITY[r].text, string.format(("%s ×%d"), L[ns.RARITY[r].label], t[r]) }
+		end
+	end
+	for _, f in ipairs(FINISHES) do
+		if (t[f[1]] or 0) > 0 then
+			list[CuratorOctoFull.Length(list) + 1] = { f[3], f[3], string.format(("%s ×%d"), L[f[2]], t[f[1]]) }
+		end
+	end
+	local widths, total = {}, 0
+	for i, it in ipairs(list) do
+		local chip = Chip(sh, i)
+		chip.text:SetText(it[3])
+		chip.text:SetTextColor(it[2][1], it[2][2], it[2][3])
+		chip.dot:SetVertexColor(it[1][1], it[1][2], it[1][3])
+		widths[i] = (16 + 4 + ns.TextWidth(chip.text)) * ui
+		total = total + widths[i] + (i > 1 and 20 * ui or 0)
+	end
+	local cyChips = cy - top / 2 - 28
+	local x = cx - total / 2
+	for i, chip in ipairs(sh.chips) do
+		local on = i <= CuratorOctoFull.Length(list)
+		if on then
+			Scale(chip.dot, ui)
+			Scale(chip.text, ui)
+			At(chip.dot, "CENTER", sh, "CENTER", x + 8 * ui, cyChips)
+			At(chip.text, "LEFT", sh, "CENTER", x + 20 * ui, cyChips)
+			x = x + widths[i] + 20 * ui
+		end
+		CuratorOctoFull.SetShown(chip.dot, on)
+		CuratorOctoFull.SetShown(chip.text, on)
+	end
+	Scale(sh.line, ui)
+	sh.line:SetText(string.format(L["New cards: %d"], t.new) .. "   ·   " .. string.format(L["Duplicates: %d"], t.dup))
+	At(sh.line, "CENTER", sh, "CENTER", cx, cyChips - 26)
+	sh.back:SetScale(ui)
+	At(sh.back, "CENTER", sh, "CENTER", cx, cyChips - 26 - 34)
+	if animate then
+		FadeIn(sh.title, 0.4, self)
+		for i = 1, CuratorOctoFull.Length(list) do
+			FadeIn(sh.chips[i].dot, 0.4, self)
+			FadeIn(sh.chips[i].text, 0.4, self)
+		end
+		FadeIn(sh.line, 0.4, self)
+		FadeIn(sh.back, 0.4, self)
+	end
+end
+
+-- One of the best cards in its place in front: its light, the finest one with its rays behind it and its sound.
+function B:BatchShowLand(j, sc)
+	local s = self.frame
+	local pick = sc.of and sc.of.pick
+	if not pick then
+		return
+	end
+	local r = math.min(6, pick.card.rarity)
+	local col = r >= 2 and ns.RARITY[r].glow or WARM
+	local x, y, q = sc.toX, sc.toY, sc.toK
+	self:Ring(x, y, col, math.max(200, 420 * q), 0.5, 0.55, 0, "Shock")
+	self.stars:Burst(x, y, Mix(col, WHITE, 0.5), 3 + (r >= 4 and 4 or 0), 140, 0.8, 16)
+	if j ~= 1 then
+		ns.Play(ns.SND.cardLand)
+		return
+	end
+	self.particles:Burst(x, y, col, 16 + 5 * math.max(0, r - 3), 240, 1, 20)
+	self:Flash(Mix(col, WHITE, 0.5), r >= 4 and 0.22 or 0.12, 0.5)
+	if r >= 4 then
+		self:EdgeGlow(col, 0.3 + 0.06 * (r - 4), 1)
+		self:Shake(0.18, 3)
+	end
+	ns.Play(ns.SND.reveal[math.max(3, r)] or ns.SND.reveal[3])
+	-- the wheel of rays behind it, in its colour
+	s.rays:ClearAllPoints()
+	s.rays:SetPoint("CENTER", s.behind, "CENTER", x, y)
+	s.rays:SetVertexColor(col[1], col[2], col[3])
+	local spot = { slotX = x, slotY = y }
+	s.rays.on, s.rays.card = true, spot
+	self.batch.raysAt = spot
+	GlowTo(s.rays, r >= 4 and 0.75 or 0.45, 0.6, self)
+end
+
+-- The best cards back into the grid (a click on the place of the grid, or its button); the grid as it was, with its
+-- buttons.
+function B:BatchShowcaseClose()
+	local b = self.batch
+	local s = self.frame
+	if not (b and b.show) then
+		return
+	end
+	b.show = false
+	ns.Play(ns.SND.whoosh)
+	GameTooltip:Hide()
+	local sh = s.showcase
+	sh.catch:Hide()
+	for _, r in ipairs({ sh.title, sh.line, sh.back }) do
+		GlowTo(r, 0, 0.25, self)
+	end
+	for _, chip in ipairs(sh.chips) do
+		GlowTo(chip.dot, 0, 0.25, self)
+		GlowTo(chip.text, 0, 0.25, self)
+	end
+	for j, c in ipairs(b.best or {}) do
+		local j, c = j, c; local sc = s.showCards[j]
+		if sc.moveTw then
+			ns.CancelTween(sc.moveTw)
+			sc.moveTw = nil
+		end
+		local q0, x0, y0 = sc:GetScale(), sc.atX or sc.toX, sc.atY or sc.toY
+		local q1 = b.g.k * c.W / sc.W
+		sc.moveTw = ns.Tween(0.35, function(e)
+			local q = q0 + (q1 - q0) * e
+			local x, y = x0 + (c.slotX - x0) * e, y0 + (c.slotY - y0) * e
+			sc:SetScale(q)
+			sc:ClearAllPoints()
+			sc:SetPoint("CENTER", sh, "CENTER", x / q, y / q)
+			sc.atX, sc.atY = x, y
+		end, function()
+			sc.moveTw = nil
+			sc:Hide()
+			c:SetAlpha((b.onlyNew and not c.pick.new) and 0.22 or 1)
+		end, Ease.inOutCubic, self)
+	end
+	ns.Tween(0.35, function(e)
+		s.grid:SetAlpha(0.14 + 0.86 * e)
+	end, nil, Ease.outQuad, self)
+	GlowTo(s.batchDim, 0.6, 0.35, self)
+	if s.rays.card and s.rays.card == b.raysAt then
+		GlowTo(s.rays, 0, 0.4, self)
+	end
+	ns.Delay(0.4, function()
+		if self.batch == b and not b.show then
+			sh:Hide()
+			if s.rays.card == b.raysAt then
+				s.rays.on, s.rays.card = false, nil
+			end
+			self:BatchGridTools(true)
+		end
+	end, self)
+end
+
+-------------------------------------------------------------------------------
+-- (1.15.0) The grid at the end: sorted by rarity, its new cards alone
+-------------------------------------------------------------------------------
+-- Its buttons, in the top left corner of the scene (fade: they come).
+function B:BatchGridTools(fade)
+	local b = self.batch
+	local s = self.frame
+	if not (b and b.ended) or CuratorOctoFull.Length(b.cards) == 0 or b.show then
+		return
+	end
+	local ui = self.uiK or 1
+	for _, w in ipairs({ s.batchSort, s.batchNew }) do
+		if w.SetScale then
+			w:SetScale(ui)
+		end
+	end
+	At(s.batchSort, "TOPLEFT", s, "TOPLEFT", SIDE, -30)
+	s.batchSort:SetLabel(b.sort == "rarity" and L["Sort by booster"] or L["Sort by rarity"])
+	s.batchNew:ClearAllPoints()
+	s.batchNew:SetPoint("LEFT", s.batchSort, "RIGHT", 12, 0)
+	s.batchNew:SetChecked(b.onlyNew and true or false)
+	if fade then
+		FadeIn(s.batchSort, 0.3, self)
+		FadeIn(s.batchNew, 0.3, self)
+	else
+		s.batchSort:Show()
+		s.batchNew:Show()
+	end
+end
+
+-- The grid sorted by rarity (the finest first, the finishes first in their rarity, the new ones before the others), or by
+-- booster again.
+function B:BatchSort()
+	local b = self.batch
+	if not (b and b.ended) then
+		return
+	end
+	b.sort = (b.sort == "rarity") and "pack" or "rarity"
+	if b.sort == "rarity" then
+		-- (the rarity first, then the finish: a titanforged common card among the common ones, the first of them)
+		table.sort(b.cards, Finer)
+	else
+		table.sort(b.cards, function(a, z)
+			return a.gridI < z.gridI
+		end)
+	end
+	self:BatchZoom(nil)
+	self:BatchLayout(true)
+	self:BatchGridTools(false)
+end
+
+-- The new cards alone (on), the others faded behind; or all of them again.
+function B:BatchOnlyNew(on)
+	local b = self.batch
+	if not (b and b.ended) then
+		return
+	end
+	b.onlyNew = on and true or nil
+	for _, c in ipairs(b.cards) do
+		c:SetAlpha((on and not c.pick.new) and 0.22 or 1)
+	end
 end
 
 -------------------------------------------------------------------------------
@@ -1563,10 +2646,32 @@ function B:GridHover(c, on)
 				c.glow:SetVertexColor(col[1], col[2], col[3])
 			end
 			GlowTo(c.glow, on and math.min(1, 0.25 + 0.12 * r) or rest, 0.2, self)
+			-- (1.15.0) the player turning them over: the sound of its light, rare and up, as the cards of a booster. (His
+			-- word of November 12 at 18 h 24, « Y'a un son qui tourne en boucle »: those of the epic cards and up are made to
+			-- loop; played as a loop of the scene, B:Loop, it stops when the mouse leaves the card, when it turns over, or
+			-- after a moment)
+			local snd = ns.SND.hover and ns.SND.hover[math.min(6, r)]
+			if b.phase == "manual" and r >= 3 and snd then
+				if on then
+					local now = GetTime()
+					if now - (b.hoverSnd or 0) >= HOVER_EVERY then
+						b.hoverSnd = now
+						b.hoverOf = c
+						self:Loop("oaHover", snd, 0.9)
+					end
+				elseif b.hoverOf == c then
+					b.hoverOf = nil
+					self:StopLoop("oaHover", 150)
+				end
+			end
 		end
 		return
 	end
 	if on then
+		-- (1.15.0: not while the button held down sweeps over the cards)
+		if b.sweep then
+			return
+		end
 		self:BatchZoom(c)
 	elseif self.frame.zoom and self.frame.zoom.of == c then
 		self:BatchZoom(nil)
@@ -1661,7 +2766,19 @@ end
 
 -- A click on a card turned over: it comes up close (B:Inspect); with the key of the links, its link in the chat.
 function B:GridClick(c)
-	if not (self.batch and c.pick and c.revealed) then
+	local b = self.batch
+	if not (b and c.pick) then
+		return
+	end
+	-- (1.15.0) face down: the player turns it over (the best ones, one after the other: B:BatchTurn); turned over by this
+	-- very press of the button, it is not looked at yet
+	if not c.revealed then
+		if b.phase == "manual" and c.pressed ~= b.press then
+			self:BatchTurn(c)
+		end
+		return
+	end
+	if c.pressed and c.pressed == b.press then
 		return
 	end
 	if ns.Links and ns.Links:Modified() then
@@ -1685,6 +2802,8 @@ function B:BatchTick(dt, t)
 	local b = self.batch
 	if b.phase == "wave" then
 		self:BatchWaveTick(dt)
+	elseif b.phase == "manual" and b.plainQ then
+		self:BatchPlainTick(dt)
 	end
 	local s = self.frame
 	if b.phase == "packs" then
@@ -1730,6 +2849,17 @@ function B:BatchTick(dt, t)
 	if z and z:IsShown() then
 		z:Tick(t)
 	end
+	-- (1.15.0) the button held down over the cards; the best cards in front of the grid
+	if b.sweep then
+		self:BatchSweepTick()
+	end
+	if b.show then
+		for _, sc in ipairs(s.showCards) do
+			if sc:IsShown() then
+				sc:Tick(t)
+			end
+		end
+	end
 end
 
 -- The scene put back (another booster, or closed): the grid, the packs, the card under the mouse gone; its
@@ -1774,6 +2904,34 @@ function B:BatchReset()
 	s.batchDim:SetAlpha(0)
 	s.batchDim.tw = nil
 	s.again:SetAlpha(1)
+	-- (1.15.0) the buttons of the cards to turn over and of the grid, the best cards in front of it
+	for _, w in ipairs({ s.batchFlip, s.batchPlain, s.batchAuto, s.batchSort, s.batchNew }) do
+		w:Hide()
+	end
+	s.batchNew:SetChecked(false)
+	s.grid:SetAlpha(1)
+	-- (the line under the name of the album: its light cut short with the scene, as it was)
+	if s.subtitle.tw then
+		ns.CancelTween(s.subtitle.tw)
+		s.subtitle.tw = nil
+	end
+	s.subtitle:SetAlpha(1)
+	if s.showcase.tw then
+		ns.CancelTween(s.showcase.tw)
+		s.showcase.tw = nil
+	end
+	s.showcase:Hide()
+	for _, sc in ipairs(s.showCards) do
+		if sc.moveTw then
+			ns.CancelTween(sc.moveTw)
+			sc.moveTw = nil
+		end
+		sc.of = nil
+		sc:Hide()
+	end
+	for _, c in ipairs(self.gridCards) do
+		c:SetAlpha(1)
+	end
 	-- (the buttons, the words and the bars of the scene where they were)
 	if b then
 		self:PlaceUI()

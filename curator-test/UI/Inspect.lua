@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 local L = setmetatable({}, { __index = function(_, k) return ns.L[k] end })
 local MEDIA = ns.MEDIA
@@ -37,11 +38,19 @@ I.Nearest = Nearest
 -- card: a card of UI/Card.lua (1.14.0: or of a case, UI/CrateCard.lua). holder: the frame it sits in, scaled for the
 -- zoom (anchored without an offset, so that it stays where it is). opts: zoom = { least, most, at first }; lean =
 -- false: it does not lean toward the mouse (a card of a case: flat at rest, all that moves on it alive).
+-- (1.15.0, his word: a card looked at as closely as one wants) opts.deep: the wheel brings it closer toward the point
+-- under the mouse, as far as its most; the left button held moves it, the right one turns it (a right click turns it
+-- over); a double click: the whole card again, in its place (I:Whole). The holder then moves in the frame it was
+-- anchored to (its spot).
 function I:Attach(card, holder, opts)
 	opts = opts or {}
 	local z = opts.zoom or { 0.8, 1.6, 1 }
 	local t = { yaw = 0, pitch = 0, vy = 0, hy = 0, hp = 0, zoom = z[3] or 1, zoomTo = z[3] or 1, min = z[1], max = z[2], holder = holder,
 		lean = opts.lean ~= false }
+	if opts.deep then
+		local _, spot = holder:GetPoint(1)
+		t.deep, t.spot, t.px, t.py, t.pxTo, t.pyTo = true, spot or holder:GetParent(), 0, 0, 0, 0
+	end
 	card.turn = t
 	-- (its creature turns with it: framed whatever its facing)
 	card.spin = true
@@ -61,33 +70,127 @@ function I:Attach(card, holder, opts)
 		card:RegisterForClicks()
 	end
 	CuratorOctoFull.SetScript(card, "OnMouseDown", function(_, button)
-		if button ~= "LeftButton" then
-			return
-		end
-		local x, y = GetCursorPosition()
-		t.dragging, t.lx, t.ly, t.moved, t.target, t.vy = true, x, y, 0, nil, 0
+		I:Grab(card, button)
 	end)
 	CuratorOctoFull.SetScript(card, "OnMouseUp", function(_, button)
-		if button ~= "LeftButton" or not t.dragging then
-			return
-		end
-		t.dragging = false
-		if t.moved <= CLICK and not card.live3D then
-			-- a click: it turns over
-			t.vy = 0
-			t.target = Nearest(t.yaw) + math.pi
-			ns.Play(ns.SND.cardFlip)
-		end
+		I:Release(card, button)
 	end)
 	return t
 end
 
--- Closer (delta > 0) or farther.
+-- A button pressed on the card (or, deep, anywhere around it: its scene asks): it is taken in the hand to be turned
+-- (deep: the left button moves it; a double click shows it whole).
+function I:Grab(card, button)
+	local t = card and card.turn
+	if not t then
+		return
+	end
+	local x, y = GetCursorPosition()
+	if t.deep then
+		if button == "LeftButton" then
+			local now = GetTime()
+			if t.downAt and now - t.downAt < 0.32 then
+				t.downAt = nil
+				self:Whole(card)
+				return
+			end
+			t.downAt = now
+			t.panning, t.lx, t.ly, t.moved, t.anchor = true, x, y, 0, nil
+			return
+		elseif button ~= "RightButton" then
+			return
+		end
+	elseif button ~= "LeftButton" then
+		return
+	end
+	t.dragging, t.lx, t.ly, t.moved, t.target, t.vy, t.button = true, x, y, 0, nil, 0, button
+end
+
+function I:Release(card, button)
+	local t = card and card.turn
+	if not t then
+		return
+	end
+	if t.panning and button == "LeftButton" then
+		t.panning = false
+		return
+	end
+	if not t.dragging or button ~= (t.button or "LeftButton") then
+		return
+	end
+	t.dragging = false
+	if t.moved <= CLICK and not card.live3D then
+		-- a click: it turns over
+		self:Flip(card)
+	end
+end
+
+-- It turns over, eased.
+function I:Flip(card)
+	local t = card and card.turn
+	if not t then
+		return
+	end
+	t.vy = 0
+	t.target = Nearest(t.target or t.yaw) + math.pi
+	ns.Play(ns.SND.cardFlip)
+end
+
+-- (1.15.0) The whole card again, in its place (deep).
+function I:Whole(card)
+	local t = card and card.turn
+	if not t then
+		return
+	end
+	t.zoomTo, t.anchor, t.pxTo, t.pyTo = 1, nil, 0, 0
+	t.whole = true
+end
+
+-- Where the mouse is in the frame the holder moves in (points from its middle), deep.
+local function CursorIn(t)
+	local spot = t.spot
+	if not spot then
+		return 0, 0
+	end
+	local s = CuratorOctoFull.GetEffectiveScale(spot)
+	local cx, cy = spot:GetCenter()
+	if not (s and s > 0 and cx and cy) then
+		return 0, 0
+	end
+	local x, y = GetCursorPosition()
+	return x / s - cx, y / s - cy
+end
+
+-- Closer (delta > 0) or farther (deep: toward the point under the mouse, a notch a little larger).
 function I:Zoom(card, delta)
 	local t = card.turn
-	if t then
-		t.zoomTo = math.max(t.min, math.min(t.max, t.zoomTo * ((delta > 0) and 1.12 or (1 / 1.12))))
+	if not t then
+		return
 	end
+	local step = t.deep and 1.2 or 1.12
+	local to = math.max(t.min, math.min(t.max, t.zoomTo * ((delta > 0) and step or (1 / step))))
+	if t.deep then
+		if to <= 1.0001 then
+			-- (back to the whole card: in its place)
+			t.zoomTo, t.anchor, t.pxTo, t.pyTo = to, nil, 0, 0
+			t.whole = true
+			return
+		end
+		local mx, my = CursorIn(t)
+		t.anchor = { mx, my, (mx - t.px) / t.zoom, (my - t.py) / t.zoom }
+		t.whole = nil
+	end
+	t.zoomTo = to
+end
+
+-- (deep) The holder where its move puts it, the card never further from the middle than its half.
+local function Place(card, t)
+	local wx = (card.W or 200) * t.zoom * 0.5
+	local wy = (card.H or 280) * t.zoom * 0.5
+	t.px = math.max(-wx, math.min(wx, t.px))
+	t.py = math.max(-wy, math.min(wy, t.py))
+	t.holder:ClearAllPoints()
+	t.holder:SetPoint("CENTER", t.spot, "CENTER", t.px / t.zoom, t.py / t.zoom)
 end
 
 -- The card as it is turned, tilted and leaning: in 3D, or squeezed (a client that cannot draw it so).
@@ -138,6 +241,10 @@ function I:Reset(card, yaw, zoom)
 		t.zoom, t.zoomTo = zoom, zoom
 	end
 	t.holder:SetScale(t.zoom)
+	if t.deep then
+		t.px, t.py, t.pxTo, t.pyTo, t.anchor, t.panning, t.whole, t.downAt = 0, 0, 0, 0, nil, false, nil, nil
+		Place(card, t)
+	end
 	t.side = nil
 	card.turnFacing = 0.4
 	Pose(card, t)
@@ -172,6 +279,47 @@ function I:Update(card, elapsed)
 		card:Freeze(false)
 		Pose(card, t)
 		return
+	end
+	-- (1.15.0, deep: moved by the hand, brought closer toward a point kept under the mouse, or back in its place)
+	if t.deep then
+		if t.panning then
+			local x, y = GetCursorPosition()
+			local k = CuratorOctoFull.GetEffectiveScale(t.spot)
+			if not k or k <= 0 then
+				k = 1
+			end
+			local dx, dy = (x - t.lx) / k, (y - t.ly) / k
+			t.lx, t.ly = x, y
+			t.moved = (t.moved or 0) + math.abs(dx) + math.abs(dy)
+			if t.moved > CLICK then
+				t.downAt = nil
+			end
+			t.px, t.py, t.anchor, t.whole = t.px + dx, t.py + dy, nil, nil
+		end
+		local moved = false
+		if math.abs(t.zoomTo - t.zoom) > 0.0005 then
+			t.zoom = t.zoom + (t.zoomTo - t.zoom) * math.min(1, elapsed * 12)
+			t.holder:SetScale(t.zoom)
+			moved = true
+		end
+		local a = t.anchor
+		if a then
+			t.px, t.py = a[1] - a[3] * t.zoom, a[2] - a[4] * t.zoom
+			moved = true
+			if math.abs(t.zoomTo - t.zoom) <= 0.0005 then
+				t.anchor = nil
+			end
+		elseif t.whole then
+			local e = math.min(1, elapsed * 12)
+			t.px, t.py = t.px + (0 - t.px) * e, t.py + (0 - t.py) * e
+			moved = true
+			if math.abs(t.px) < 0.3 and math.abs(t.py) < 0.3 and math.abs(t.zoomTo - t.zoom) <= 0.0005 then
+				t.px, t.py, t.whole = 0, 0, nil
+			end
+		end
+		if moved or t.panning then
+			Place(card, t)
+		end
 	end
 	if t.dragging then
 		local x, y = GetCursorPosition()
@@ -220,7 +368,7 @@ function I:Update(card, elapsed)
 		ns.Play(ns.SND.cardFlip)
 	end
 	t.side = side
-	if math.abs(t.zoomTo - t.zoom) > 0.0005 then
+	if not t.deep and math.abs(t.zoomTo - t.zoom) > 0.0005 then
 		t.zoom = t.zoom + (t.zoomTo - t.zoom) * math.min(1, elapsed * 10)
 		t.holder:SetScale(t.zoom)
 	end
@@ -380,10 +528,9 @@ function B:BuildInspect()
 	card:SetPoint("CENTER", o.holder, "CENTER")
 	o.card = card
 	ns.Inspect:Attach(card, o.holder, { zoom = { 0.8, 1.7, 1.1 } })
+	-- (1.15.0, his word: brought closer only when inspected, ns.Viewer; the wheel stops here, the scene under it keeps its size)
 	o:EnableMouseWheel(true)
-	CuratorOctoFull.SetScript(o, "OnMouseWheel", function(_, delta)
-		ns.Inspect:Zoom(card, delta)
-	end)
+	CuratorOctoFull.SetScript(o, "OnMouseWheel", function() end)
 	-- Escape: back to the cards, not out of the scene (when the client lets the key stop there)
 	CuratorOctoFull.SetScript(o, "OnKeyDown", function(self, key)
 		local mine = key == "ESCAPE"
@@ -459,13 +606,22 @@ function B:BuildInspect()
 	o.hintSpot:SetPoint("CENTER", o, "CENTER", 0, -300)
 	o.hint = S.Text(o, "GameFontDisable")
 	o.hint:SetPoint("CENTER", o.hintSpot, "CENTER")
-	o.hint:SetText(L["Drag to turn the card · Mouse wheel to zoom"])
+	o.hint:SetText(L["Drag to turn the card"])
 	-- (1 November: back to the cards, the one way; the cross of its corner no more)
 	o.back = S.Button(o, L["Back"], 150, 26)
 	o.back:SetPoint("TOP", o.hint, "BOTTOM", 0, -10)
 	o.back:SetFrameLevel(o:GetFrameLevel() + 30)
 	CuratorOctoFull.SetScript(o.back, "OnClick", function()
 		B:CloseInspect()
+	end)
+	-- (1.15.0, his word: Inspect, the card alone on the screen, as close as one wants: ns.Viewer)
+	o.deep = S.Button(o, L["Inspect"], 150, 26)
+	o.deep:SetPoint("RIGHT", o.back, "LEFT", -12, 0)
+	o.deep:SetFrameLevel(o:GetFrameLevel() + 30)
+	CuratorOctoFull.SetScript(o.deep, "OnClick", function()
+		if ns.Viewer then
+			ns.Viewer:OpenFrom(card)
+		end
 	end)
 	o.close:Hide()
 
@@ -634,4 +790,319 @@ function B:CloseInspect(quick)
 	ns.Tween(0.15, function(e)
 		o:SetAlpha(from * (1 - e))
 	end, gone, Ease.outQuad, o)
+end
+
+-------------------------------------------------------------------------------
+-- (1.15.0, his word) Inspect: any card (of an album, of a case; a copy of mine or of another player's, one shown in the
+-- chat) alone in the middle of the screen, on the room of the cases in the dark and the blur; the wheel brings it as
+-- close as one wants toward the point under the mouse, the left button held moves it, the right one turns it (a right
+-- click turns it over), a double click shows it whole again. Back, or Escape: it goes. The windows of the cards bring
+-- them closer no more (UI/Album.lua, UI/CaseDetail.lua, the scene of the boosters): this is where a card is looked at
+-- closely. ns.Viewer:Open({ card, opts } or { pick, back, slab }, words: name, line, extra).
+-------------------------------------------------------------------------------
+local V = {}
+ns.Viewer = V
+V.FIT = 0.72   -- the card at first: this part of the height of the screen
+V.MOST = 5     -- as close as this at most (times the card at first)
+
+local function VText(parent, size, flags)
+	local fs = parent:CreateFontString(nil, "OVERLAY")
+	ns.SetFont(fs, size, flags)
+	fs:SetShadowOffset(1, -1)
+	fs:SetShadowColor(0, 0, 0, 1)
+	return fs
+end
+
+function V:Build()
+	if self.frame then
+		return self.frame
+	end
+	local f = CreateFrame("Frame", "CuratorViewer", UIParent)
+	f:SetAllPoints(UIParent)
+	f:SetFrameStrata("FULLSCREEN_DIALOG")
+	f:SetFrameLevel(3000)
+	f:SetToplevel(true)
+	f:EnableMouse(true)
+	f:EnableMouseWheel(true)
+	f:Hide()
+	tinsert(UISpecialFrames, "CuratorViewer")
+	self.frame = f
+	-- the room of the cases, in the blur, darker, its edges in the shade; the light of the card behind it
+	f.room = f:CreateTexture(nil, "BACKGROUND", nil, -8)
+	f.room:SetAllPoints()
+	f.room:SetTexture(MEDIA .. "CrateRoom")
+	f.dim = f:CreateTexture(nil, "BACKGROUND", nil, -7)
+	f.dim:SetAllPoints()
+	CuratorOctoFull.ColorTexture(f.dim, 0, 0, 0, 0.6)
+	f.vig = f:CreateTexture(nil, "BACKGROUND", nil, -6)
+	f.vig:SetAllPoints()
+	f.vig:SetTexture(MEDIA .. "Vignette")
+	f.vig:SetVertexColor(0, 0, 0, 1)
+	f.glow = f:CreateTexture(nil, "BORDER")
+	f.glow:SetTexture(MEDIA .. "Glow")
+	f.glow:SetBlendMode("ADD")
+	f.rays = f:CreateTexture(nil, "BORDER", nil, 1)
+	f.rays:SetTexture(MEDIA .. "Rays")
+	f.rays:SetBlendMode("ADD")
+	-- where the card is: a frame scaled so that it fills the screen as it should, the holder moved and brought closer in it
+	f.spot = CreateFrame("Frame", nil, f)
+	CuratorOctoFull.SetSize(f.spot, 1, 1)
+	f.spot:SetPoint("CENTER", f, "CENTER", 0, 6)
+	f.holder = CreateFrame("Frame", nil, f.spot)
+	CuratorOctoFull.SetSize(f.holder, 1, 1)
+	f.holder:SetPoint("CENTER", f.spot, "CENTER")
+	f.glow:SetPoint("CENTER", f.spot, "CENTER")
+	f.rays:SetPoint("CENTER", f.spot, "CENTER")
+	-- its words at the top, the way to use it and the buttons at the foot
+	local top = CreateFrame("Frame", nil, f)
+	top:SetAllPoints()
+	top:SetFrameLevel(f:GetFrameLevel() + 60)
+	f.words = top
+	f.name = VText(top, 24, "OUTLINE")
+	f.name:SetPoint("TOP", f, "TOP", 0, -26)
+	f.line = VText(top, 14, "OUTLINE")
+	f.line:SetPoint("TOP", f.name, "BOTTOM", 0, -6)
+	f.extra = VText(top, 13, "OUTLINE")
+	f.extra:SetPoint("TOP", f.line, "BOTTOM", 0, -6)
+	f.hint = VText(top, 12)
+	f.hint:SetTextColor(0.66, 0.66, 0.7)
+	f.hint:SetText(L["Wheel: closer · Left button: move it · Right button: turn it · Double click: the whole card"])
+	-- (the buttons on a frame of their own: the words step aside as it comes closer, never them)
+	local bar = CreateFrame("Frame", nil, f)
+	bar:SetAllPoints()
+	bar:SetFrameLevel(f:GetFrameLevel() + 70)
+	bar:EnableMouse(false)
+	f.bar = bar
+	f.back = S.Button(bar, L["Back"], 150, 26)
+	f.back:SetPoint("BOTTOM", f, "BOTTOM", 0, 22)
+	CuratorOctoFull.SetScript(f.back, "OnClick", function()
+		V:Close()
+	end)
+	f.flip = S.Button(bar, L["Turn it over"], 150, 26)
+	f.flip:SetPoint("RIGHT", f.back, "LEFT", -12, 0)
+	CuratorOctoFull.SetScript(f.flip, "OnClick", function()
+		if V.card then
+			I:Flip(V.card)
+		end
+	end)
+	f.whole = S.Button(bar, L["The whole card"], 150, 26)
+	f.whole:SetPoint("LEFT", f.back, "RIGHT", 12, 0)
+	CuratorOctoFull.SetScript(f.whole, "OnClick", function()
+		if V.card then
+			I:Whole(V.card)
+		end
+	end)
+	f.hint:SetPoint("BOTTOM", f.back, "TOP", 0, 12)
+	-- the hand: on the whole screen (on the card, its own scripts say the same: I:Grab)
+	CuratorOctoFull.SetScript(f, "OnMouseDown", function(_, button)
+		I:Grab(V.card, button)
+	end)
+	CuratorOctoFull.SetScript(f, "OnMouseUp", function(_, button)
+		I:Release(V.card, button)
+	end)
+	CuratorOctoFull.SetScript(f, "OnMouseWheel", function(_, delta)
+		if V.card then
+			I:Zoom(V.card, delta)
+		end
+	end)
+	CuratorOctoFull.SetScript(f, "OnUpdate", function(_, elapsed)
+		V.t = (V.t or 0) + elapsed
+		local card = V.card
+		if not card then
+			return
+		end
+		I:Update(card, elapsed)
+		if card.Tick then
+			card:Tick(V.t)
+		end
+		CuratorOctoFull.SetRotation(f.rays, V.t * 0.06)
+		-- (brought close, its words step aside)
+		local z = card.turn and card.turn.zoom or 1
+		f.words:SetAlpha(1 - 0.75 * math.max(0, math.min(1, (z - 1.4) / 0.6)))
+	end)
+	CuratorOctoFull.SetScript(f, "OnHide", function()
+		local card = V.card
+		if card and card.turn then
+			card.turn.dragging, card.turn.panning = false, false
+		end
+		local done = V.onClose
+		V.onClose = nil
+		if done then
+			done()
+		end
+	end)
+	return f
+end
+
+-- Its card of a kind (made the first time): one of the boosters, or of a case.
+function V:Card(kind)
+	local f = self:Build()
+	if kind == "case" then
+		if not f.caseCard and ns.CrateCard then
+			local c = ns.CrateCard.New(f.holder, 300)
+			c:SetPoint("CENTER", f.holder, "CENTER")
+			c:SetFrameLevel(f:GetFrameLevel() + 10)
+			I:Attach(c, f.holder, { zoom = { 1, self.MOST, 1 }, lean = false, deep = true })
+			c:Hide()
+			f.caseCard = c
+		end
+		return f.caseCard
+	end
+	if not f.albumCard then
+		local c = ns.NewCard(f.holder, "huge")
+		c:SetPoint("CENTER", f.holder, "CENTER")
+		c:SetFrameLevel(f:GetFrameLevel() + 10)
+		I:Attach(c, f.holder, { zoom = { 1, self.MOST, 1 }, lean = false, deep = true })
+		c:Hide()
+		f.albumCard = c
+	end
+	return f.albumCard
+end
+
+-- A card looked at closely. spec: { card = a card of an album, opts = what its card shows (UI/Card.lua: SetCard) } or
+-- { pick = a card of a case (UI/CrateCard.lua: Set), back = the art of its back, slab = its case of the expert };
+-- name, line, extra: its words (else its own); owner: the short name of the player whose copy it is (another player's
+-- collection: said under its finish, 1.15.0); color: its light; onClose: when it goes.
+function V:Open(spec)
+	if not (spec and (spec.card or spec.pick)) then
+		return false
+	end
+	local f = self:Build()
+	local card, col
+	if spec.pick then
+		card = self:Card("case")
+		if not card then
+			return false
+		end
+		local CR = ns.CrateUI
+		local pick = spec.pick
+		card:Set(pick, CR.RANKS)
+		if card.SetSlab then
+			card:SetSlab(spec.slab)
+		end
+		card:SetLive(true)
+		card:SetBack(spec.back)
+		local rank = CR.RANKS[pick.tier] or CR.RANKS[1]
+		col = rank.color
+		if not spec.name then
+			local CC, CI = ns.CrateCard, ns.CrateItems
+			if pick.weapon then
+				spec.name = CC.WeaponName(pick.weapon) or L["Priceless card"]
+			elseif pick.secret then
+				spec.name = L["Priceless card"]
+			elseif pick.entry and CI then
+				spec.name = CI:Name(pick.entry)
+			end
+			spec.nameColor = rank.text or rank.color
+			spec.line = spec.line or L[rank.label]
+			spec.lineColor = rank.color
+			-- (1.15.0: frosted by Jaina, its share, first)
+			local fin = CR.FinishWords and CR:FinishWords(pick.finish, pick.frost)
+			if fin then
+				spec.extra = spec.extra or fin
+			end
+		end
+		if f.albumCard then
+			f.albumCard:Hide()
+		end
+	else
+		card = self:Card("album")
+		local c = spec.card
+		card:SetCard(c, spec.opts or { owned = true })
+		card:ShowSide("front")
+		if card.SetSlab then
+			card:SetSlab(spec.slab)
+		end
+		local r = ns.RARITY[c.rarity] or ns.RARITY[1]
+		col = r.glow
+		if not spec.name then
+			spec.name = C:Name(c)
+			spec.nameColor = r.text
+			spec.line = spec.line or (L[r.label] .. "  ·  " .. C:SeriesName(c.series))
+			spec.lineColor = { 0.82, 0.82, 0.86 }
+			spec.extra = spec.extra or C:FinishName(c, spec.opts and spec.opts.finish)
+		end
+		if f.caseCard then
+			f.caseCard:Hide()
+		end
+	end
+	-- (1.15.0, his word of November 10: another player's copy, inspected from their collection: said whose)
+	if type(spec.owner) == "string" and spec.owner ~= "" then
+		local whose = string.format(L["%s's copy"], spec.owner)
+		spec.extra = (spec.extra and spec.extra ~= "") and (spec.extra .. "  ·  " .. whose) or whose
+	end
+	self.card = card
+	self.onClose = spec.onClose
+	card:Show()
+	-- (as tall as the screen allows, the words over it and the buttons under it)
+	local sh = UIParent:GetHeight() or 768
+	f.spot:SetScale(math.max(0.4, sh * self.FIT / (card.H or 370)))
+	I:Reset(card, 0, 1)
+	local tint = spec.color or col or { 1, 0.82, 0.4 }
+	f.glow:SetVertexColor(tint[1], tint[2], tint[3])
+	CuratorOctoFull.SetSize(f.glow, (card.W or 264) * 2.6, (card.H or 370) * 2)
+	f.glow:SetAlpha(0.42)
+	f.rays:SetVertexColor(tint[1], tint[2], tint[3])
+	CuratorOctoFull.SetSize(f.rays, (card.H or 370) * 2.4, (card.H or 370) * 2.4)
+	f.rays:SetAlpha(0.22)
+	f.name:SetText(spec.name or "")
+	local nc = spec.nameColor or { 1, 0.82, 0.3 }
+	f.name:SetTextColor(nc[1], nc[2], nc[3])
+	f.line:SetText(spec.line or "")
+	local lc = spec.lineColor or { 0.82, 0.82, 0.86 }
+	f.line:SetTextColor(lc[1], lc[2], lc[3])
+	f.extra:SetText(spec.extra or "")
+	f.extra:SetTextColor(0.92, 0.84, 0.62)
+	f.words:SetAlpha(1)
+	f:SetAlpha(0)
+	f:Show()
+	f:Raise()
+	GameTooltip:Hide()
+	ns.Play(ns.SND.cardFlip)
+	ns.Tween(0.2, function(e)
+		f:SetAlpha(e)
+	end, nil, Ease.outQuad, V)
+	if spec.card and card.Animate then
+		ns.Delay(0.3, function()
+			if f:IsShown() and V.card == card then
+				card:Animate(V)
+			end
+		end, V)
+	end
+	return true
+end
+
+-- A card shown somewhere (a card of UI/Card.lua or of UI/CrateCard.lua: what it shows now), looked at closely.
+function V:OpenFrom(src, extra)
+	if not src then
+		return false
+	end
+	local spec = extra or {}
+	if src.pick then
+		spec.pick, spec.back, spec.slab = src.pick, src.backArt, src.slabInfo
+	elseif src.card then
+		spec.card, spec.opts, spec.slab = src.card, src.opts, src.slabInfo
+	else
+		return false
+	end
+	return self:Open(spec)
+end
+
+function V:Close()
+	local f = self.frame
+	if not (f and f:IsShown()) then
+		return
+	end
+	ns.CancelOwner(V)
+	ns.Play(ns.SND.close)
+	ns.Tween(0.15, function(e)
+		f:SetAlpha(1 - e)
+	end, function()
+		f:Hide()
+		f:SetAlpha(1)
+	end, Ease.outQuad, V)
+end
+
+function V:Showing()
+	return self.frame ~= nil and self.frame:IsShown()
 end

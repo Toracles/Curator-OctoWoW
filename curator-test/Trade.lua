@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 local L = setmetatable({}, { __index = function(_, k) return ns.L[k] end })
 
@@ -34,8 +35,23 @@ local L = setmetatable({}, { __index = function(_, k) return ns.L[k] end })
 --   U:1:*;<creature>,...                             my cards to spare that someone of my guild looks for
 --   E:1:<creature><finish>/<partner>/<gift>          a fine card came to me in a trade (the guild sees it)
 -- Items: a card "<creature>[s|h|c]" (shiny or thunderforged, holographic or titanforged, 1.14.0: corrupted), boosters
--- "@<album>"; "*<n>" for several. flags: 1 a test collection, 2 a save edited outside the game, (1.8.0)
--- 4 the stake of a duel (Duel.lua: a gift of the one who lost, taken at once by the one who won).
+-- "@<album>"; "*<n>" for several. (1.15.0, his word of November 12, 23 h 41: « les cartes des caisses échangeable oui »)
+-- A card of a case "w.<edition>...": its pack, as the Bourse writes it (Market.lua: MK.Pack), the very card and all of its
+-- story; only its owner puts it in (an older Curator does not read it: "version"). flags: 1 a test collection, 2 a save
+-- edited outside the game, (1.8.0) 4 the stake of a duel (Duel.lua: a gift of the one who lost, taken at once by the one
+-- who won).
+-- (1.15.2, his words of November 20, 21 h 43: « Rendre aussi TOUTES les caisses/palettes/display échangeable! », and at 22 h
+-- 11: « tout ce soir ») A case closed "x.<edition>", a display "d.<album>.<0|1>" (in its protective case: 1), a pallet
+-- "p.<edition>": their packs as the Bourse writes them (Market.lua: MK.Pack), each line with "*<n>"; out of the collection
+-- when their trade is made (their free ones only: Market.lua, MK:FreeCases...), and on the side of the one who receives
+-- them, held aside until the trade is confirmed (db.heldx: { [pack] = n }), then into the collection (T.Release); an older
+-- Curator does not read them ("version").
+-- (1.15.4, his words of November 24, 1 h 27: « Les cartes souvenir peuvent etre échangeable et aller à l'HV! », the packages
+-- not opened too) A card of the souvenirs "v...." (its pack, as the Bourse writes it: Market.lua), the very one with its
+-- story, only its owner puts it in, as a card of a case; on the side of the one who receives it, a record of its own that
+-- waits T.QUARANTINE_DAYS (Souvenirs.lua: tq). A package of the souvenirs not opened "u.<live>.<collections>", as a case
+-- closed is: out of the collection when its trade is made, held aside on the other side until it is confirmed (heldx).
+-- An older Curator does not read them ("version").
 -- (1.14.0, his word: the corrupted copies go in a trade too) Each corrupted copy given goes with its corruption, and its
 -- seal when a Master of Warlocks sealed it (a reliquary): its "~<copy>" always (Copies.Pack), never fused with another.
 -- (1.14.0, his idea) Each titanforged copy given goes with its pattern (Patterns.lua): its "~<copy>" always too.
@@ -52,6 +68,9 @@ local K = ns.Contract
 local G = ns.Guild
 
 T.MAX_ITEMS = 8           -- different things on each side
+-- (1.15.2, his words of November 20, 22 h 54: « Aussi mettre en place les rubis pour les échanges. ») the rubies of a side:
+-- a line of their own ({ x = "r", n = the rubies }), at most so many
+T.MAX_RUBIES = 1000000000
 T.MAX_COUNT = 99          -- copies of one card (or boosters of one album) on a line
 T.MAX_LEN = 10000         -- the longest message (1.12.0: the wire cuts it in parts, Wire.lua; 1.13.0: 600 before, the copies
                           -- that have something to tell go with their card; 1 November: 1300 before, every copy its
@@ -75,6 +94,19 @@ T.FINISH_X = { shiny = 25, holo = 100, corrupt = 10 }
 -- (1.14.0) the finishes of the copies that go in a trade
 T.FINISHES = { "normal", "shiny", "holo", "corrupt" }
 T.EVEN = 0.15             -- this close to the middle, a trade is even
+-- (1.15.0) a card of a case, by its rank (rare to priceless), so many times more thunderforged or titanforged, frosted by
+-- Jaina half as much again
+T.CASE_VALUE = { 10, 60, 300, 1500, 6000 }
+T.CASE_FINISH_X = { t = 2, T = 3 }
+T.CASE_FROST_X = 1.5
+-- (1.15.2) The value of a case closed in the gauge (what a card of it is worth, its ranks as likely as they come out: about
+-- 50), a display (its sixteen boosters), a pallet (its sixteen cases).
+T.BULK_CASE = 50
+T.BULK_IN = 16
+-- (1.15.4) A card of the souvenirs in the gauge, by its grade (Consumer to Covert; titanforged, all of them), a package of
+-- them as a case closed: the weight of each side only, never a price (« pas d'estimation »)
+T.SOUV_VALUE = { 15, 30, 180, 900, 4500, 18000 }
+T.SOUV_PACK = 50
 
 local VERSION = "1"
 local FLAG_TEST, FLAG_EDITED, FLAG_DUEL = 1, 2, 4
@@ -117,7 +149,7 @@ end
 -- key, n = how many })
 -------------------------------------------------------------------------------
 local function Same(a, b)
-	return a.k == b.k and a.f == b.f and a.b == b.b
+	return a.k == b.k and a.f == b.f and a.b == b.b and a.x == b.x
 end
 T.Same = Same
 
@@ -150,7 +182,7 @@ local function Merge(items)
 			found.n = found.n + (it.n or 1)
 			found.ids, found.c = Join(found.ids, it.ids), Join(found.c, it.c)
 		else
-			out[CuratorOctoFull.Length(out) + 1] = { k = it.k, f = it.f, b = it.b, n = it.n or 1, ids = Join(it.ids), c = Join(it.c) }
+			out[CuratorOctoFull.Length(out) + 1] = { k = it.k, f = it.f, b = it.b, x = it.x, n = it.n or 1, ids = Join(it.ids), c = Join(it.c) }
 		end
 	end
 	return out
@@ -160,7 +192,7 @@ T.Merge = Merge
 local function Copy(items)
 	local out = {}
 	for i, it in ipairs(items or {}) do
-		out[i] = { k = it.k, f = it.f, b = it.b, n = it.n, ids = Join(it.ids), c = Join(it.c) }
+		out[i] = { k = it.k, f = it.f, b = it.b, x = it.x, n = it.n, ids = Join(it.ids), c = Join(it.c) }
 	end
 	return out
 end
@@ -173,6 +205,9 @@ local function Encode(items, full)
 		local tok
 		if it.b then
 			tok = "@" .. it.b
+		elseif it.x then
+			-- (1.15.0: a card of a case, its pack)
+			tok = it.x
 		else
 			local card = ns.Cards[it.k]
 			tok = tostring(card and card.npc or 0) .. ((it.f == "shiny" and "s") or (it.f == "holo" and "h") or (it.f == "corrupt" and "c") or "")
@@ -192,6 +227,110 @@ local function Encode(items, full)
 	return table.concat(out, ",")
 end
 T.Encode = Encode
+
+-- (1.15.2) The thing of a line, a case closed, a display or a pallet (its pack read: { k = "x"|"d"|"p", edition, series,
+-- cased }), nil: none (a card, a booster, a card of a case).
+local BULK = { x = true, d = true, p = true, u = true }
+-- (1.15.2) the rubies of a side, their line: { k = "r" }, held aside and moved as the things are (heldx.r)
+local RUBIES = { k = "r" }
+function T.IsRubies(it)
+	return type(it) == "table" and it.x == "r"
+end
+function T.Bulk(it)
+	local x = type(it) == "table" and it.x
+	if x == "r" then
+		return RUBIES
+	end
+	if type(x) ~= "string" or not BULK[string.sub(x, 1, 1)] or string.sub(x, 2, 2) ~= "." then
+		return nil
+	end
+	local MK = ns.Market
+	local th = MK and MK.Unpack and MK.Unpack(x)
+	return (th and BULK[th.k]) and th or nil
+end
+
+-- (1.15.2) A thing this Curator knows: the edition of a case or of a pallet, the album of a display.
+function T.BulkKnown(th)
+	if not th then
+		return false
+	end
+	if th.k == "r" then
+		return true
+	end
+	if th.k == "x" then
+		return ns.Cases ~= nil and ns.Cases:Known(th.edition) and true or false
+	elseif th.k == "p" then
+		return ns.Pallets ~= nil and ns.Pallets:Known(th.edition) and true or false
+	elseif th.k == "d" then
+		local s = ns.SeriesByKey(th.series)
+		return s ~= nil and ns.Displays ~= nil and ns.Displays.Eligible(s) and true or false
+	elseif th.k == "u" then
+		-- (1.15.4: a package of the souvenirs, of collections this Curator knows)
+		local MK = ns.Market
+		return MK ~= nil and MK.Known(th) and true or false
+	end
+	return false
+end
+
+-- (1.15.2) Mine free to go (Market.lua: those of the Bourse in their quarantine left out).
+function T.BulkFree(th)
+	if th and th.k == "r" then
+		-- (the rubies of the purse: those put at the Bourse are out of it already)
+		return ns.Rubies and ns.Rubies:Balance() or 0
+	end
+	local MK = ns.Market
+	if not (MK and th) then
+		return 0
+	end
+	if th.k == "x" then
+		return MK:FreeCases(th.edition)
+	elseif th.k == "p" then
+		return MK:FreePallets(th.edition)
+	elseif th.k == "d" then
+		local s = ns.SeriesByKey(th.series)
+		return s and MK:FreeDisplays(s, th.cased) or 0
+	elseif th.k == "u" then
+		return MK:FreeSouvPacks(th)
+	end
+	return 0
+end
+
+-- (1.15.2) n of them into the collection (n below 0: out of it), as they are: nothing counted. False: not so many.
+function T.BulkMove(th, n)
+	if not th or n == 0 then
+		return false
+	end
+	if th.k == "r" then
+		-- (the rubies: into the purse or out of it, a line of its journal, no counter: neither earned nor spent)
+		local RB = ns.Rubies
+		if not RB then
+			return false
+		end
+		if n > 0 then
+			RB:Put(n)
+		elseif not RB:Take(-n) then
+			return false
+		end
+		if RB.Log then
+			RB:Log(n, "trade")
+		end
+		ns.Fire("RUBIES_CHANGED", n, "trade")
+		return true
+	end
+	if th.k == "x" then
+		return ns.Cases ~= nil and ns.Cases:Move(th.edition, n) and true or false
+	elseif th.k == "p" then
+		return ns.Pallets ~= nil and ns.Pallets:Move(th.edition, n) and true or false
+	elseif th.k == "d" then
+		local s = ns.SeriesByKey(th.series)
+		return s ~= nil and ns.Displays ~= nil and ns.Displays:Move(s, th.cased, n) and true or false
+	elseif th.k == "u" then
+		-- (1.15.4: packages of the souvenirs, of their live and their collections)
+		local SV = ns.Souvenirs
+		return SV ~= nil and SV:MovePacks(th.d, table.concat(th.keys, ","), n, n > 0 and "t" or nil) and true or false
+	end
+	return false
+end
 
 -- Back to items; nil for anything this version does not know (a card, an album, a count).
 local function Decode(str)
@@ -218,14 +357,46 @@ local function Decode(str)
 			end
 		end
 		local body, cnt = CuratorOctoFull.Match(tok, "^(.-)%*(%d+)$")
+		-- (1.15.2: the rubies of a side, « r*<rubies> »)
+		local rubies = (tok == "r" and 1) or (body == "r" and CuratorOctoFull.Length(cnt) <= 10 and tonumber(cnt)) or nil
 		if body then
 			tok, n = body, G.Count(cnt)
 		end
-		if not n or n < 1 or n > T.MAX_COUNT then
+		if rubies then
+			n = rubies
+		elseif not n or n < 1 or n > T.MAX_COUNT then
 			return nil
 		end
 		local key = CuratorOctoFull.Match(tok, "^@(%w+)$")
-		if key then
+		if rubies then
+			if pays or rubies < 1 or rubies > T.MAX_RUBIES then
+				return nil
+			end
+			items[CuratorOctoFull.Length(items) + 1] = { x = "r", n = rubies }
+		elseif string.sub(tok, 1, 2) == "v." then
+			-- (1.15.4: a card of the souvenirs, its pack: one this Curator knows, the very one, nothing after it)
+			local MK = ns.Market
+			local v = MK and MK.Unpack(tok)
+			if pays or n ~= 1 or not (v and v.k == "v" and MK.Known(v)) then
+				return nil
+			end
+			items[CuratorOctoFull.Length(items) + 1] = { x = tok, n = 1 }
+		elseif string.sub(tok, 1, 2) == "w." then
+			-- (1.15.0: a card of a case, its pack: of an edition this Curator knows, nothing after it)
+			local MK, CS = ns.Market, ns.Cases
+			local w = MK and MK.Unpack(tok)
+			if pays or not (w and w.k == "w" and CS and CS:Known(w.edition)) then
+				return nil
+			end
+			items[CuratorOctoFull.Length(items) + 1] = { x = tok, n = n }
+		elseif BULK[string.sub(tok, 1, 1)] and string.sub(tok, 2, 2) == "." then
+			-- (1.15.2: a case closed, a display, a pallet, of an edition or an album this Curator knows)
+			local th = T.Bulk({ x = tok })
+			if pays or not (th and T.BulkKnown(th)) then
+				return nil
+			end
+			items[CuratorOctoFull.Length(items) + 1] = { x = tok, n = n }
+		elseif key then
 			local s = ns.SeriesByKey(key)
 			-- (1.13.0: no booster of a limited edition of no booster, the Hardcup Saison 3)
 			if not s or s.limited or pays then
@@ -308,10 +479,46 @@ function T:PackValue(s)
 	return v
 end
 
+-- (1.15.2) The worth of a ruby on the gauge: a booster of a zone (Elwynn Forest) for what the reseller sells one.
+function T:RubyValue()
+	local s = ns.SeriesByKey("elwynn") or (ns.Series and ns.Series[1])
+	local price = ns.Rubies and ns.Rubies.PACK and ns.Rubies.PACK.zone or 2000
+	return s and self:PackValue(s) / math.max(1, price) or 0
+end
+
 function T:ItemValue(it)
 	if it.b then
 		local s = ns.SeriesByKey(it.b)
 		return s and self:PackValue(s) * it.n or 0
+	end
+	if it.x then
+		-- (1.15.2: a case closed, a display, a pallet)
+		local th = T.Bulk(it)
+		if th and th.k == "r" then
+			return (it.n or 0) * T:RubyValue()
+		end
+		if th then
+			local one = T.BULK_CASE
+			if th.k == "d" then
+				local s = ns.SeriesByKey(th.series)
+				one = s and self:PackValue(s) * T.BULK_IN or 0
+			elseif th.k == "p" then
+				one = T.BULK_CASE * T.BULK_IN
+			elseif th.k == "u" then
+				one = T.SOUV_PACK
+			end
+			return one * (it.n or 1)
+		end
+		-- (1.15.4: a card of the souvenirs, by its grade)
+		if T.IsSouv(it) then
+			local v = T.SouvThing(it)
+			return v and (self.SOUV_VALUE[v.g] or 0) * (it.n or 1) or 0
+		end
+		local w = T.CaseThing(it)
+		if not w then
+			return 0
+		end
+		return (self.CASE_VALUE[w.rank] or 0) * (self.CASE_FINISH_X[w.f] or 1) * (w.fz and self.CASE_FROST_X or 1) * (it.n or 1)
 	end
 	local card = ns.Cards[it.k]
 	if not card then
@@ -567,6 +774,19 @@ function T:Lacks(it)
 		local s = ns.SeriesByKey(it.b)
 		return math.max(0, it.n - (s and ns.Packs(s) or 0))
 	end
+	-- (1.15.2: a case closed, a display, a pallet: mine free to go)
+	local th = T.Bulk(it)
+	if th then
+		return math.max(0, (it.n or 1) - T.BulkFree(th))
+	end
+	-- (1.15.4: a card of the souvenirs, the very one: mine, free to go)
+	if T.IsSouv(it) then
+		return math.max(0, (it.n or 1) - CuratorOctoFull.Length(T.SouvFree(it, it.n or 1)))
+	end
+	-- (1.15.0: a card of a case, the very one: mine, free to go)
+	if it.x then
+		return math.max(0, (it.n or 1) - CuratorOctoFull.Length(T.CaseFree(it, it.n or 1)))
+	end
 	local card = ns.Cards[it.k]
 	if not card then
 		return it.n
@@ -588,6 +808,181 @@ function T:Missing(items)
 		end
 	end
 	return out
+end
+
+-------------------------------------------------------------------------------
+-- (1.15.0, his word of November 12, 23 h 41) The cards of the cases: the line of a card (its pack, Market.lua), mine that
+-- fit it
+-------------------------------------------------------------------------------
+-- (the finishes of the packs, as the records of Cases.lua keep them)
+local CRATE_FIN = { t = "thunder", T = "titan" }
+
+-- The thing a line of a card of a case says (its pack read: edition, rank, entry or weapon, finish, grade...), nil: none.
+function T.CaseThing(it)
+	local MK = ns.Market
+	local x = type(it) == "table" and it.x
+	return (MK and type(x) == "string") and MK.Unpack(x) or nil
+end
+
+-- The pack of one of my cards won (its record, the save's own: its grade as it is; nil: none).
+function T.CasePack(w)
+	local MK = ns.Market
+	local item = MK and MK.CrateItem and MK:CrateItem(w)
+	return item and MK.Pack(item) or nil
+end
+
+-- The pack of one of my cards won by its number (what the pages show of it is a copy without its grade), nil: none, or
+-- one that cannot go now (Cases.lua: CS.Held).
+function T.CasePackOf(id)
+	local CS = ns.Cases
+	local c = CS and CS.Db and CS.Db()
+	for _, w in ipairs(c and type(c.won) == "table" and c.won or {}) do
+		if type(w) == "table" and w.i == tonumber(id) then
+			if CS.Held and CS.Held(w) then
+				return nil
+			end
+			return T.CasePack(w)
+		end
+	end
+	return nil
+end
+
+-- What a line of a card of a case shows: its record, as it is (mine: chosen, else the first that fits; gone with the trade:
+-- as it went; theirs: as it would come, Cases.lua: CS.Shown). nil: none.
+function T.CaseShown(it, mine)
+	local CS = ns.Cases
+	if not (CS and type(it) == "table" and it.x) then
+		return nil
+	end
+	if mine and type(it.cp) == "table" and type(it.cp[1]) == "table" then
+		return it.cp[1]
+	end
+	if mine then
+		local w = T.CaseFree(it, 1)[1]
+		if w then
+			return (CS.Card and CS:Card(w.i)) or w
+		end
+	end
+	local t = T.CaseThing(it)
+	return t and CS.Shown({ edition = t.edition, rank = t.rank, entry = t.entry, weapon = t.weapon, f = CRATE_FIN[t.f], grade = t.grade,
+		ap = t.ap, ot = t.ot, oh = t.oh, pt = t.pt, wear = t.wear, tc = t.tc, fz = t.fz }) or nil
+end
+
+-- My cards won of a line of a card of a case, free to go (those chosen first): n of them at most.
+function T.CaseFree(it, n, ids)
+	local CS = ns.Cases
+	local c = CS and CS.Db and CS.Db()
+	local out, seen = {}, {}
+	if not (c and type(c.won) == "table" and type(it) == "table" and it.x) then
+		return out
+	end
+	local function Fits(w)
+		return type(w) == "table" and w.i ~= nil and not seen[w.i] and not (CS.Held and CS.Held(w)) and T.CasePack(w) == it.x
+	end
+	for _, id in ipairs(ids or (type(it.ids) == "table" and it.ids) or {}) do
+		for _, w in ipairs(c.won) do
+			if CuratorOctoFull.Length(out) < n and w.i == tonumber(id) and Fits(w) then
+				seen[w.i] = true
+				out[CuratorOctoFull.Length(out) + 1] = w
+			end
+		end
+	end
+	for _, w in ipairs(c.won) do
+		if CuratorOctoFull.Length(out) >= n then
+			break
+		end
+		if Fits(w) then
+			seen[w.i] = true
+			out[CuratorOctoFull.Length(out) + 1] = w
+		end
+	end
+	return out
+end
+
+-------------------------------------------------------------------------------
+-- (1.15.4, his words of November 24, 1 h 27) The cards of the souvenirs: the line of a card (its pack, Market.lua), mine
+-- that fit it
+-------------------------------------------------------------------------------
+-- Whether a line is a card of the souvenirs.
+function T.IsSouv(it)
+	local x = type(it) == "table" and it.x
+	return type(x) == "string" and string.sub(x, 1, 2) == "v."
+end
+
+-- The thing a line of a card of the souvenirs says (its pack read), nil: none.
+function T.SouvThing(it)
+	local MK = ns.Market
+	local v = (MK and T.IsSouv(it)) and MK.Unpack(it.x) or nil
+	return (v and v.k == "v") and v or nil
+end
+
+-- The pack of one of my cards of the souvenirs (its record), nil: none.
+function T.SouvPack(w)
+	local MK = ns.Market
+	local it = MK and MK.SouvItem and MK:SouvItem(w)
+	return it and MK.Pack(it) or nil
+end
+
+-- The pack of one of my cards of the souvenirs by its number, nil: none, or one that cannot go now (Souvenirs.lua:
+-- SV.Held).
+function T.SouvPackOf(id)
+	local SV = ns.Souvenirs
+	local w = SV and SV:Card(id)
+	if not w or SV.Held(w) then
+		return nil
+	end
+	return T.SouvPack(w)
+end
+
+-- My cards of the souvenirs of a line, free to go (those chosen first): n of them at most.
+function T.SouvFree(it, n, ids)
+	local SV = ns.Souvenirs
+	local c = SV and SV:Db()
+	local out, seen = {}, {}
+	if not (c and type(c.won) == "table" and T.IsSouv(it)) then
+		return out
+	end
+	local function Fits(w)
+		return type(w) == "table" and w.i ~= nil and not seen[w.i] and not SV.Held(w) and T.SouvPack(w) == it.x
+	end
+	for _, id in ipairs(ids or (type(it.ids) == "table" and it.ids) or {}) do
+		for _, w in ipairs(c.won) do
+			if CuratorOctoFull.Length(out) < n and w.i == tonumber(id) and Fits(w) then
+				seen[w.i] = true
+				out[CuratorOctoFull.Length(out) + 1] = w
+			end
+		end
+	end
+	for _, w in ipairs(c.won) do
+		if CuratorOctoFull.Length(out) >= n then
+			break
+		end
+		if Fits(w) then
+			seen[w.i] = true
+			out[CuratorOctoFull.Length(out) + 1] = w
+		end
+	end
+	return out
+end
+
+-- What a line of a card of the souvenirs shows: its record (mine: the one that goes; gone with the trade: as it went;
+-- theirs: as it would come). nil: none.
+function T.SouvShown(it, mine)
+	if not T.IsSouv(it) then
+		return nil
+	end
+	if mine and type(it.cp) == "table" and type(it.cp[1]) == "table" then
+		return it.cp[1]
+	end
+	if mine then
+		local w = T.SouvFree(it, 1)[1]
+		if w then
+			return w
+		end
+	end
+	local v = T.SouvThing(it)
+	-- (November 24, 3 h 27: its condition, its appraisal, its certificate as they travel: its wear on its card)
+	return v and { i = 0, s = v.s, e = v.e, g = v.g, pt = v.pt, d = v.d, t = v.ot, h = v.h, grade = v.grade, ap = v.ap, tc = v.tc } or nil
 end
 
 -------------------------------------------------------------------------------
@@ -778,9 +1173,46 @@ end
 -- What I give leaves: the copies, the boosters (those of the trade: they must be there). (1.13.0: the copies that
 -- went, kept with the trade, cp; what goes with them, c.)
 local function Remove(it)
+	local th = T.Bulk(it)
 	if it.b then
 		local db = ns.db
 		db.packs[it.b] = math.max(0, (db.packs[it.b] or 0) - it.n)
+	elseif th then
+		-- (1.15.2: a case closed, a display, a pallet: out of the collection, as many as went, kept with the trade: cp)
+		local gone = 0
+		if th.k == "r" then
+			-- (the rubies: all at once)
+			gone = T.BulkMove(th, -(it.n or 0)) and (it.n or 0) or 0
+		else
+			for _ = 1, it.n or 1 do
+				if T.BulkMove(th, -1) then
+					gone = gone + 1
+				end
+			end
+		end
+		it.cp = gone > 0 and gone or nil
+	elseif T.IsSouv(it) then
+		-- (1.15.4: a card of the souvenirs, the very one, out of the collection: its record kept with the trade, cp)
+		local SV = ns.Souvenirs
+		local gone = {}
+		for _, w in ipairs(T.SouvFree(it, it.n or 1)) do
+			local r = SV:TakeWon(w.i)
+			if r then
+				gone[CuratorOctoFull.Length(gone) + 1] = r
+			end
+		end
+		it.cp = CuratorOctoFull.Length(gone) > 0 and gone or nil
+	elseif it.x then
+		-- (1.15.0: a card of a case, the very one, out of the collection: its record kept with the trade, cp)
+		local CS = ns.Cases
+		local gone = {}
+		for _, w in ipairs(T.CaseFree(it, it.n or 1)) do
+			local r = CS:TakeWon(w.i)
+			if r then
+				gone[CuratorOctoFull.Length(gone) + 1] = r
+			end
+		end
+		it.cp = CuratorOctoFull.Length(gone) > 0 and gone or nil
 	else
 		local _, gone = TakeCopies(it, it.n)
 		it.cp = CuratorOctoFull.Length(gone) > 0 and gone or nil
@@ -797,9 +1229,29 @@ end
 
 -- What I gave comes back (1.13.0: the same copies; 1.14.0: a line of the journal each, C:LogBack: rec, the trade).
 local function Restore(it, rec)
+	local th = T.Bulk(it)
 	if it.b then
 		local db = ns.db
 		db.packs[it.b] = (db.packs[it.b] or 0) + it.n
+	elseif th then
+		-- (1.15.2: back, as many as went)
+		local n = type(it.cp) == "number" and it.cp or (it.n or 1)
+		if n > 0 then
+			T.BulkMove(th, n)
+		end
+		it.cp = nil
+	elseif T.IsSouv(it) then
+		-- (1.15.4: a card of the souvenirs, back as it went, its number kept)
+		for _, r in ipairs(type(it.cp) == "table" and it.cp or {}) do
+			ns.Souvenirs:PutWon(r)
+		end
+		it.cp = nil
+	elseif it.x then
+		-- (1.15.0: a card of a case, back as it went, its number kept: Cases.lua, CS:PutBack)
+		for _, r in ipairs(type(it.cp) == "table" and it.cp or {}) do
+			ns.Cases:PutBack(r)
+		end
+		it.cp = nil
 	else
 		PutBack(it, it.n, it.cp)
 		it.cp = nil
@@ -820,6 +1272,50 @@ local function Receive(it, rec)
 		local db = ns.db
 		db.held = db.held or {}
 		db.held[it.b] = (db.held[it.b] or 0) + it.n
+		return
+	end
+	-- (1.15.2: a case closed, a display, a pallet: held aside until the trade is confirmed, T.Release)
+	if T.Bulk(it) then
+		local db = ns.db
+		db.heldx = type(db.heldx) == "table" and db.heldx or {}
+		db.heldx[it.x] = (tonumber(db.heldx[it.x]) or 0) + (it.n or 1)
+		return
+	end
+	-- (1.15.4: a card of the souvenirs, the very one: a record of here, "t" as how it came, its quarantine as the cards of a
+	-- trade, Souvenirs.lua: SV.Held, tq; the card that came kept with the trade, got)
+	if T.IsSouv(it) then
+		local SV = ns.Souvenirs
+		local v = T.SouvThing(it)
+		local got = {}
+		if v and SV then
+			for _ = 1, it.n or 1 do
+				local w = SV:ReceiveWon(v, "t")
+				if w then
+					w.tq = Now() + T.QUARANTINE_DAYS * 86400
+					got[CuratorOctoFull.Length(got) + 1] = w.i
+				end
+			end
+		end
+		it.got = CuratorOctoFull.Length(got) > 0 and got or nil
+		return
+	end
+	-- (1.15.0: a card of a case, the very one: a number of here, "t" as how it came, its quarantine as the cards of a trade,
+	-- Cases.lua: CS.Held, tq; each card that came kept with the trade, got)
+	if it.x then
+		local CS = ns.Cases
+		local t = T.CaseThing(it)
+		local got = {}
+		if t and CS then
+			for _ = 1, it.n or 1 do
+				local w = CS:Receive({ edition = t.edition, rank = t.rank, entry = t.entry, weapon = t.weapon, f = CRATE_FIN[t.f], grade = t.grade,
+					ap = t.ap, ot = t.ot, oh = t.oh, pt = t.pt, wear = t.wear, tc = t.tc, fz = t.fz }, "t")
+				if w then
+					w.tq = Now() + T.QUARANTINE_DAYS * 86400
+					got[CuratorOctoFull.Length(got) + 1] = w.i
+				end
+			end
+		end
+		it.got = CuratorOctoFull.Length(got) > 0 and got or nil
 		return
 	end
 	local card = ns.Cards[it.k]
@@ -886,6 +1382,46 @@ end
 -- What came goes again (a trade undone): its copies, its boosters (still waiting, else opened ones are
 -- gone); (1.7.0) their lines of the journal go too.
 local function Unreceive(it, rec)
+	-- (1.15.2: a case closed, a display, a pallet: those still held aside, then those in the collection, as many as there
+	-- are)
+	local th = T.Bulk(it)
+	if th then
+		local db = ns.db
+		db.heldx = type(db.heldx) == "table" and db.heldx or {}
+		local n = it.n or 1
+		local h = math.min(tonumber(db.heldx[it.x]) or 0, n)
+		db.heldx[it.x] = (tonumber(db.heldx[it.x]) or 0) - h
+		if db.heldx[it.x] <= 0 then
+			db.heldx[it.x] = nil
+		end
+		if th.k == "r" then
+			local rest = math.min(n - h, ns.Rubies and ns.Rubies:Balance() or 0)
+			if rest > 0 then
+				T.BulkMove(th, -rest)
+			end
+			return
+		end
+		for _ = 1, n - h do
+			T.BulkMove(th, -1)
+		end
+		return
+	end
+	-- (1.15.4: a card of the souvenirs that came goes again, the very one)
+	if T.IsSouv(it) then
+		for _, id in ipairs(type(it.got) == "table" and it.got or {}) do
+			ns.Souvenirs:TakeWon(id)
+		end
+		it.got = nil
+		return
+	end
+	-- (1.15.0: a card of a case that came goes again, the very one)
+	if it.x then
+		for _, id in ipairs(type(it.got) == "table" and it.got or {}) do
+			ns.Cases:TakeWon(id)
+		end
+		it.got = nil
+		return
+	end
 	if it.b then
 		local db = ns.db
 		db.held = db.held or {}
@@ -918,6 +1454,19 @@ local function Release(rec, again)
 	local GD = ns.Guard
 	local released = false
 	for _, it in ipairs(rec.take or {}) do
+		-- (1.15.2: a case closed, a display, a pallet, held aside: into the collection)
+		local th = T.Bulk(it)
+		if th and not again then
+			db.heldx = type(db.heldx) == "table" and db.heldx or {}
+			local h = math.min(tonumber(db.heldx[it.x]) or 0, it.n or 1)
+			if h > 0 and T.BulkMove(th, h) then
+				released = true
+				db.heldx[it.x] = db.heldx[it.x] - h
+				if db.heldx[it.x] <= 0 then
+					db.heldx[it.x] = nil
+				end
+			end
+		end
 		if it.b and (not again or it.wait) then
 			db.held = db.held or {}
 			local h = math.min(db.held[it.b] or 0, it.n)
@@ -1137,7 +1686,24 @@ end
 function T:Resolve(items)
 	local CP = ns.Copies
 	for _, it in ipairs(items or {}) do
-		if it.k and CP then
+		-- (1.15.0: a card of a case, the very one: its record, what goes with it its pack already; 1.15.2: a case closed,
+		-- a display, a pallet: nothing of their own)
+		if T.Bulk(it) then
+			it.ids, it.c = nil, nil
+		elseif T.IsSouv(it) then
+			-- (1.15.4: a card of the souvenirs, the very one)
+			local ids = {}
+			for _, w in ipairs(T.SouvFree(it, it.n or 1)) do
+				ids[CuratorOctoFull.Length(ids) + 1] = w.i
+			end
+			it.ids, it.c = CuratorOctoFull.Length(ids) > 0 and ids or nil, nil
+		elseif it.x then
+			local ids = {}
+			for _, w in ipairs(T.CaseFree(it, it.n or 1)) do
+				ids[CuratorOctoFull.Length(ids) + 1] = w.i
+			end
+			it.ids, it.c = CuratorOctoFull.Length(ids) > 0 and ids or nil, nil
+		elseif it.k and CP then
 			local ids = Leaving(it, it.n or 1)
 			local c = {}
 			for _, id in ipairs(ids) do
@@ -1278,7 +1844,9 @@ function T:Decline(rec)
 	end
 	rec.st, rec.why = "no", "declined"
 	self:Changed(rec)
-	self:Send(rec.with, table.concat({ "X", rec.id, rec.rev, "declined" }, "/"))
+	-- (1.15.3: my collection and the mark of the version refused after it, for a writer who sent it to another character
+	-- of my account and does not know my collection yet: T:OnNo; an older version reads the first four only)
+	self:Send(rec.with, table.concat({ "X", rec.id, rec.rev, "declined", ns.db.uid or "", rec.tag or "" }, "/"))
 	return true
 end
 
@@ -1424,6 +1992,25 @@ function T:GiveBackAll()
 					if type(db.packs) == "table" then
 						db.packs[it.b] = (tonumber(db.packs[it.b]) or 0) + n
 					end
+				elseif T.Bulk(it) then
+					-- (1.15.2: a case closed, a display, a pallet, as many as went)
+					local back = type(it.cp) == "number" and it.cp or n
+					if back > 0 then
+						T.BulkMove(T.Bulk(it), back)
+					end
+					it.cp = nil
+				elseif T.IsSouv(it) and type(it.cp) == "table" and ns.Souvenirs then
+					-- (1.15.4: a card of the souvenirs, as it went)
+					for _, r in ipairs(it.cp) do
+						ns.Souvenirs:PutWon(r)
+					end
+					it.cp = nil
+				elseif it.x and type(it.cp) == "table" and ns.Cases then
+					-- (1.15.0: a card of a case, as it went)
+					for _, r in ipairs(it.cp) do
+						ns.Cases:PutBack(r)
+					end
+					it.cp = nil
 				elseif it.k and ns.Cards[it.k] then
 					PutBack(it, n, it.cp)
 					it.cp = nil
@@ -1582,6 +2169,18 @@ function T:OnAccept(f, sender)
 		return
 	end
 	local rec = Mine(id, sender, uid)
+	-- (1.15.3, a player's ticket: an offer sent to a character, accepted by another character of the same account, a
+	-- reroll: answered « unknown », the trade made again apart, the offer left open) Another character of the account it
+	-- was sent to, whose collection was not known yet: its acceptance of this very version (its number and its mark)
+	-- makes its collection known, and the trade goes on.
+	if not rec then
+		local r = self:Get(id)
+		if r and r.by == "me" and r.st == "out" and r.wuid == nil and type(uid) == "string" and CuratorOctoFull.Match(uid, "^%w+$")
+			and uid ~= (ns.db and ns.db.uid) and r.rev == rev and type(tag) == "string" and tag ~= "" and tag == r.tag then
+			r.wuid = uid
+			rec = r
+		end
+	end
 	if not rec then
 		return self:Send(sender, table.concat({ "X", id, rev, "unknown" }, "/"))
 	end
@@ -1636,7 +2235,21 @@ end
 
 function T:OnNo(f, sender)
 	local id, rev, why = f[2], G.Count(f[3]), f[4]
-	local rec = id and Mine(id, sender)
+	-- (1.15.3: an offer of mine refused by another character of the account it was sent to: its collection after the
+	-- reason, T:Decline; not known yet, the mark of this very version makes it known, as T:OnAccept)
+	local uid, tag = f[5], f[6]
+	if type(uid) ~= "string" or not CuratorOctoFull.Match(uid, "^%w+$") then
+		uid = nil
+	end
+	local rec = id and Mine(id, sender, uid)
+	if not rec and id and uid and why == "declined" then
+		local r = self:Get(id)
+		if r and r.by == "me" and r.st == "out" and r.wuid == nil and uid ~= (ns.db and ns.db.uid) and r.rev == rev
+			and type(tag) == "string" and tag ~= "" and tag == r.tag then
+			r.wuid = uid
+			rec = r
+		end
+	end
 	if not (rec and rev and OPEN[rec.st]) or rev < rec.rev then
 		return
 	end
@@ -2270,26 +2883,63 @@ end
 -- A whisper to a player who is not there: the game says so in the chat; for mine, the line goes and
 -- the player is offline for a while.
 -------------------------------------------------------------------------------
+-- (1.15.0, his report of November 13 at 19 h 55: « Aucun joueur nommé 'Ayla Zelandoni' ne joue actuellement » in his chat)
+-- The name the line gives, read out of it as the game wrote it (on WoW Forever "First Surname", with a space where Curator
+-- has a dash; its capitals as the game has them), compared whatever way it is written: the dash or the space, the case;
+-- the players whispered in the last ten seconds (a whisper held back by the game goes a moment later), every whisper of
+-- Curator noted (Comm.lua, Raw). The ones older than a minute are forgotten.
+T.WHISPER_WINDOW, T.WHISPER_KEEP = 10, 60
+local notFoundPattern
+local function NotFoundName(msg)
+	if notFoundPattern == nil then
+		notFoundPattern = false
+		local f = ERR_CHAT_PLAYER_NOT_FOUND_S
+		local a, b = string.find(f, "%s", 1, true)
+		if a then
+			local function Plain(s)
+				return (string.gsub(s, "[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0"))
+			end
+			notFoundPattern = "^" .. Plain(string.sub(f, 1, a - 1)) .. "(.+)" .. Plain(string.sub(f, b + 1)) .. "$"
+		end
+	end
+	return notFoundPattern and CuratorOctoFull.Match(msg, notFoundPattern) or nil
+end
+local function NameKey(s)
+	if type(s) ~= "string" or Secret(s) then
+		return nil
+	end
+	s = string.gsub(string.gsub(string.gsub(s, "^%s+", ""), "%s+$", ""), "%s+", "-")
+	return G.Fold(s)
+end
+
 local function NotFound(_, _, msg, ...)
 	if type(msg) ~= "string" or Secret(msg) or not ERR_CHAT_PLAYER_NOT_FOUND_S then
 		return false
 	end
+	local said = NameKey(NotFoundName(msg))
 	local now = GetTime()
 	for name, t in pairs(T.whispered) do
-		if now - t < 5 then
-			for _, n in ipairs({ name, G:Short(name) }) do
-				if msg == string.format(ERR_CHAT_PLAYER_NOT_FOUND_S, n) then
-					-- (not there: the next message of theirs checks the trades at once)
-					T.offline[name] = now
-					T.contactAt[name] = nil
-					for _, rec in pairs(ns.db and ns.db.trades or {}) do
-						if rec.with == name and rec.st == "out" and not rec.lost and rec.sentAt and Now() - rec.sentAt < 10 then
-							rec.lost = true
-							ns.Fire("TRADES_CHANGED", rec)
-						end
-					end
-					return true
+		if now - t > T.WHISPER_KEEP then
+			T.whispered[name] = nil
+		elseif now - t < T.WHISPER_WINDOW then
+			local hit = false
+			for _, n in ipairs({ name, G:Full(name), G:Short(name) }) do
+				if type(n) == "string" and ((said and NameKey(n) == said) or msg == string.format(ERR_CHAT_PLAYER_NOT_FOUND_S, n)) then
+					hit = true
+					break
 				end
+			end
+			if hit then
+				-- (not there: the next message of theirs checks the trades at once)
+				T.offline[name] = now
+				T.contactAt[name] = nil
+				for _, rec in pairs(ns.db and ns.db.trades or {}) do
+					if rec.with == name and rec.st == "out" and not rec.lost and rec.sentAt and Now() - rec.sentAt < 10 then
+						rec.lost = true
+						ns.Fire("TRADES_CHANGED", rec)
+					end
+				end
+				return true
 			end
 		end
 	end

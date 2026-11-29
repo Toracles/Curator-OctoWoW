@@ -1,4 +1,5 @@
 local octoConstants = {}
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 local L = setmetatable({}, { __index = function(_, k) return ns.L[k] end })
 octoConstants.MEDIA = ns.MEDIA
@@ -316,6 +317,14 @@ function UI:Panel()
 	-- (690 high beside the innkeeper's window: on a small screen, or a large scale of the interface, it stays on it)
 	CuratorOctoFull.SetClampedToScreen(f, true)
 	f:Hide()
+	-- (1.15.0, his word, the players: dragged by its top, it stays where it is left; a right click there, its place
+	-- beside the innkeeper's window again; UI/Gossip.lua)
+	if ns.Gossip and ns.Gossip.Movable then
+		f.drag = S.DragBar(f, 24)
+		ns.Gossip:Movable(f, "inn", f.drag, function(w)
+			UI.Place(w)
+		end)
+	end
 	-- (1.12.0: the time of the next stamp, kept up to date while the window is open; 1.14.0: the time of the dish too)
 	f.tick = 0
 	CuratorOctoFull.HookScript(f, "OnUpdate", function(self, elapsed)
@@ -522,17 +531,41 @@ function UI:Panel()
 	return f
 end
 
--- The window beside the innkeeper's (or in the middle of the screen).
+-- The window beside the innkeeper's (or in the middle of the screen). (1.15.0, his word, the players: « I use Dialogue
+-- UI and it covers most of the menu »: where the player moved it, else never over the window of another addon;
+-- UI/Gossip.lua, G:Kept, G:Beside, G:Clear.)
 local function Place(f)
 	f:ClearAllPoints()
+	local G = ns.Gossip
+	-- (the patch list, bug 9: out of the interface, seen with Dialogue UI; UI/Gossip.lua, G:Free)
+	if G and G.Free then
+		G:Free(f)
+	end
+	if G and G.Kept and G:Kept(f, "inn") then
+		return
+	end
 	local g = rawget(_G, "GossipFrame")
-	local fb = ns.Gossip and ns.Gossip.panel
-	if fb and fb:IsShown() then
-		f:SetPoint("TOPLEFT", fb, "TOPRIGHT", 14, 0)
-	elseif g and g.IsShown and g:IsShown() then
-		f:SetPoint("TOPLEFT", g, "TOPRIGHT", 14, 0)
+	local fb = G and G.panel
+	local other = G and G.Other and G:Other()
+	if fb and fb.IsShown and fb:IsShown() then g = fb end
+	if g and g.IsShown and g:IsShown() then
+		if G and G.Beside then
+			G:Beside(f, g)
+		else
+			f:SetPoint("TOPLEFT", g, "TOPRIGHT", 14, 0)
+		end
+	elseif fb and fb.IsShown and fb:IsShown() then
+		if G and G.Beside then
+			G:Beside(f, fb)
+		else
+			f:SetPoint("TOPLEFT", fb, "TOPRIGHT", 14, 0)
+		end
 	else
 		f:SetPoint("CENTER", UIParent, "CENTER", 120, 40)
+	end
+	-- (over the window of another addon all the same: beside it)
+	if other and G.Clear then
+		G:Clear(f)
 	end
 end
 UI.Place = Place
@@ -587,7 +620,8 @@ function UI:LeadsTooltip(owner)
 	local T = ns.Tavern
 	GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
 	GameTooltip:SetText(L["Leads of the tavern"], 0.55, 1, 0.5)
-	GameTooltip:AddLine(L["The rumors of the innkeepers you are a regular of: their card three times as easy to find, for days."], 1, 1, 1, true)
+	-- (28 November: the bar of a lead, Tavern.lua: T:Hunt)
+	GameTooltip:AddLine(L["The rumors of the innkeepers you are a regular of: defeat their creature enough times and its card is yours (three times as easy to find until then), for days."], 1, 1, 1, true)
 	if T and T.ROUND then
 		GameTooltip:AddLine(" ")
 		GameTooltip:AddLine(string.format(L["Found on its creature: the innkeeper owes you a round (%s XP, %s rubies), at the next one you talk to."], ns.Num(T.ROUND.xp), ns.Num(T.ROUND.rubies)), 0.8, 0.8, 0.8, true)
@@ -714,7 +748,11 @@ function UI:PaintRows(npc)
 	elseif card and why == true then
 		local l = T:Lead(card)
 		local k = (card.rarity or 0) >= 6 and T.RUMOR_FIND_MYTHIC or T:RumorFind()
-		local more = l and string.format(L["A lead: %d times as easy to find, %s left."], k, ns.Duration(math.max(0, (tonumber(l.u) or 0) - ((GetServerTime and CuratorOctoFull.ServerTime()) or time())))) or L["Already found: no lead left."]
+		local left = l and ns.Duration(math.max(0, (tonumber(l.u) or 0) - ((GetServerTime and CuratorOctoFull.ServerTime()) or time()))) or nil
+		-- (28 November: its bar, Tavern.lua: T:HuntOf)
+		local done, need = T:HuntOf(card, l)
+		local more = (l and need and string.format(L["A lead: %d / %d defeated, %s left."], done, need, left))
+			or (l and string.format(L["A lead: %d times as easy to find, %s left."], k, left)) or L["Already found: no lead left."]
 		ro.text:SetText(string.format(L["His rumor: %s"], Colored(C:Name(card), card.rarity)) .. "\n" .. more)
 		ro.button:SetLabel(L["Hear it again"])
 	elseif card then
@@ -1020,16 +1058,25 @@ ns.Gossip:Provide("inn", function(npc)
 	return lines
 end)
 
--- (1.14.0) The counter opens with the innkeeper's window (unless turned off in the options).
+-- (1.14.0) The counter opens with the innkeeper's window (unless turned off in the options). (1.15.1, a player's word:
+-- « Gets a bit weird with the Dialogue UI addon when talking to innkeepers. Curator menu for stamps and interacting with
+-- the innkeeper kind of pop in and out »: another addon shows its own window of dialogue and hides the interface while
+-- the NPC talks; the counter opened with it came as the interface came back, then went. With the game's window only;
+-- else a click on its line opens it, UI/Gossip.lua.)
 ns.On("NPC_TALK", function(role, npc)
 	if role ~= "inn" or type(npc) ~= "number" or not ns.db or ns.db.innCounter == false then
 		return
 	end
 	ns.Delay(0.05, function()
 		local G = ns.Gossip
-		if G and G.open and G.npc == npc and not (ns.TavernUI and ns.TavernUI:IsBetOpen()) then
-			UI:Open(npc, false, true)
+		if not (G and G.open and G.npc == npc) then
+			return
 		end
+		local g = rawget(_G, "GossipFrame")
+		if not ((g and g.IsShown and g:IsShown()) or (G.panel and G.panel:IsShown())) or G.foreign or (G.Other and G:Other()) or (ns.TavernUI and ns.TavernUI:IsBetOpen()) then
+			return
+		end
+		UI:Open(npc, false, true)
 	end, UI)
 end)
 
@@ -1043,10 +1090,16 @@ ns.On("TAVERN_ROUND", function(res)
 	end
 end)
 
-ns.On("NPC_LEFT", function()
+ns.On("NPC_LEFT", function(foreign)
 	-- (the card stays while its stamp comes down, then goes with the innkeeper's window)
 	local f = UI.panel
 	if f and f:IsShown() and not f.gift:IsShown() then
+		-- (1.15.1: the window of dialogue of another addon, which gives the interface back as it closes: at once, never seen
+		-- coming back for a moment)
+		if foreign and not f.busy then
+			f:Hide()
+			return
+		end
 		ns.Delay(0.8, function()
 			if not (ns.Gossip and ns.Gossip.open) and not f.busy then
 				f:Hide()
@@ -1952,7 +2005,9 @@ function A:RefreshLodging(page)
 		if l then
 			local x = ns.RARITY[l.card.rarity]
 			local c = x and x.text or { 1, 1, 1 }
-			row.name:SetText(C:Name(l.card))
+			-- (28 November: its bar beside its name, Tavern.lua: T:HuntOf)
+			local done, need = T:HuntOf(l.card)
+			row.name:SetText(C:Name(l.card) .. (need and string.format(("  |cffffd100%d/%d|r"), done, need) or ""))
 			row.name:SetTextColor(c[1], c[2], c[3])
 			row.left:SetText(ns.LodgingUI and ns.LodgingUI.Short((tonumber(l.u) or 0) - now) or "")
 			row:Show()

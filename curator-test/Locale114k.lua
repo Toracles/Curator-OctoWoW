@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 
 -- (1.14.0) The words of the cases for real (Cases.lua, UI/Crate.lua): their drops, their keys, their openings, the cards
@@ -24,8 +25,8 @@ Add("frFR", {
 	["Paladin Collection 2026"] = "Collection Paladin 2026",
 	["Buy a key"] = "Acheter une clé",
 	["Yours: %d"] = "Dans ta collection : %d",
-	["Thunderforged: %d"] = "Thunderforged : %d",
-	["Titanforged: %d"] = "Titanforged : %d",
+	["Thunderforged: %d"] = "Forgé par la Foudre : %d",
+	["Titanforged: %d"] = "Forgé par les Titans : %d",
 	["Your finest: %s"] = "Ta plus belle : %s",
 	["Not in your collection yet."] = "Pas encore dans ta collection.",
 	["A key of the %s, for %s."] = "Une clé de la %s, pour %s.",

@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 
 -- Sharing between players, without any server: every player with the addon tells the guild what
@@ -90,6 +91,19 @@ local function Count(v)
 end
 G.Count = Count
 
+-- (1.15.3) WoW Forever: a surname of mine as the game gave it; nil for nothing, a secret, or my realm in its place.
+function G:MySurname(s)
+	if type(s) ~= "string" or s == "" or Secret(s) or self:IsRealm(s) then
+		return nil
+	end
+	-- (and my realm known, to tell it from my surname: else, nothing yet)
+	local realm = (GetNormalizedRealmName and GetNormalizedRealmName()) or (GetRealmName and GetRealmName())
+	if type(realm) ~= "string" or realm == "" or Secret(realm) then
+		return nil
+	end
+	return s
+end
+
 function G:Me()
 	if self.me then
 		return self.me
@@ -101,6 +115,34 @@ function G:Me()
 	-- (1.13.1: kept once the game told both, the name and the realm (on OctoWoW, the surname): it does not change)
 	local whole = type(name) == "string" and name ~= "" and type(realm) == "string" and realm ~= ""
 	name = name or UnitName("player")
+	-- (1.15.3, his words of November 23: « dans WoW Forever CHAQUE PERSONNAGE a un prénom et nom obligatoirement ») There, my
+	-- surname after my first name, never my realm in its place (as the game may give it at the login): kept once it is my
+	-- surname; until then, my first name alone, kept nowhere.
+	if self:Surnames() then
+		-- (the first place of the game that holds it: UnitFullName, UnitName, the GUID of mine)
+		local surname = whole and self:MySurname(realm) or nil
+		if not surname and UnitName then
+			local ok, _, s = pcall(UnitName, "player")
+			surname = ok and self:MySurname(s) or nil
+		end
+		if not surname and UnitGUID and GetPlayerInfoByGUID and type(name) == "string" and not Secret(name) then
+			local ok, guid = pcall(UnitGUID, "player")
+			if ok and type(guid) == "string" and guid ~= "" and not Secret(guid) then
+				local ok2, _, _, _, _, _, n, r = pcall(GetPlayerInfoByGUID, guid)
+				if ok2 and type(n) == "string" and not Secret(n) and n == name then
+					surname = self:MySurname(r)
+				end
+			end
+		end
+		if surname and type(name) == "string" and name ~= "" then
+			local me = name .. "-" .. surname
+			if not Secret(me) then
+				self.me = me
+			end
+			return me
+		end
+		return name
+	end
 	if (not realm or realm == "") and GetNormalizedRealmName then
 		realm = GetNormalizedRealmName()
 	end
@@ -120,7 +162,22 @@ end
 -- Surname". Curator names every player "First-Surname", whatever way the game wrote them: the same player under
 -- one name, a message to them that reaches them. True on OctoWoW (the surname of mine is no realm), known
 -- once the game tells my name.
+-- (1.15.3, his words of November 23: « dans WoW Forever CHAQUE PERSONNAGE a un prénom et nom obligatoirement »; a player,
+-- the same day: « how we are supposed to send gift in forever with no server name », the window of the gifts asking him
+-- for a realm, as it did on November 21 for a character of the author) On its client, known by the version of the game
+-- (16000 to 19999 in the numbers of the interface, as Beta.lua: B:ForeverClient), whatever the game says of my name at
+-- that moment: at the login it may give my realm where my surname goes, and Curator believed itself out of WoW Forever
+-- for the whole session. Elsewhere (the test build of Classic Era), by my name as before.
+local function ForeverClient()
+	local toc = GetBuildInfo and CuratorOctoFull.Select(4, GetBuildInfo())
+	toc = tonumber(toc) or 0
+	return toc >= 16000 and toc < 20000
+end
+
 function G:Surnames()
+	if self.surnames == nil and ForeverClient() then
+		self.surnames = true
+	end
 	if self.surnames == nil and UnitFullName and (GetNormalizedRealmName or GetRealmName) then
 		local ok, first, second = pcall(UnitFullName, "player")
 		local realm = (GetNormalizedRealmName and GetNormalizedRealmName()) or (GetRealmName and GetRealmName())
@@ -131,6 +188,12 @@ function G:Surnames()
 		end
 	end
 	return self.surnames == true
+end
+
+-- (1.15.3) The names of WoW Forever, a first name and a surname, for what is typed and shown (the gifts, the codes, the
+-- menus): its client, as G:Surnames says it now.
+function G:Forever()
+	return self:Surnames() or ForeverClient()
 end
 
 -- (1.13.1) The character of a game account of Battle.net (C_BattleNet), as Curator names players: "Name-Realm";
@@ -227,8 +290,14 @@ function G:Short(sender)
 	if type(sender) ~= "string" or Secret(sender) then
 		return sender
 	end
-	if self:Surnames() then
+	if self:Forever() then
 		local full = self:Full(sender) or sender
+		-- (1.15.3: a first name with my realm after it, as Curator 1.13.0 left it, or as it named a player while it believed
+		-- itself out of WoW Forever: the first name alone, never the realm as if it were a surname)
+		local first, rest = CuratorOctoFull.Match(full, "^([^%-]+)%-(.+)$")
+		if first and self:IsRealm(rest) then
+			return first
+		end
 		return (string.gsub(full, "%-", " ", 1))
 	end
 	if Ambiguate then
@@ -339,6 +408,13 @@ end
 local queue = {}
 local function Raw(msg, channel, target)
 	local api = Chat()
+	-- (1.15.0, his report of November 13 at 19 h 55: « Aucun joueur nommé 'Ayla Zelandoni' ne joue actuellement » and others
+	-- in his chat, from nowhere he could see) Each whisper noted as it goes, whatever asks for it (a profile, an album, an
+	-- inventory, a toast, an answer): the line of the game for a player who is not there is hidden (Trade.lua, NotFound),
+	-- as it was for the trades, the wire and the gifts only.
+	if channel == "WHISPER" and type(target) == "string" and not Secret(target) and ns.Trade and ns.Trade.whispered then
+		ns.Trade.whispered[target] = GetTime()
+	end
 	local ok, res = pcall(api.SendAddonMessage, PREFIX, msg, channel, target)
 	if not ok then
 		return false
@@ -454,8 +530,8 @@ function G:ProfileMessage()
 	-- (0.22: the number of the collection, its trades done)
 	f[CuratorOctoFull.Length(f) + 1] = (ns.db and ns.db.uid) or "-"
 	f[CuratorOctoFull.Length(f) + 1] = math.min(9999999, (ns.db and ns.db.stats and ns.db.stats.trades) or 0)
-	-- (0.23: the version of Curator played, for the players to know a newer one exists)
-	f[CuratorOctoFull.Length(f) + 1] = ns.version or "-"
+	-- (0.23: the version of Curator played, for the players to know a newer one exists; 1.15.1: as it is shown, Core.lua)
+	f[CuratorOctoFull.Length(f) + 1] = (ns.ShownVersion and ns.ShownVersion()) or ns.version or "-"
 	-- (1.5.0: the title of prestige chosen, when earned)
 	local title = ns.db and ns.db.title
 	f[CuratorOctoFull.Length(f) + 1] = (title and AC:HasSpecial(title, earned)) and title or "-"
@@ -493,6 +569,12 @@ local function CaseEntry(v, bare)
 	local rw = wm ~= "" and ns.Wear and ns.Wear.Pack and ns.Wear.Pack(w, true) or nil
 	if rw then
 		parts[11] = rw
+	end
+	-- (1.15.0: frosted by Jaina, its share, a twelfth part)
+	local fz = CS.Frost and CS.Frost(w)
+	if fz then
+		parts[11] = parts[11] or ""
+		parts[12] = tostring(fz)
 	end
 	return table.concat(parts, ",")
 end
@@ -536,18 +618,19 @@ function G:ShowcaseMessage(bare)
 end
 
 -- (the four marks of a grade as the expert gives them, Expertise.lua: E:MarksFor; others are left)
+-- (1.15.1, his word of November 17: three marks now, its corners, its edges, its surface; the first counts for nothing)
 local function MarksFit(m, g, top)
 	if g >= top then
-		return m[1] == top and m[2] == top and m[3] == top and m[4] == top
+		return m[2] == top and m[3] == top and m[4] == top
 	end
 	local sum = 0
-	for i = 1, 4 do
+	for i = 2, 4 do
 		if m[i] < g - 1 or m[i] > g + 1 then
 			return false
 		end
 		sum = sum + m[i]
 	end
-	return math.floor(sum / 4 + 0.5) == g
+	return math.floor(sum / 3 + 0.5) == g
 end
 
 -- A card of a case another player shows (a part of their showcase): { ck, f, g, m, c, s, cl, fa }, else nil (an edition
@@ -593,10 +676,12 @@ local function ParseCase(f)
 	end
 	-- (1 November: restored at an enchanter, what he did to it, Wear.lua)
 	local rw = wv and f[11] and f[11] ~= "" and ns.Wear and ns.Wear.Unpack and ns.Wear.Unpack(f[11], true) or nil
+	-- (1.15.0: frosted by Jaina, its share, an edition that has it)
+	local fz = CS.Frost and CS.Frost({ c = case, fz = tonumber(f[12] or "") }) or nil
 	return { ck = wdef and ("k:" .. case .. ":w" .. wdef.id) or key, f = CASE_FIN_OF[f[2] or ""], g = g,
 		m = marks and f[4] or nil, c = (cert and cert >= 0 and cert < 100000000 and cert == math.floor(cert)) and cert or nil,
 		w = word, cl = wdef and wdef.class or nil, fa = wdef and wdef.faction or nil, wm = wm, wv = wv,
-		w0 = rw and rw.w0 or nil, wx = rw and rw.wx or nil, wa = rw and rw.wa or nil }
+		w0 = rw and rw.w0 or nil, wx = rw and rw.wx or nil, wa = rw and rw.wa or nil, fz = fz }
 end
 
 -- My finest pulls, the finest first, cut in as few messages as fit.
@@ -670,13 +755,22 @@ function G:QueueSummary(delay)
 	end, G)
 end
 
--- finish: "shiny", "holo" (true: shiny) or nil
-function G:Announce(card, finish)
+-- finish: "shiny", "holo" (true: shiny) or nil. (1.15.2, his words of November 20, 22 h 57: « les bon titanforged, les bon
+-- usure, le fait d'inspecter la carte ») ci: the copy pulled, the very one after its finish, as a card shown in the chat
+-- carries it (UI/Links.lua: K.CopyText: its pattern, its wear, its grade...); a version of before reads the first three alone.
+function G:Announce(card, finish, ci)
 	if not (ns.db and ns.db.announce) then
 		return
 	end
 	local f = (finish == "holo" and 2) or ((finish == "shiny" or finish == true) and 1) or 0
-	self:Send(string.format(("P:%s:%s,%s,%d"), VERSION, card.series.key, card.key, f), "GUILD")
+	local copy = ""
+	local CP, K = ns.Copies, ns.Links
+	local rec = ci and CP and CP.Get and CP:Get(card.key, ci)
+	local text = rec and K and K.CopyText and K.CopyText(rec, card.key)
+	if type(text) == "string" and text ~= "" and CuratorOctoFull.Length(text) <= G.FIND_COPY_MAX and not string.find(text, "[,:]") then
+		copy = "," .. text
+	end
+	self:Send(string.format(("P:%s:%s,%s,%d%s"), VERSION, card.series.key, card.key, f, copy), "GUILD")
 end
 
 -- (1.14.2, his word: "as soon as it is a rare or better we all see it with a small animation; I want it to come out more
@@ -755,7 +849,14 @@ function G:AnnounceCase(case, rec)
 	if not what then
 		return false
 	end
-	return self:Send(string.format(("O:%s:k:%s,%d,%d,%s"), VERSION, case, math.floor(tonumber(rec.r) or 1), CASE_FIN_CODE[rec.f or ""] or 0, what), "GUILD")
+	-- (1.15.1: a weapon of legend of another case, as the card of its own collection it is, Cases.lua: DrawWeapon)
+	if type(rec.c) == "string" and rec.c ~= case and CS:Known(rec.c) then
+		case = rec.c
+	end
+	-- (1.15.0: frosted by Jaina, its share after its card: a version of before reads it as before)
+	local fz = CS.Frost and CS.Frost(rec)
+	return self:Send(string.format(("O:%s:k:%s,%d,%d,%s%s"), VERSION, case, math.floor(tonumber(rec.r) or 1), CASE_FIN_CODE[rec.f or ""] or 0, what,
+		fz and ("," .. fz) or ""), "GUILD")
 end
 
 -- An achievement the guild hears about: the albums completed, and those worth 25 points or more.
@@ -1007,7 +1108,8 @@ function G:Showcase(name)
 			local weapon = what and tonumber(CuratorOctoFull.Match(what, "^w(%d+)$") or "")
 			local _, r = CM.Entry(case, what)
 			local w = { c = case, e = (not weapon) and what or nil, w = weapon, r = weapon and CR.TOP or r, f = v.f, cw = v.w,
-				ap = v.g ~= nil or nil, g = v.g, m = v.m, ce = v.c, cl = v.cl, fa = v.fa, wm = v.wm, wv = v.wv, w0 = v.w0, wx = v.wx, wa = v.wa }
+				ap = v.g ~= nil or nil, g = v.g, m = v.m, ce = v.c, cl = v.cl, fa = v.fa, wm = v.wm, wv = v.wv, w0 = v.w0, wx = v.wx, wa = v.wa,
+				fz = v.fz }
 			if w.r then
 				out[CuratorOctoFull.Length(out) + 1] = { case = CD.DescOf(w), copy = w, theirs = true }
 			end
@@ -1037,27 +1139,30 @@ local function OpenedCase(case, f)
 		return nil
 	end
 	local fin = CASE_FIN_OF_CODE[f[3] or ""]
+	-- (1.15.0: frosted by Jaina, its share, an edition that has it)
+	local fz = CS.Frost and CS.Frost({ c = case, fz = tonumber(f[5] or "") }) or nil
 	local weapon = CuratorOctoFull.Match(what, "^w(%d+)$")
 	if weapon then
 		local w = CR.WeaponOf(weapon)
 		if not w or r ~= CR.TOP then
 			return nil
 		end
-		return { c = case, r = CR.TOP, w = w.id, cl = w.class, fa = w.faction, f = fin }
+		return { c = case, r = CR.TOP, w = w.id, cl = w.class, fa = w.faction, f = fin, fz = fz }
 	end
 	local e, er = CM.Entry(case, what)
 	if not e or r ~= er then
 		return nil
 	end
-	return { c = case, r = er, e = what, f = fin }
+	return { c = case, r = er, e = what, f = fin, fz = fz }
 end
 
--- (the same, from a find kept: its edition, its rank, its card, its finish)
-function G.CaseCard(case, r, what, finish)
+-- (the same, from a find kept: its edition, its rank, its card, its finish, its frost)
+function G.CaseCard(case, r, what, finish, frost)
 	if type(case) ~= "string" or type(what) ~= "string" then
 		return nil
 	end
-	return OpenedCase(case, { "k:" .. case, tostring(tonumber(r) or ""), (finish == "titan" and "2") or (finish == "thunder" and "1") or "0", what })
+	return OpenedCase(case, { "k:" .. case, tostring(tonumber(r) or ""), (finish == "titan" and "2") or (finish == "thunder" and "1") or "0", what,
+		tostring(tonumber(frost) or "") })
 end
 
 -------------------------------------------------------------------------------
@@ -1070,6 +1175,8 @@ end
 -- card, f its finish); "a" an achievement (a); "g" a golden quest (l its leader) }.
 -------------------------------------------------------------------------------
 G.FINDS_MAX = 40
+-- (1.15.2) the longest copy a find keeps (its words, as a card shown in the chat carries them)
+G.FIND_COPY_MAX = 200
 -- (the pull of the card a booster of that member showed a moment before: that booster, not another find)
 local FIND_JOIN = 300
 
@@ -1127,7 +1234,9 @@ end
 -- A pull worth showing (P): the card a booster of that member opened a moment before showed (or, from a version of
 -- before, the card it waited for: a legendary or a mythic one of its best rarity, else a titanforged one): that find,
 -- its card seen; else a find of its own.
-function G:PullFind(sender, card, finish)
+function G:PullFind(sender, card, finish, copy)
+	-- (1.15.2: the very copy pulled, its words: UI/Links.lua, K.CopyOf reads them)
+	copy = type(copy) == "string" and copy ~= "" and CuratorOctoFull.Length(copy) <= G.FIND_COPY_MAX and copy or nil
 	local m = self:Player(sender)
 	local fd = m and type(m.fd) == "table" and m.fd or nil
 	local now = math.floor(CuratorOctoFull.ServerTime())
@@ -1140,12 +1249,15 @@ function G:PullFind(sender, card, finish)
 				if x.c == nil then
 					x.c, x.cf = card.key, finish
 				end
+				if x.c == card.key then
+					x.cp = copy
+				end
 				ns.Fire("GUILD_FINDS", sender, x)
 				return x
 			end
 		end
 	end
-	return self:AddFind(sender, { k = "p", c = card.key, f = finish })
+	return self:AddFind(sender, { k = "p", c = card.key, f = finish, cp = copy })
 end
 
 -- The finds of the guild, the latest first: { { who = name, x = find, t = when } } (never mine, nor of a character
@@ -1362,7 +1474,7 @@ function G:OnMessage(text, channel, sender, localID, channelName)
 		if card and card.series.key == f[1] then
 			-- (1.14.2: a find of the guild, kept; the card of a booster it watched open: that opening)
 			if channel == "GUILD" then
-				self:PullFind(sender, card, FinishOf(f[3]))
+				self:PullFind(sender, card, FinishOf(f[3]), f[4])
 			end
 			ns.Fire("GUILD_PULL", sender, card, FinishOf(f[3]))
 		end
@@ -1377,7 +1489,7 @@ function G:OnMessage(text, channel, sender, localID, channelName)
 		if case then
 			local v = OpenedCase(case, f)
 			if v then
-				self:AddFind(sender, { k = "k", e = case, r = v.r, x = v.e or ("w" .. v.w), f = v.f })
+				self:AddFind(sender, { k = "k", e = case, r = v.r, x = v.e or ("w" .. v.w), f = v.f, z = v.fz })
 				ns.Fire("GUILD_CASE", sender, case, v)
 			end
 			return
@@ -1552,7 +1664,11 @@ end)
 ns.On("CASE_OPENED", function(case, rec)
 	G:AnnounceCase(case, rec)
 end)
--- (1.13.1) OctoWoW: the players Curator 1.13.0 and before kept as the game wrote them ("First Surname"), or
+-- (1.15.3, Second Chance: a card of a case drawn again, Cases.lua: CS:Redraw) the guild watches the new one come out
+ns.On("CASE_REDRAWN", function(case, _, rec)
+	G:AnnounceCase(case, rec)
+end)
+-- (1.13.1) WoW Forever: the players Curator 1.13.0 and before kept as the game wrote them ("First Surname"), or
 -- as they made them for a message ("First Surname-Realm", which reached nobody), kept under the name Curator gives
 -- them now ("First-Surname"); two names of the same player made one (what each holds kept, the latest first). In
 -- the players known, the trades and the duels, the wire, the collections looked at and the partners counted.
@@ -1757,6 +1873,13 @@ function G:Settle()
 		-- (not known yet)
 		return false
 	end
+	-- (1.15.3: WoW Forever known by its client at once; still, what follows waits for my surname, as before)
+	if self:Surnames() and not self.me then
+		self:Me()
+		if not self.me then
+			return false
+		end
+	end
 	self.settled = true
 	if self:Surnames() then
 		local T = ns.Trade
@@ -1852,7 +1975,10 @@ G.INV_DEBOUNCE = 0.25 -- the pages turned fast: only the one stopped on is asked
 G.INV_VIEWS = 40     -- pages kept of a player
 local INV_PART = 220
 
-local INV_FILTER = { all = true, graded = true, restored = true, away = true, forged = true, certified = true, corrupt = true }
+-- (1.15.1, his words of November 20: the titanforged and the thunderforged ones, a tab each; "forged", both, for those of
+-- before)
+local INV_FILTER = { all = true, graded = true, restored = true, away = true, forged = true, titan = true, thunder = true, certified = true,
+	corrupt = true }
 local INV_SORT = { new = true, old = true, rarity = true, grade = true, album = true }
 local ITEM_CODE = { golden = "g", pack = "p", display = "d", case = "x", key = "k" }
 local ITEM_OF = { g = "golden", p = "pack", d = "display", x = "case", k = "key" }
@@ -1967,6 +2093,20 @@ local function CaseLine(x, n)
 		type(w.rr) == "table" and tostring(CuratorOctoFull.Length(w.rr)) or "" }, ",")
 end
 
+-- (1.15.5, his words of November 24, 15 h 08: « idem quand on regarde les collections des autres joueurs », 15 h 09:
+-- « que ça reprenne bien les titanforged et tout ») A card of the souvenirs on a page: "v,<its number among them>,<the
+-- souvenir as the chat shows it>" (Souvenirs.lua: SV.ShownPack, the very card: its collection, its grade, its pattern,
+-- its live, when and how it came out, its condition veiled, its appraisal, its certificate of the mages). A Curator of
+-- before leaves it out.
+local function SouvLine(x, n)
+	local SV = ns.Souvenirs
+	local pack = SV and SV.ShownPack and SV.ShownPack(x.souv)
+	if not (pack and CuratorOctoFull.Match(pack, "^[%w%.%-]+$")) then
+		return nil
+	end
+	return table.concat({ "v", Whole(n), pack }, ",")
+end
+
 -- A booster, a display, a case or a key on a page (a slot of Everything: how many of it).
 local function ItemLine(x)
 	local where = (x.s and x.s.key) or x.ed
@@ -1990,8 +2130,14 @@ function G:InventoryText(p)
 	local TL = ns.Talents
 	local flags = ((TL and TL:Has("signature")) and "S" or "") .. ((TL and TL:Has("luxury")) and "L" or "")
 	local chips = {}
+	local listed = {}
 	for _, d in ipairs(IU.FILTERS or {}) do
 		chips[CuratorOctoFull.Length(chips) + 1] = d.key .. "-" .. Whole(math.floor(tonumber(r.chips and r.chips[d.key]) or 0))
+		listed[d.key] = true
+	end
+	-- (1.15.1: the forged ones in two tabs; a Curator of before still counts them in one)
+	if not listed.forged and r.chips then
+		chips[CuratorOctoFull.Length(chips) + 1] = "forged-" .. Whole(math.floor((tonumber(r.chips.titan) or 0) + (tonumber(r.chips.thunder) or 0)))
 	end
 	local gems = {}
 	for i = 1, CuratorOctoFull.Length(ns.RARITY) do
@@ -2005,6 +2151,8 @@ function G:InventoryText(p)
 			line = CopyLine(x, l.n)
 		elseif x.case then
 			line = CaseLine(x, l.n)
+		elseif x.souv then
+			line = SouvLine(x, l.n)
 		elseif x.item and ITEM_CODE[x.item] then
 			line = ItemLine(x)
 		end
@@ -2236,6 +2384,23 @@ local function TheirCase(f)
 	return { case = w, theirs = true, n = (n and n > 0) and n or nil, t = w.t, i = w.i }
 end
 
+-- (1.15.5) A card of the souvenirs of their page (nil: one this version does not know): the very card as it is (a thing
+-- as the Bourse has them, Market.lua), its number among their copies.
+local function TheirSouv(f)
+	local SV = ns.Souvenirs
+	local it = SV and SV.FromShown and SV.FromShown(f[3] or "")
+	if not it then
+		return nil
+	end
+	invSeq = invSeq + 1
+	it.i = invSeq
+	local g = SV.Appraised(it) and SV.Grade(it) or nil
+	local n = tonumber(f[2])
+	return { souv = it, theirs = true, n = (n and n > 0) and n or nil, rarity = math.max(1, math.min(6, tonumber(it.g) or 1)),
+		grade = g and g * 100 or nil, order = 3000 + CuratorOctoFull.Mod(math.floor((tonumber(it.d) or 0) / 100) , 1000), num = tonumber(it.g) or 1, t = it.ot,
+		i = it.i, dupe = false, unique = true }
+end
+
 -- A booster, a display, a case or a key of their page (nil: an album or an edition this version does not know).
 local function TheirItem(f)
 	local kind = ITEM_OF[f[2] or ""]
@@ -2288,6 +2453,8 @@ local function TheirPage(text, who)
 			ok, x = pcall(TheirCopy, f, flags, who)
 		elseif f[1] == "w" then
 			ok, x = pcall(TheirCase, f)
+		elseif f[1] == "v" then
+			ok, x = pcall(TheirSouv, f)
 		elseif f[1] == "i" then
 			ok, x = pcall(TheirItem, f)
 		end
@@ -2370,7 +2537,15 @@ function G:AskInventory(name, p, key)
 		if G:IsMe(name) then
 			return Came(name, inv, ask, G:InventoryText(p))
 		end
-		local msg = string.format(("Z:%s:%s,%s,%s,%s,%s,%s,%d"), VERSION, ask.mark, p.filter or "all", p.sort or "new", p.rarity or "",
+		-- (1.15.1: a Curator of before knows the forged ones in one tab: both asked of it)
+		local filter = p.filter or "all"
+		if filter == "titan" or filter == "thunder" then
+			local i = G:Profile(name)
+			if type(i) == "table" and i.ver ~= nil and not G.AtLeast(i.ver, "1.15.1") then
+				filter = "forged"
+			end
+		end
+		local msg = string.format(("Z:%s:%s,%s,%s,%s,%s,%s,%d"), VERSION, ask.mark, filter, p.sort or "new", p.rarity or "",
 			p.series and p.series.key or "", p.dupes and "1" or "", p.page or 1)
 		G:Send(msg, "WHISPER", name)
 		ns.Delay(G.INV_WAIT_OLD, Check, G)

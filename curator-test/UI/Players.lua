@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 local L = setmetatable({}, { __index = function(_, k) return ns.L[k] end })
 
@@ -31,7 +32,8 @@ function P:UnitName(unit)
 	end
 	-- (1.13.1: OctoWoW: the surname where the realm was; the game writes the whole name when it does not
 	-- give it apart)
-	if ns.Guild:Surnames() and (realm == nil or realm == "") and GetUnitName then
+	-- (1.15.3: WoW Forever known by the version of the game: Comm.lua, G:Forever)
+	if ns.Guild:Forever() and (realm == nil or realm == "") and GetUnitName then
 		local ok, whole = pcall(GetUnitName, unit, true)
 		if ok and type(whole) == "string" and not Secret(whole) and string.find(whole, " ", 1, true) then
 			name, realm = whole, nil
@@ -178,7 +180,7 @@ function P:MenuName(contextData)
 	-- leaves mine out)
 	local G = ns.Guild
 	local server = contextData.server or contextData.surname
-	if G:Surnames() then
+	if G:Forever() then
 		server = contextData.surname or contextData.server
 	end
 	if type(server) ~= "string" or Secret(server) then
@@ -187,7 +189,7 @@ function P:MenuName(contextData)
 	local full = G:Full(name, server)
 	-- (a first name alone: its surname from the GUID of the character, when the menu gives it and the game knows it)
 	local guid = contextData.guid
-	if full and G:Surnames() and not string.find(full, "-", 1, true) and GetPlayerInfoByGUID and type(guid) == "string" and not Secret(guid) then
+	if full and G:Forever() and not string.find(full, "-", 1, true) and GetPlayerInfoByGUID and type(guid) == "string" and not Secret(guid) then
 		local ok, _, _, _, _, _, n, r = pcall(GetPlayerInfoByGUID, guid)
 		if ok and type(n) == "string" and not Secret(n) and G.Fold(n) == G.Fold(full) and type(r) == "string" and not Secret(r)
 			and r ~= "" and not G:IsRealm(r) then
@@ -197,8 +199,26 @@ function P:MenuName(contextData)
 	return full
 end
 
+-- (the patch list, bug 21, ticket #173: with a gamepad, the lines of Curator in the right click menu on a player made the
+-- game block an action of its gamepad mode at the close of the menu, SetPreferredGamepadInteractTarget, Curator blamed,
+-- nothing usable until /reload) Curator is not made for the gamepad (his word, 23 November: « la compatibilité de la
+-- manette c'est non c'est pas prévu »): while it is on, the menus stay the game's alone, untouched (/curator trade Name
+-- and the windows of Curator do the same).
+function P:PadOn()
+	local ok, on = pcall(function()
+		if C_GamePad and C_GamePad.IsEnabled then
+			return C_GamePad.IsEnabled()
+		end
+		return GetCVarBool and GetCVarBool("GamePadEnable")
+	end)
+	return ok and on == true
+end
+
 if Menu and Menu.ModifyMenu then
 	local function Add(_, root, contextData)
+		if P:PadOn() then
+			return
+		end
 		local name = P:MenuName(contextData)
 		if not name then
 			return
@@ -226,6 +246,10 @@ if Menu and Menu.ModifyMenu then
 	end
 	-- the friends of Battle.net playing this game: their collection, a trade (any faction, any realm)
 	pcall(Menu.ModifyMenu, "MENU_UNIT_BN_FRIEND", function(_, root, contextData)
+		-- (bug 21: the gamepad on, the menu left as the game makes it)
+		if P:PadOn() then
+			return
+		end
 		local name = P:BNName(contextData)
 		if not name then
 			return

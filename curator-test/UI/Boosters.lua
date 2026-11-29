@@ -1,4 +1,5 @@
 local octoConstants = {}
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 local L = setmetatable({}, { __index = function(_, k) return ns.L[k] end })
 octoConstants.MEDIA = ns.MEDIA
@@ -86,6 +87,7 @@ local function NewTile(page)
 	-- (the photos are twice as wide as tall: a little of their sides cut)
 	local cut = math.max(0, (1 - ((octoConstants.TILE_W - 12) / 60) / 2) / 2)
 	t.photo:SetTexCoord(cut, 1 - cut, 0, 1)
+	t.cut = cut
 	t.vig = t:CreateTexture(nil, "ARTWORK", nil, 1)
 	t.vig:SetAllPoints(t.photo)
 	t.vig:SetTexture(octoConstants.MEDIA .. "Vignette")
@@ -137,8 +139,33 @@ local function NewTile(page)
 	t.info = Info(t, 22)
 	t.info:SetPoint("TOPRIGHT", -4, -4)
 	t.info:SetFrameLevel(t:GetFrameLevel() + 6)
+	-- (1.15.0, his word of November 12) the sealed boosters of a dungeon of WoW Forever this version has no album of: the
+	-- booster of its mystery in chains, its seal of wax, how many (A:PaintGrid)
+	t.sealed = nil
+	t.box = t:CreateTexture(nil, "ARTWORK", nil, 4)
+	CuratorOctoFull.SetSize(t.box, 64, 64)
+	t.box:SetPoint("CENTER", t, "TOP", 0, -72)
+	t.box:SetTexture(octoConstants.MEDIA .. "PackDungeonChoice")
+	t.chains = t:CreateTexture(nil, "ARTWORK", nil, 5)
+	CuratorOctoFull.SetSize(t.chains, 34, 68)
+	t.chains:SetPoint("CENTER", t.box, "CENTER", 0, 0)
+	t.chains:SetTexture(octoConstants.MEDIA .. "ChainCross")
+	t.wax = t:CreateTexture(nil, "ARTWORK", nil, 6)
+	CuratorOctoFull.SetSize(t.wax, 30, 30)
+	t.wax:SetPoint("CENTER", t.box, "BOTTOMRIGHT", -12, 12)
+	t.wax:SetTexture(octoConstants.MEDIA .. "Seal")
+	t.boxCount = Hud.Text(t, 15, "OUTLINE", "OVERLAY", 3)
+	t.boxCount:SetPoint("LEFT", t.box, "BOTTOMRIGHT", 2, 22)
+	t.boxCount:SetTextColor(1, 0.86, 0.45)
+	for _, x in ipairs({ t.box, t.chains, t.wax, t.boxCount }) do
+		x:Hide()
+	end
 	t:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 	CuratorOctoFull.SetScript(t, "OnClick", function(self, button)
+		-- (1.15.0: sealed, it opens with a later version: said)
+		if self.sealed then
+			return A:SaySealed(self.sealed)
+		end
 		-- (1.14.2: a golden booster, the first of its album that came)
 		if self.gold then
 			return A:OpenGolden(self.gold.s, "boosters")
@@ -149,6 +176,9 @@ local function NewTile(page)
 	CuratorOctoFull.SetScript(t, "OnEnter", function(self)
 		Each(self.glow, "SetAlpha", 0.55)
 		A:LiftPack(self.pack, 5)
+		if self.sealed then
+			return A:SealedTooltip(self, self.sealed)
+		end
 		if self.gold then
 			return A:GoldenTooltip(self, self.gold.s, self.gold.n)
 		end
@@ -383,11 +413,43 @@ function A:BuildBoosters()
 		end
 	end)
 	-- the buttons that open one, or all of them (1.14.0: ten at most at once, UI/OpenAll.lua)
-	ft.open = Hud.ClaimButton(ft, 168, 36, L["Open a booster"])
-	ft.open:SetPoint("BOTTOMLEFT", 16, 12)
+	-- (1.15.0, his word: how many to open, chosen: one to ten, the arrows on each side of the button, the wheel of the
+	-- mouse over it; kept for the next time, A:AtOnce)
+	ft.open = Hud.ClaimButton(ft, 128, 36, L["Open a booster"])
+	ft.open:SetPoint("BOTTOMLEFT", 38, 12)
 	CuratorOctoFull.SetScript(ft.open, "OnClick", function()
-		A:OpenFrom(ft.series)
+		local n = A:AtOnce(ft.series)
+		A:OpenFrom(ft.series, n >= 2 and n or nil)
 	end)
+	ft.open:EnableMouseWheel(true)
+	CuratorOctoFull.SetScript(ft.open, "OnMouseWheel", function(_, delta)
+		A:StepAtOnce(delta > 0 and 1 or -1)
+	end)
+	local function CountTip(self)
+		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		GameTooltip:AddLine(string.format(L["Boosters to open at once: %d"], A:AtOnce(ft.series)), 1, 1, 1)
+		GameTooltip:AddLine(L["One to ten (Shift: straight to the end). The wheel of the mouse over the button changes it too."], 0.85, 0.85, 0.85, true)
+		GameTooltip:Show()
+	end
+	ft.less = S.Arrow(ft, -1, 22)
+	ft.less:SetPoint("RIGHT", ft.open, "LEFT", 0, 0)
+	CuratorOctoFull.SetScript(ft.less, "OnClick", function()
+		A:StepAtOnce(IsShiftKeyDown() and -10 or -1)
+	end)
+	ft.more = S.Arrow(ft, 1, 22)
+	ft.more:SetPoint("LEFT", ft.open, "RIGHT", 0, 0)
+	CuratorOctoFull.SetScript(ft.more, "OnClick", function()
+		A:StepAtOnce(IsShiftKeyDown() and 10 or 1)
+	end)
+	for _, b in ipairs({ ft.less, ft.more }) do
+		CuratorOctoFull.SetScript(b, "OnEnter", CountTip)
+		CuratorOctoFull.SetScript(b, "OnLeave", function()
+			GameTooltip:Hide()
+		end)
+		if b.SetMotionScriptsWhileDisabled then
+			CuratorOctoFull.SetMotionScriptsWhileDisabled(b, true)
+		end
+	end
 	-- (1.14.0, after its test, his word: a reroll opens none; the buttons off, why in their tooltip: Reroll.lua)
 	local function RerollTip(self)
 		if ft.blocked and ns.Reroll then
@@ -402,8 +464,8 @@ function A:BuildBoosters()
 			CuratorOctoFull.SetMotionScriptsWhileDisabled(b, true)
 		end
 	end
-	ft.all = Hud.ClaimButton(ft, 96, 36, L["All"])
-	ft.all:SetPoint("BOTTOMRIGHT", -16, 12)
+	ft.all = Hud.ClaimButton(ft, 88, 36, L["All"])
+	ft.all:SetPoint("BOTTOMRIGHT", -14, 12)
 	CuratorOctoFull.SetScript(ft.all, "OnClick", function()
 		A:OpenFrom(ft.series, true)
 	end)
@@ -747,7 +809,31 @@ function A:GridList(featured)
 	for _, s in ipairs(self:OtherBoosters(featured)) do
 		list[CuratorOctoFull.Length(list) + 1] = s
 	end
+	-- (1.15.0, his word of November 12: the sealed boosters of the dungeons of WoW Forever this version has no album of,
+	-- last: { sealed = true, id, name, n, raid }, Rewards.lua: R:Sealed)
+	local R = ns.Rewards
+	for _, x in ipairs(R and R.Sealed and R:Sealed() or {}) do
+		list[CuratorOctoFull.Length(list) + 1] = { sealed = true, id = x.id, name = x.name, n = x.n, raid = x.raid }
+	end
 	return list
+end
+
+-- (1.15.0) A sealed booster under the mouse: its dungeon, why it does not open yet, how many wait.
+function A:SealedTooltip(owner, x)
+	GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+	GameTooltip:AddLine(L["Sealed booster"], 1, 0.5, 0.42)
+	GameTooltip:AddLine(x.name or "?", 1, 1, 1)
+	GameTooltip:AddLine(L["A dungeon new to WoW Forever: its cards come with a later version of Curator. Keep its boosters: they open then."],
+		0.85, 0.85, 0.85, true)
+	GameTooltip:AddLine(string.format(L["Sealed boosters: %d"], x.n or 1), 1, 0.86, 0.45)
+	GameTooltip:Show()
+end
+
+-- (1.15.0) A click on a sealed booster: it does not open, why in the chat.
+function A:SaySealed(x)
+	ns.Play(ns.SND.close)
+	ns.Print(string.format(("%s: %s"), x.name or "?",
+		L["A dungeon new to WoW Forever: its cards come with a later version of Curator. Keep its boosters: they open then."]))
 end
 
 -- (1.14.2) A booster standing (UI/Hud.lua, Hud.Pack) in gold: a golden booster, the pack of its album in gold and its
@@ -821,6 +907,12 @@ function A:PaintBoostersHead()
 	if golden > 0 then
 		parts[CuratorOctoFull.Length(parts) + 1] = string.format(L["Golden boosters: %d"], golden)
 	end
+	-- (1.15.0: the sealed boosters of the dungeons of WoW Forever this version has no album of)
+	local R = ns.Rewards
+	local sealed = R and R.SealedCount and R:SealedCount() or 0
+	if sealed > 0 then
+		parts[CuratorOctoFull.Length(parts) + 1] = string.format(L["Sealed boosters: %d"], sealed)
+	end
 	self:SetTitle(string.format(L["Boosters: %d"], total), table.concat(parts, "  ·  "))
 	self:SetAllCounts()
 end
@@ -882,6 +974,10 @@ function A:PaintFeatured(s, place)
 	elseif inst then
 		ft.where:SetText(string.format(L["The boosters earned in %s go here"], C:SeriesName(inst)))
 		ft.where:SetTextColor(octoConstants.HERE[1], octoConstants.HERE[2], octoConstants.HERE[3])
+	elseif R.NewInstance and R:NewInstance() then
+		-- (1.15.0: a dungeon of WoW Forever this version has no album of: its boosters sealed, Rewards.lua)
+		ft.where:SetText(string.format(L["%s: sealed boosters"], R:NewInstance().name))
+		ft.where:SetTextColor(1, 0.5, 0.42)
 	else
 		-- (no place: the album with the most boosters; none anywhere: the album you started in)
 		ft.where:SetText(ns.Packs(s) > 0 and L["The most boosters"] or "")
@@ -920,6 +1016,11 @@ function A:PaintFeatured(s, place)
 	ft.blocked = blocked
 	CuratorOctoFull.SetEnabled(ft.open, packs > 0 and not blocked)
 	ft.open:SetPulse(packs > 0 and not blocked)
+	-- (1.15.0: how many at once, its arrows)
+	local n = self:AtOnce(s)
+	ft.open:SetLabel(n >= 2 and string.format(L["Open %d at once"], n) or L["Open a booster"])
+	CuratorOctoFull.SetEnabled(ft.less, not blocked and n > 1)
+	CuratorOctoFull.SetEnabled(ft.more, not blocked and n < math.min(self.AT_ONCE, packs))
 	-- (1.14.0) all of them, two at least; the cards of its album found
 	CuratorOctoFull.SetEnabled(ft.all, packs >= 2 and not blocked)
 	ft.all:SetLabel(packs >= 2 and string.format(L["All (%d)"], math.min(10, packs)) or L["All"])
@@ -951,8 +1052,10 @@ function A:PaintFeaturedGauge()
 	end
 	local R = ns.Rewards
 	local inst = R:InstanceSeries()
-	-- (1.4.1: in a dungeon or a raid, their bar; 1.14.0: both of them, the one of the place lit)
-	ft.kind = inst and "dungeon" or "world"
+	-- (1.4.1: in a dungeon or a raid, their bar; 1.14.0: both of them, the one of the place lit; 1.15.0: a dungeon of WoW
+	-- Forever this version has no album of too, its boosters sealed)
+	local nd = not inst and R.NewInstance and R:NewInstance() or nil
+	ft.kind = (inst or nd) and "dungeon" or "world"
 	local world = math.floor(100 * R:Bar("world") / ns.PACK_POINTS)
 	local g = ft.gauge
 	g:SetProgress(world / 100)
@@ -961,17 +1064,19 @@ function A:PaintFeaturedGauge()
 	local ws = R.WorldSeries and R:WorldSeries() or nil
 	g.right:SetText(ws and ("> " .. C:SeriesName(ws)) or L["No album here"])
 	g.right:SetTextColor(ws and 0.85 or 0.6, ws and 0.85 or 0.6, ws and 0.88 or 0.62)
-	g:SetAlpha(inst and 0.6 or 1)
+	g:SetAlpha((inst or nd) and 0.6 or 1)
 	local dungeon = math.floor(100 * R:Bar("dungeon") / ns.PACK_POINTS)
 	local g2 = ft.gauge2
 	g2:SetProgress(dungeon / 100)
 	g2:SetText("")
 	g2.left:SetText(string.format(L["Dungeons and raids: %d%%"], dungeon))
-	local left = R:DailyLeft()
-	g2.right:SetText(string.format(L["Today: %d / %d"], R:DailyMax() - left, R:DailyMax()))
+	-- (1.15.1: the boosters of the week of the kind of place, a raid's in a raid, else the dungeons'; both in its tooltip)
+	local wk = R:LimitKind()
+	local left, max = R:WeekLeft(wk), R:WeekMax(wk)
+	g2.right:SetText(string.format(L["This week: %d / %d"], max - left, max))
 	g2.right:SetTextColor(left > 0 and 0.85 or 1, left > 0 and 0.85 or 0.5, left > 0 and 0.88 or 0.4)
 	local off = (inst and R:TooLow(inst)) or left <= 0
-	g2:SetAlpha((off and 0.45) or (inst and 1) or 0.75)
+	g2:SetAlpha((off and 0.45) or ((inst or nd) and 1) or 0.75)
 	-- (the bar of the place in full light, its words in gold)
 	for _, x in ipairs({ g, g2 }) do
 		local lit = x.kind == ft.kind
@@ -987,10 +1092,12 @@ function A:PaintGrid(featured)
 	local per = octoConstants.TILE_COLS * octoConstants.TILE_ROWS
 	local pages = math.max(1, math.ceil(CuratorOctoFull.Length(list) / per))
 	self.boostPage = math.max(1, math.min(self.boostPage or 1, pages))
-	local n, golden = 0, 0
+	local n, golden, sealedN = 0, 0, 0
 	for _, x in ipairs(list) do
 		if x.golden then
 			golden = golden + x.n
+		elseif x.sealed then
+			sealedN = sealedN + x.n
 		else
 			n = n + ns.Packs(x)
 		end
@@ -1002,19 +1109,35 @@ function A:PaintGrid(featured)
 	if golden > 0 then
 		heads[CuratorOctoFull.Length(heads) + 1] = string.format(L["Golden boosters: %d"], golden)
 	end
+	if sealedN > 0 then
+		heads[CuratorOctoFull.Length(heads) + 1] = string.format(L["Sealed boosters: %d"], sealedN)
+	end
 	gr.sub:SetText(table.concat(heads, "  ·  "))
 	-- (1.14.0: none, how they come)
 	self:PaintHowTo(CuratorOctoFull.Length(list) == 0)
 	for i, t in ipairs(gr.tiles) do
 		local x = list[(self.boostPage - 1) * per + i]
+		-- (1.15.0: a sealed booster, its own look: A:PaintSealed)
+		local sealed = x and x.sealed and x or nil
 		local gold = x and x.golden and x or nil
-		local s = gold and gold.s or x
+		local s = (not sealed) and (gold and gold.s or x) or nil
 		t.series = s
 		t.gold = gold
+		t.sealed = sealed
 		t.info.s = s
-		CuratorOctoFull.SetShown(t, s ~= nil)
+		CuratorOctoFull.SetShown(t, x ~= nil)
+		for _, y in ipairs({ t.box, t.chains, t.wax, t.boxCount }) do
+			CuratorOctoFull.SetShown(y, sealed ~= nil)
+		end
+		CuratorOctoFull.SetShown(t.pack, sealed == nil)
+		CuratorOctoFull.SetShown(t.prog, sealed == nil)
+		CuratorOctoFull.SetShown(t.pct, sealed == nil)
+		if sealed then
+			self:PaintSealed(t, sealed)
+		end
 		if s then
 			t.photo:SetTexture(octoConstants.MEDIA .. (s.studio or "StudioElwynn"))
+			t.photo:SetTexCoord(t.cut or 0, 1 - (t.cut or 0), 0, 1)
 			-- (1.14.2: a golden booster: its photo in gold too)
 			CuratorOctoFull.SetDesaturated(t.photo, gold ~= nil)
 			if gold then
@@ -1064,6 +1187,27 @@ function A:PaintGrid(featured)
 	gr.pager:Set(self.boostPage, pages, string.format(L["Page %d / %d"], self.boostPage, pages))
 end
 
+-- (1.15.0, his word of November 12) A tile of sealed boosters: the back of the cards of the dungeons for its photo, dark;
+-- the booster of its mystery in chains, its seal of wax; its dungeon, "Sealed booster" under it.
+function A:PaintSealed(t, x)
+	t.photo:SetTexture(octoConstants.MEDIA .. "BackDungeon")
+	t.photo:SetTexCoord(0.08, 0.92, 0.36, 0.64)
+	CuratorOctoFull.SetDesaturated(t.photo, false)
+	t.photo:SetVertexColor(0.62, 0.55, 0.55)
+	t.set:SetTexture(octoConstants.MEDIA .. "Seal")
+	t.set:SetVertexColor(1, 1, 1)
+	t.boxCount:SetText("x" .. (x.n or 1))
+	S.SetFontObject(t.name, "GameFontNormal")
+	t.name:SetText(x.name or "?")
+	if ns.TextWidth(t.name) > octoConstants.TILE_W - 12 then
+		S.Fit(t.name, x.name or "?", octoConstants.TILE_W - 12, 11.5, 7.5)
+	end
+	t.lv:SetText(L["Sealed booster"])
+	t.lv:SetTextColor(1, 0.5, 0.42)
+	CuratorOctoFull.SetShown(t.info, false)
+	Each(t.glow, "SetAlpha", t:IsMouseOver() and 0.55 or 0)
+end
+
 -- (1.14.0) No other booster: how they come, with what each thing gives now.
 function A:PaintHowTo(shown)
 	local how = self.frame.boost.grid.how
@@ -1074,7 +1218,7 @@ function A:PaintHowTo(shown)
 	local R = ns.Rewards
 	local lines = {
 		{ Hud.PackIcon("zone"), string.format(L["Your bar of the world fills with all you do where an album lives: each time it is full, a booster of that album (%d%% now)."], math.floor(100 * R:Bar("world") / ns.PACK_POINTS)) },
-		{ Hud.PackIcon("dungeon"), string.format(L["In the dungeons and the raids, a bar of their own: %d boosters a day at most, their album yours to choose."], R:DailyMax()) },
+		{ Hud.PackIcon("dungeon"), string.format(L["In the dungeons and the raids, a bar of their own: %d boosters a week at most in the dungeons, %d in the raids, their album yours to choose."], R:WeekMax("dungeon"), R:WeekMax("raid")) },
 		{ Hud.XP, L["Each collector level: a reward to choose among three."] },
 		{ "Interface\\Icons\\INV_Misc_Note_01", L["The quests of the collector: rewards to choose, experience and rubies."] },
 		{ octoConstants.MEDIA .. "DisplayIcon", L["The reseller of the vendors of general goods sells displays: 16 boosters of an album."] },
@@ -1411,8 +1555,41 @@ end
 -------------------------------------------------------------------------------
 -- Opening
 -------------------------------------------------------------------------------
+-- (1.15.0, his word) How many boosters the button opens at once: one to A.AT_ONCE (the most a scene holds,
+-- UI/OpenAll.lua), never more than the album has; the choice kept in the save (db.packsAtOnce).
+A.AT_ONCE = 10
+function A:AtOnce(s)
+	local packs = s and ns.Packs(s) or 0
+	local most = math.max(1, math.min(self.AT_ONCE, packs))
+	local n = math.floor(tonumber(ns.db and ns.db.packsAtOnce) or 1)
+	return math.max(1, math.min(most, n))
+end
+
+function A:StepAtOnce(d)
+	local ft = self.frame and self.frame.boost and self.frame.boost.feat
+	local s = ft and ft.series
+	if not (s and ns.db) then
+		return
+	end
+	local packs = ns.Packs(s)
+	local most = math.max(1, math.min(self.AT_ONCE, packs))
+	local was = self:AtOnce(s)
+	local n = math.max(1, math.min(most, was + (tonumber(d) or 0)))
+	if n == was then
+		return
+	end
+	ns.db.packsAtOnce = n
+	ns.Play(ns.SND.click)
+	local _, place = self:FeaturedSeries()
+	self:PaintFeatured(s, place)
+	local owner = GameTooltip:IsShown() and GameTooltip:GetOwner()
+	if owner and (owner == ft.less or owner == ft.more) then
+		owner:GetScript("OnEnter")(owner)
+	end
+end
+
 -- A booster of an album opened from the page (the album goes, the booster comes; 1.14.0, all: all of them, ten at
--- most, UI/OpenAll.lua).
+-- most, UI/OpenAll.lua; 1.15.0, a number: so many of them, A:AtOnce).
 function A:OpenFrom(s, all, from)
 	if not s or ns.Packs(s) <= 0 then
 		return
@@ -1426,7 +1603,8 @@ function A:OpenFrom(s, all, from)
 	GameTooltip:Hide()
 	self:Hide()
 	-- (1 November: from Everything in the inventory, back to it after, UI/CaseInventory.lua)
-	ns.OpenBooster({ series = s, from = from or "boosters", all = (all and ns.Packs(s) >= 2) or nil })
+	local count = type(all) == "number" and math.floor(all) or nil
+	ns.OpenBooster({ series = s, from = from or "boosters", all = (all and ns.Packs(s) >= 2) or nil, count = count })
 end
 
 -- A booster raised a little (under the mouse), or back down.
@@ -1607,22 +1785,26 @@ function A:ShowOdds(s)
 	p.note:SetPoint("TOPLEFT", p.rows[math.max(1, CuratorOctoFull.Length(rows))], "BOTTOMLEFT", 0, -10)
 	p.finHead:ClearAllPoints()
 	p.finHead:SetPoint("TOPLEFT", p.note, "BOTTOMLEFT", 0, -24)
-	p:SetHeight(396 + (CuratorOctoFull.Length(rows) - 4) * 26)
 	p.finHead:SetText(L["Finishes (each card)"])
-	-- (1.3: the same two finishes everywhere, more often in the dungeons and the raids)
-	local fins = { { "thunder", odds.shiny, odds.shinyPack }, { "titan", odds.holo, odds.holoPack } }
+	-- (1.3: the same two finishes everywhere, more often in the dungeons and the raids. 1.15.1, his words of November 20:
+	-- titanforged only, the thunderforged ones no longer come; its bar as those of the rarities, rooted)
+	local fins = { { "titan", odds.holo, odds.holoPack } }
+	p:SetHeight(396 + (CuratorOctoFull.Length(rows) - 4) * 26 - (CuratorOctoFull.Length(p.fins) - CuratorOctoFull.Length(fins)) * 32)
 	for i, row in ipairs(p.fins) do
 		local x = fins[i]
-		row.icon:SetTexture(octoConstants.MEDIA .. "Twinkle")
-		-- (their colours: the lightning, the gold of the titans)
-		local c = (x[1] == "titan") and { 1, 0.84, 0.5 } or { 0.62, 0.84, 1 }
-		row.icon:SetVertexColor(c[1], c[2], c[3])
-		row.label:SetText(L[octoConstants.FINISH_NAME[x[1]]])
-		row.label:SetTextColor(c[1], c[2], c[3])
-		row.value:SetText(ns.Pct(x[2]))
-		row.extra:SetText(string.format(L["%s of the boosters"], ns.Pct(x[3])))
-		CuratorOctoFull.ColorTexture(row.bar, c[1], c[2], c[3], 0.5)
-		row.bar:SetWidth(math.max(2, (row:GetWidth() - 30) * math.sqrt(x[2] / math.max(x[2], fins[1][2]))))
+		CuratorOctoFull.SetShown(row, x ~= nil)
+		if x then
+			row.icon:SetTexture(octoConstants.MEDIA .. "Twinkle")
+			-- (their colours: the lightning, the gold of the titans)
+			local c = (x[1] == "titan") and { 1, 0.84, 0.5 } or { 0.62, 0.84, 1 }
+			row.icon:SetVertexColor(c[1], c[2], c[3])
+			row.label:SetText(L[octoConstants.FINISH_NAME[x[1]]])
+			row.label:SetTextColor(c[1], c[2], c[3])
+			row.value:SetText(ns.Pct(x[2]))
+			row.extra:SetText(string.format(L["%s of the boosters"], ns.Pct(x[3])))
+			CuratorOctoFull.ColorTexture(row.bar, c[1], c[2], c[3], 0.5)
+			row.bar:SetWidth(math.max(2, (row:GetWidth() - 30) * math.sqrt(math.min(1, x[2] / math.max(top, x[2], 0.0001)))))
+		end
 	end
 	o:SetAlpha(0)
 	o:Show()
@@ -1656,7 +1838,7 @@ function A:BoosterTooltip(owner, s)
 	local packs = ns.Packs(s)
 	GameTooltip:AddLine(string.format(L["Boosters: %d"], packs), 1, 1, 1)
 	if R:Target() == s then
-		GameTooltip:AddLine(string.format(L["Next booster: %d%%"], math.floor(100 * R:Bar(R:Here()) / ns.PACK_POINTS)), 0.8, 0.8, 0.8)
+		GameTooltip:AddLine(string.format(R:NextWords(), math.floor(100 * R:Bar(R:Here()) / ns.PACK_POINTS)), 0.8, 0.8, 0.8)
 	end
 	local owned, total = C:Progress(s)
 	GameTooltip:AddLine(string.format(L["%d / %d cards"], owned, total), 0.8, 0.8, 0.8)
@@ -1695,7 +1877,7 @@ function A:BuyTooltip(b)
 	GameTooltip:AddLine(string.format(L["A booster of a dungeon: %s"], RB.Text(RB:PackPrice("dungeon") or 0, 13)), 0.9, 0.9, 0.9)
 	GameTooltip:AddLine(string.format(L["A booster of a raid: %s"], RB.Text(RB:PackPrice("raid") or 0, 13)), 0.9, 0.9, 0.9)
 	GameTooltip:AddLine(string.format(L["%d a week, every kind together: %d left this week."], RB:PackWeek(), RB:PacksLeft()), S.GOLD[1], S.GOLD[2], S.GOLD[3], true)
-	GameTooltip:AddLine(string.format(L["Your rubies: %s"], RB.Text(RB:Balance(), 13)), 1, 0.64, 0.68)
+	GameTooltip:AddLine(string.format(L["Your rubies: %s"], RB.Purse(13)), 1, 0.64, 0.68)
 	if ChoiceBlocked() then
 		GameTooltip:AddLine(ns.Reroll:WhyNot("choice"), 1, 0.62, 0.45, true)
 	end

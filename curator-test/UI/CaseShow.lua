@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 local L = setmetatable({}, { __index = function(_, k) return ns.L[k] end })
 local S = ns.Skin
@@ -52,6 +53,12 @@ local function Said(w)
 		local fin = "|cff" .. Hex(FIN_INK[w.f]) .. L[CR.FINISH_NAME[w.f]] .. (ns.Mages and ns.Mages.Tag(w, true, true) and ("  ·  " .. ns.Mages.Tag(w, true, true)) or "") .. "|r"
 		text = text and (fin .. "  ·  " .. text) or fin
 	end
+	-- (1.15.0: frosted by Jaina, its share, first)
+	local fz = ns.Cases.Frost and ns.Cases.Frost(w)
+	if fz then
+		local frost = "|cff" .. Hex(CR.FROST_INK) .. string.format(L["Frosted by Jaina: %d %%"], fz) .. "|r"
+		text = text and (frost .. "  ·  " .. text) or frost
+	end
 	return text
 end
 
@@ -75,6 +82,10 @@ function SH:Lines(tip, desc, w)
 			end
 		elseif Said(w) then
 			tip:AddLine(Said(w), 1, 1, 1)
+		end
+		local fz = w.ap and ns.Cases.Frost and ns.Cases.Frost(w)
+		if fz then
+			tip:AddLine(string.format(L["Frosted by Jaina: %d %%"], fz), CR.FROST_INK[1], CR.FROST_INK[2], CR.FROST_INK[3])
 		end
 		if w.ap and E and CR.FINISH_NAME[w.f or ""] then
 			tip:AddLine(L[CR.FINISH_NAME[w.f]], FIN_INK[w.f][1], FIN_INK[w.f][2], FIN_INK[w.f][3])
@@ -119,7 +130,8 @@ function SH:Stand(st, c, v, mine)
 		c.crateHit = hit
 	end
 	local desc, w = v.case, v.copy
-	local sig = table.concat({ desc.key, tostring(w.i), tostring(w.f), ns.Cases.WearKey(w), tostring(w.g), tostring(w.cl), tostring(w.fa) }, ":")
+	local sig = table.concat({ desc.key, tostring(w.i), tostring(w.f), ns.Cases.WearKey(w), tostring(w.g), tostring(w.cl), tostring(w.fa),
+		tostring(w.fz) }, ":")
 	if cr.sig ~= sig or not cr:IsShown() then
 		cr.sig = sig
 		cr:Set(CD.PickOf(desc, w), CR.RANKS)
@@ -198,7 +210,16 @@ local K = ns.Links
 -- ":w<its four marks>s<its seed>" after that, its wear, the card as it is; 1 November, his word: ":c<certificate>" between
 -- them, certified by a master of the mages, Mages.lua: its family and its number on the link, its certificate a click
 -- away)
-local TOKEN = "%[Curator: [^%[%]]- #k(%w+):(%w+):(%a?):(g?[%d%.]+)([%w:%-]*)%]"
+-- (1.15.0: its name caught too, its story in it: " @<story>", UI/Links.lua, K.StoryText)
+local TOKEN = "%[Curator: ([^%[%]]-) #k(%w+):(%w+):(%a?):(g?[%d%.]+)([%w:%-]*)%]"
+local STORY = "^([0-9a-z]*%.%a?%.[0-9a-z]*%.%d?%d?)$"
+
+-- (1.15.0, his word: when it came and how, its quote, its restorations) The story of a copy of mine of a card of a case.
+local function CaseStory(w)
+	local RS = ns.Restore
+	local q = (w.i and RS and RS.CaseQuoted and RS:CaseQuoted(w.i) and type(w.dq) == "table") and w.dq.t or nil
+	return K.StoryText and K.StoryText(w.t, w.h, q, type(w.rr) == "table" and CuratorOctoFull.Length(w.rr) or nil) or nil
+end
 
 -- (its pattern, its certificate and its wear, after its condition: ":<pattern>:c<certificate>:w<marks>s<seed>")
 local function CertPart(s)
@@ -206,11 +227,16 @@ local function CertPart(s)
 	return tc and ns.Mages and ns.Mages.Unpack(tc) and tc or nil
 end
 
+-- (1.15.0: frosted by Jaina, its share, ":z<share>" before its wear)
+local function FrostPart(s)
+	return type(s) == "string" and (CuratorOctoFull.Match(s, ":z([1-9]%d?%d?):") or CuratorOctoFull.Match(s, ":z([1-9]%d?%d?)$")) or nil
+end
+
 local function Rest(rest)
 	rest = type(rest) == "string" and rest or ""
 	local pt = CuratorOctoFull.Match(rest, "^:(%d*)") or ""
 	local wm, wv = CuratorOctoFull.Match(rest, ":w([1-9A][1-9A][1-9A][1-9A])s(%d+)$")
-	return pt, wm, wv, CertPart(rest)
+	return pt, wm, wv, CertPart(rest), FrostPart(rest)
 end
 
 -- (its wear as a token and a link carry it: its marks veiled by its seed, never its grade in plain text, Cases.lua)
@@ -231,8 +257,10 @@ function K:CaseToken(w)
 	local wear = WearPart(w)
 	local MG = ns.Mages
 	local tc = pt and MG and MG.Pack(MG.Of(w)) or nil
-	return string.format(("[Curator: %s #k%s:%s:%s:%s%s%s%s]"), name, tostring(w.c), what, FIN_LETTER[w.f or ""] or "", state,
-		(pt or wear ~= "" or tc) and (":" .. (pt or "")) or "", tc and (":c" .. tc) or "", wear)
+	local story = CaseStory(w)
+	local fz = ns.Cases.Frost and ns.Cases.Frost(w)
+	return string.format(("[Curator: %s%s #k%s:%s:%s:%s%s%s%s%s]"), name, story and (" @" .. story) or "", tostring(w.c), what, FIN_LETTER[w.f or ""] or "",
+		state, (pt or wear ~= "" or tc or fz) and (":" .. (pt or "")) or "", tc and (":c" .. tc) or "", fz and (":z" .. fz) or "", wear)
 end
 
 -- Puts a copy of a card of a case in the chat (in the line being typed, else in a new one).
@@ -261,7 +289,7 @@ end
 -- The copy a token or a link tells (a record as Cases.lua makes them, its grade hidden: none), else nil: a card of
 -- the edition, or a weapon of legend of the list (UI/Crate.lua: CR.WeaponOf, its class and its side as the list has
 -- them); a grade or a step whole, in their bounds.
-local function CopyOf(case, what, letter, state, pt, wm, wv, tc)
+local function CopyOf(case, what, letter, state, pt, wm, wv, tc, fz)
 	local CS, CM = ns.Cases, ns.CaseCards
 	if not (CS and CM and CS:Known(case)) or type(state) ~= "string" then
 		return nil
@@ -313,20 +341,28 @@ local function CopyOf(case, what, letter, state, pt, wm, wv, tc)
 	if wm and wv and wv >= 1 and wv <= 999998 then
 		w.wm, w.wv = wm, math.floor(wv)
 	end
+	-- (1.15.0: frosted by Jaina, its share, an edition that has it: Cases.lua)
+	w.fz = tonumber(fz)
+	w.fz = CS.Frost and CS.Frost(w) or nil
 	return w
 end
 
 -- "addon:Curator:case:<edition>:<card>:<finish>:<condition>:<who showed it>"
-function K:CaseLink(w, author)
+function K:CaseLink(w, author, story)
 	local CD = ns.CaseDetail
+	-- (1.15.0: its story at the end of the link, ":@<story>")
+	local tail = (type(story) == "string" and CuratorOctoFull.Match(story, STORY) and K.StoryOf and K.StoryOf(story)) and (":@" .. story) or ""
 	local desc = CD.DescOf(w)
 	local fin = w.f and CR.FINISH_NAME[w.f]
 	local pt = ns.Cases.Pattern(w)
+	-- (1.15.0: frosted by Jaina, its share, first)
+	local fz = ns.Cases.Frost and ns.Cases.Frost(w)
 	-- (1 November, his word: its pattern told by the masters of the mages only: certified, its family and its number)
 	local MG = ns.Mages
 	local tag = MG and MG.Tag(w, true, true)
 	local tc = tag and MG.Pack(MG.Of(w)) or nil
-	local text = (CD.Name(desc) or "?") .. (fin and (" · " .. L[fin]) or "") .. (tag and (" · " .. tag) or "")
+	local text = (CD.Name(desc) or "?") .. (fz and (" · " .. string.format(L["Frosted by Jaina: %d %%"], fz)) or "") .. (fin and (" · " .. L[fin]) or "")
+		.. (tag and (" · " .. tag) or "")
 	local color = "ff" .. Hex(Words(desc.tier))
 	if not self.clickable then
 		return string.format(("|c%s[%s]|r"), color, text)
@@ -334,8 +370,8 @@ function K:CaseLink(w, author)
 	local what = desc.weapon and ("w" .. tostring(desc.weapon)) or desc.entry.key
 	local state = w.ap and ("g" .. tostring(w.g)) or tostring(ns.Cases.Step(ns.Cases.Word(w)))
 	local wear = WearPart(w)
-	return string.format(("|c%s|Haddon:Curator:case:%s:%s:%s:%s:%s%s%s%s|h[%s]|h|r"), color, w.c, what, FIN_LETTER[w.f or ""] or "", state, author or "",
-		(pt or wear ~= "" or tc) and (":" .. (pt or "")) or "", tc and (":c" .. tc) or "", wear, text)
+	return string.format(("|c%s|Haddon:Curator:case:%s:%s:%s:%s:%s%s%s%s%s%s|h[%s]|h|r"), color, w.c, what, FIN_LETTER[w.f or ""] or "", state, author or "",
+		(pt or wear ~= "" or tc or fz) and (":" .. (pt or "")) or "", tc and (":c" .. tc) or "", fz and (":z" .. fz) or "", wear, tail, text)
 end
 
 -- What a link of a card of a case holds: its copy, who showed it.
@@ -343,21 +379,25 @@ function K:ParseCase(link)
 	if type(link) ~= "string" or Secret(link) then
 		return nil
 	end
+	-- (1.15.0: its story at its end)
+	local body, raw = CuratorOctoFull.Match(link, "^(.-):@([0-9a-z]*%.%a?%.[0-9a-z]*%.%d?%d?)$")
+	local story = raw and K.StoryOf and K.StoryOf(raw) or nil
+	link = body or link
 	local case, what, letter, state, author, pt = CuratorOctoFull.Match(link, "^addon:Curator:case:(%w+):(%w+):(%a?):(g?[%d%.]+):?([^:]*):?(%d*)")
 	if not case then
 		return nil
 	end
 	local wm, wv = CuratorOctoFull.Match(link, ":w([1-9A][1-9A][1-9A][1-9A])s(%d+)$")
-	local w = CopyOf(case, what, letter, state, pt, wm, wv, CertPart(link))
+	local w = CopyOf(case, what, letter, state, pt, wm, wv, CertPart(link), FrostPart(link))
 	-- (who showed it: a name of the game, never a code of the chat)
 	if author == "" or CuratorOctoFull.Length(author) > 64 or string.find(author, "[|\n\r]") then
 		author = nil
 	end
-	return w, author
+	return w, author, story
 end
 
 function K:CaseTooltip(owner, link)
-	local w, author = self:ParseCase(link)
+	local w, author, story = self:ParseCase(link)
 	if not w then
 		return false
 	end
@@ -365,6 +405,11 @@ function K:CaseTooltip(owner, link)
 	local desc = CD.DescOf(w)
 	GameTooltip:SetOwner(owner, "ANCHOR_CURSOR")
 	SH:Lines(GameTooltip, desc, w)
+	-- (1.15.0: how it came and when)
+	local how = self.StoryLine and self:StoryLine(story, true)
+	if how then
+		GameTooltip:AddLine(how, 0.86, 0.86, 0.88)
+	end
 	local mine = CuratorOctoFull.Length(CD:Copies(desc))
 	if mine > 0 then
 		GameTooltip:AddLine(string.format(L["In your album: %d"], mine), 0.4, 1, 0.4)
@@ -393,25 +438,28 @@ do
 			author = nil
 		end
 		local changed = false
-		text = string.gsub(text, TOKEN, function(case, what, letter, state, rest)
-			local pt, wm, wv, tc = Rest(rest)
-			local w = CopyOf(case, what, letter, state, pt, wm, wv, tc)
+		text = string.gsub(text, TOKEN, function(name, case, what, letter, state, rest)
+			local pt, wm, wv, tc, fz = Rest(rest)
+			local w = CopyOf(case, what, letter, state, pt, wm, wv, tc, fz)
 			if not w then
 				return nil
 			end
 			changed = true
-			return K:CaseLink(w, author)
+			-- (1.15.0: its story, in its name)
+			local story = type(name) == "string" and CuratorOctoFull.Match(name, " @([0-9a-z]*%.%a?%.[0-9a-z]*%.%d?%d?)") or nil
+			return K:CaseLink(w, author, story)
 		end)
 		return changed and text or out
 	end
 
 	local onClick = K.OnClick
 	function K:OnClick(link, ...)
-		local w = self:ParseCase(link)
+		local w, author, story = self:ParseCase(link)
 		if w then
 			if self:Modified() then
 				self:InsertCase(w)
-			else
+			elseif not (self.ViewCase and self:ViewCase(w, author, story)) then
+				-- (1.15.0, his word: its window, as the cards of the boosters, UI/Links.lua; else alone, as before)
 				ns.Play(ns.SND.cardFlip)
 				CR:ViewCopy(w)
 			end

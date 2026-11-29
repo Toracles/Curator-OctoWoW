@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 local L = setmetatable({}, { __index = function(_, k) return ns.L[k] end })
 
@@ -19,32 +20,50 @@ local RB = {}
 ns.Rubies = RB
 
 RB.ICON = ns.MEDIA .. "Ruby"
+-------------------------------------------------------------------------------
+-- (1.15.1, his words of November 19, 12 h 21: « Rubis rouge, Rubis argenté et Rubis en Or », « au lieu d'écrire 15 654 684
+-- Rubis rouge On écrivera: 15 Rubis d'or 654 Rubis d'argent 684 Rubis rouge », « 1000 Rubis rouge = 1 rubis d'argent, 1000
+-- rubis d'argent = 1 rubis d'or », « Mais c'est la même currency comme pour les Po du jeu »; the green rubies of the
+-- morning, a conversion of their own, gone) One currency, the rubies, written as the game writes its gold, its silver
+-- and its copper. (1.15.2, his words of November 20, 21 h 43: « On va repartir sur les rubis de base car la majeur des
+-- gens n'aime pas cette maj »: the players read the count of the red ones as their whole purse, and saw it start again
+-- from zero at each thousand) The rubies written as before 1.15.1 again: the count, whole, with the one ruby (RB.Text: «
+-- [ruby] 15 654 684 »). Nothing to change: every sum is what it was, kept in db.rubies, as always. The gold and silver
+-- rubies (RB.SILVER, RB.GOLD, their gems) stay here, unused.
+-------------------------------------------------------------------------------
+RB.SILVER = 1000
+RB.GOLD = 1000000
+RB.SILVER_ICON = ns.MEDIA .. "RubySilver"
+RB.GOLD_ICON = ns.MEDIA .. "RubyGold"
 -- (1.13.0, after its second test: the economy redone around one purchase, the display of a zone (25 000, Displays.lua),
 -- the week of a player of 3 to 5 hours a day at most; everything ten times as much, or about, and a guard against the
 -- players of twelve hours a day: RB.GUARD. Before: 2, 25, 200, 400; the boosters to choose 750, 1500, 3000.)
+-- (1.15.0, his word: the rubies ten times everywhere; 20, 250, 2000, 4000 before)
 -- what they come from
-RB.PER_POINT = 20   -- an achievement claimed: for each of its points
-RB.PER_LEVEL = 250  -- a level of collector claimed on the track
-RB.PER_RANK = 2000  -- and more for a new rank (every five levels)
-RB.GOLDEN = 4000    -- a golden quest turned in
+RB.PER_POINT = 200    -- an achievement claimed: for each of its points
+RB.PER_LEVEL = 2500   -- a level of collector claimed on the track
+RB.PER_RANK = 20000   -- and more for a new rank (every five levels)
+RB.GOLDEN = 40000     -- a golden quest turned in
 -- (1.14.0, his word, after a player's: an album complete must be worth the chase) the achievement of an album complete,
 -- of a zone, of a dungeon, of a raid (instead of its points), with a level of experience and a golden booster
 -- (Achievements.lua: AC:XP, AC:Claim); the albums of an event or of a limited edition keep their points
-RB.ALBUM = { zone = 5000, dungeon = 10000, raid = 20000 }
+-- (1.15.0, his word: ten times; 5000, 10000, 20000 before)
+RB.ALBUM = { zone = 50000, dungeon = 100000, raid = 200000 }
 -- (1.14.0, his word) A quest of the game turned in (Rewards.lua): rubies after the money it gives, its coppers, under a
 -- square root (the first quests give a few coppers, those of level 60 several gold, their experience paid in money: the
 -- same quest ten thousand times more at the end than at the start, never ten thousand times its rubies), RB.TURNIN_DIV of
 -- it a ruby, between RB.TURNIN_MIN and RB.TURNIN_MAX: 1 for 50 coppers, 2 for a silver, 6 for 10, 14 for 50, 28 for two
 -- gold, 49 for six. Once a quest and a character, a quarter in the chest of a reroll (Reroll.lua), and their own guard of
--- the week (below).
-RB.TURNIN_DIV = 5
-RB.TURNIN_MIN, RB.TURNIN_MAX = 1, 50
+-- the week (below). (1.15.0, his word: a ruby for each copper, a silver 100, a gold 10 000; no square root, no most, no
+-- guard; the least ten times what it was, for a quest that gives no money)
+RB.TURNIN_MIN = 10
 -- the boosters to choose they buy, of each kind; RB.PACK_WEEK of them a week, every kind together (a little dearer
 -- for each booster than in a display, which takes sixteen at once)
 RB.PACK = { zone = 2000, dungeon = 7500, raid = 20000 }
 RB.PACK_WEEK = 2
 -- (the catch-up of 1.11.0: what a quest of each section and period gives, for those done before the rubies existed)
-RB.BACK_QUEST = { q_day = 80, q_week = 600, q_month = 2500, q_dungeon = 120, q_raid = 1500, q_pvp = 80 }
+-- (1.15.0: ten times, as the boards, Quests.lua)
+RB.BACK_QUEST = { q_day = 800, q_week = 6000, q_month = 25000, q_dungeon = 1200, q_raid = 15000, q_pvp = 800 }
 -- (1.13.0, after its second test) The guard: the only rubies that grow without end with the time played, those of the
 -- reseller (the copies sold to him) and of the talents, are paid in full up to RB.GUARD a week (the week of the quests:
 -- Wednesday 5:00 in Paris), then at RB.GUARD_RATE. The quests, the levels, the achievements always in full. (1.14.0) The
@@ -63,7 +82,20 @@ function RB:GuardMax(pool)
 end
 RB.GUARD_RATE = 0.25
 -- the rubies under a guard, and which one: "main" (the reseller, the talents), (1.14.0) "turnin" (the quests of the game)
-RB.GUARDED = { resold = "main", talent = "main", turnin = "turnin" }
+-- (1.15.0, his word: no guard any more; { resold = "main", talent = "main", turnin = "turnin" } before, the code of the
+-- guard kept for the day it comes back)
+RB.GUARDED = {}
+
+-- (1.15.0) A pool of the guard is in use (nil: "main"): a line of a window says nothing of a guard that is not.
+function RB:HasGuard(pool)
+	pool = pool or "main"
+	for _, p in pairs(self.GUARDED) do
+		if p == pool or (p == true and pool == "main") then
+			return true
+		end
+	end
+	return false
+end
 -- the ledger: the last comings and goings kept
 RB.LOG_MAX = 30
 
@@ -93,7 +125,29 @@ function RB:Has(n)
 	return self:Balance() >= math.max(0, math.floor(tonumber(n) or 0))
 end
 
--- Rubies earned (why: "quest", "auto", "ach", "level", "golden", "back", "talent", "gift"...; ctx: the quest they come
+-- (1.15.1) So many rubies into the purse, no counter, no event: what calls it says what they are (RB:Gain, the Bourse,
+-- the gifts).
+function RB:Put(n)
+	n = math.max(0, math.floor(tonumber(n) or 0))
+	local db = ns.db
+	if not db or n == 0 then
+		return
+	end
+	db.rubies = self:Balance() + n
+end
+
+-- (1.15.1) So many rubies out of the purse, no counter, no event (RB:Spend, the Bourse...). False: not so many.
+function RB:Take(n)
+	n = math.max(0, math.floor(tonumber(n) or 0))
+	local db = ns.db
+	if not db or self:Balance() < n then
+		return false
+	end
+	db.rubies = self:Balance() - n
+	return true
+end
+
+-- Rubies earned (why: "quest", "auto", "ach", "level", "golden", "back", "talent", "gift", "souvenir"...; ctx: the quest they come
 -- from, { kind, period, section }). How many came (0: none); the talents may add to them (Talents.lua:
 -- TL:RubyGain).
 function RB:Gain(n, why, ctx)
@@ -108,9 +162,23 @@ function RB:Gain(n, why, ctx)
 	end
 	local TL = ns.Talents
 	-- (1.12.0: the rubies of a gift code are what the author gave, no talent adds to them; nor to those the author
-	-- gives himself, UI/Admin.lua; nor to the few the reseller pays for a copy, Reseller.lua)
-	if TL and TL.RubyGain and why ~= "back" and why ~= "gift" and why ~= "admin" and why ~= "resold" then
+	-- gives himself, UI/Admin.lua; nor to the few the reseller pays for a copy, Reseller.lua; 1.15.4: nor to the bonus of a
+	-- souvenir package, as its roll showed them, Souvenirs.lua: SV:GiveBonus)
+	local plain = why == "back" or why == "gift" or why == "admin" or why == "resold" or why == "souvenir"
+	if TL and TL.RubyGain and not plain then
 		n = math.max(n, math.floor(TL:RubyGain(n, why, ctx) + 0.5))
+	end
+	-- (1.15.0, his word: a bonus of rubies given by a gift code, for a time of play: Gifts.lua, G:BoostPct; never on those
+	-- the talents leave alone, nor on what the chest of a reroll brings, earned before)
+	local chest = why == "talent" and type(ctx) == "table" and ctx.talent == "chest"
+	-- (1.15.3: the buffs of rubies of the Winter Veil each up to the rubies more it gives at most, Gifts.lua: G:RubyBoost)
+	if not plain and not chest and ns.Gifts and ns.Gifts.RubyBoost then
+		n = ns.Gifts:RubyBoost(n)
+	elseif not plain and not chest and ns.Gifts and ns.Gifts.BoostPct then
+		local p = ns.Gifts:BoostPct("ruby")
+		if p > 0 then
+			n = math.floor(n * (1 + p / 100) + 0.5)
+		end
 	end
 	-- (1.13.0, after its second test: the guard of the week, for the reseller and the talents; 1.14.0: its own for the
 	-- quests of the game turned in)
@@ -121,7 +189,7 @@ function RB:Gain(n, why, ctx)
 			return 0
 		end
 	end
-	db.rubies = self:Balance() + n
+	self:Put(n)
 	local st = ns.Stats()
 	st.rubyEarned = (tonumber(st.rubyEarned) or 0) + n
 	self:Log(n, (why == "talent" and type(ctx) == "table" and ctx.talent) and ("t:" .. ctx.talent) or why)
@@ -168,6 +236,10 @@ end
 
 -- What n rubies of the reseller or of the talents would pay now (the guard taken into account), without paying them.
 function RB:Guarded(n, pool)
+	-- (1.15.0: no guard, every ruby in full)
+	if not self:HasGuard(pool) then
+		return math.max(0, tonumber(n) or 0)
+	end
 	n = math.max(0, tonumber(n) or 0)
 	local left = self:GuardLeft(pool)
 	local full = math.min(left, n)
@@ -222,7 +294,9 @@ function RB:Spend(n, why)
 	if n == 0 then
 		return true
 	end
-	db.rubies = self:Balance() - n
+	if not self:Take(n) then
+		return false, "rubies"
+	end
 	local st = ns.Stats()
 	st.rubySpent = (tonumber(st.rubySpent) or 0) + n
 	self:Log(-n, why)
@@ -277,16 +351,52 @@ function RB:Price(base, what)
 	return RB.LocalPrice(base * (1 - k), what)
 end
 
--- A count of rubies with their gem, for a text ("|T...|t 1 250"); size: of the gem.
-function RB.Text(n, size)
+-- The gem alone, for a text (which: "gold", "silver"; else the red one).
+function RB.Gem(size, which)
 	size = size or 14
-	return string.format(("|T%s:%d:%d:0:0:64:64:2:62:2:62|t %s"), RB.ICON, size, size, ns.Num(n))
+	local icon = (which == "gold" and RB.GOLD_ICON) or (which == "silver" and RB.SILVER_ICON) or RB.ICON
+	return string.format(("|T%s:%d:%d:0:0:64:64:2:62:2:62|t"), icon, size, size)
 end
 
--- The gem alone, for a text.
-function RB.Gem(size)
+-- (1.15.1) A count of rubies in its gold ones, its silver ones and its red ones (and whether it is below zero).
+function RB.Split(n)
+	n = math.floor(tonumber(n) or 0)
+	local neg = n < 0
+	n = math.abs(n)
+	local g = math.floor(n / RB.GOLD)
+	local s = math.floor((n - g * RB.GOLD) / RB.SILVER)
+	return g, s, n - g * RB.GOLD - s * RB.SILVER, neg
+end
+
+-- (1.15.1) Its parts, the highest first, as { count, icon, which }. (1.15.2: the rubies written as before 1.15.1, one part,
+-- the whole count with the ruby; all: as it was, unused now.)
+function RB.Parts(n, all)
+	n = math.abs(math.floor(tonumber(n) or 0))
+	return { { n, RB.ICON, "red" } }
+end
+
+-- A count of rubies with its ruby, for a text (« [ruby] 1 250 »); size: of the ruby. (1.15.1: in its gold, silver and red
+-- rubies; 1.15.2: as before again.)
+function RB.Text(n, size, all)
 	size = size or 14
-	return string.format(("|T%s:%d:%d:0:0:64:64:2:62:2:62|t"), RB.ICON, size, size)
+	return string.format(("|T%s:%d:%d:0:0:64:64:2:62:2:62|t %s"), RB.ICON, size, size, ns.Num(math.floor(tonumber(n) or 0)))
+end
+
+-- What the purse holds.
+function RB.Purse(size)
+	return RB.Text(RB:Balance(), size)
+end
+
+-- A count in a sentence that names its rubies itself ("Rubies: %s"): the number alone (1.15.1: with its gems; 1.15.2:
+-- as before again).
+function RB.Amount(n, size)
+	return ns.Num(math.floor(tonumber(n) or 0))
+end
+
+-- "+60 rubies" as a reward says it; gem: its ruby before it, of that size (1.15.1: with its gems; 1.15.2: as before again).
+function RB.Plus(n, size, gem)
+	local s = string.format(L["+%s rubies"], ns.Num(math.max(0, math.floor(tonumber(n) or 0))))
+	return gem and (RB.Gem(size or 12) .. " " .. s) or s
 end
 
 -------------------------------------------------------------------------------
@@ -305,11 +415,11 @@ function RB:OfAchievement(a)
 end
 
 -- (1.14.0, his word) The rubies of a quest of the game turned in, after the money it gives (its coppers; nil, or a value
--- the game keeps secret: the least).
+-- the game keeps secret: the least). (1.15.0, his word: a ruby for each copper, RB.TURNIN_MIN at least.)
 function RB:OfTurnIn(money)
 	money = tonumber(money) or 0
-	local n = money > 0 and math.floor(math.sqrt(money) / self.TURNIN_DIV + 0.5) or 0
-	return math.max(self.TURNIN_MIN, math.min(self.TURNIN_MAX, n))
+	local n = money > 0 and math.floor(money) or 0
+	return math.max(self.TURNIN_MIN, n)
 end
 
 -- The rubies of a level of collector claimed on the track (more for a new rank).
@@ -365,13 +475,17 @@ end
 -- test, his word: "reroll", this character is one, Reroll.lua: RR:Blocks).
 -- (1.14.0, his word) The boosters to choose are sold no more: the counter keeps its ledger only (UI/Rubies.lua).
 RB.PACKS_SOLD = false
+-- (1.15.2, his words of November 20, 21 h 50, a player asking « On achète où les booster ? » before the achievement Loyal
+-- Customer, ten boosters bought with rubies: « Il faut que le revendeur vendent des boosters aussi ») The reseller sells
+-- them again (UI/Merchant.lua: M.KINDS.booster), a booster to choose of each kind, RB.PACK_WEEK a week; here: "reseller".
+RB.PACKS_AT_RESELLER = true
 
-function RB:CanBuyPack(kind)
+function RB:CanBuyPack(kind, here)
 	if Closed() then
 		return false, "closed"
 	end
-	-- (1.14.0, his word: no booster to choose any more, none sold)
-	if not self.PACKS_SOLD then
+	-- (1.14.0, his word: no booster to choose any more, none sold; 1.15.2: at the reseller again)
+	if not self.PACKS_SOLD and not (here == "reseller" and self.PACKS_AT_RESELLER) then
 		return false, "closed"
 	end
 	if ns.Reroll and ns.Reroll:Blocks("choice") then
@@ -394,9 +508,28 @@ function RB:CanBuyPack(kind)
 	return true
 end
 
--- Buys a booster to choose of a kind (it waits with the others, to be put in an album). True, or false and why.
-function RB:BuyPack(kind)
-	local ok, why = self:CanBuyPack(kind)
+-- (1.15.2, his words of November 20, 22 h 41: « Pour les boosters je veux que ça soit aléatoire stp ! ») The album a
+-- booster bought at the reseller goes to: one of its kind, drawn at random among those unlocked (Level.lua: LV:Eligible,
+-- without the dungeons of Foresight), none of a limited edition, none another addon changed (Guard.lua); none: nil.
+function RB:DrawPackAlbum(kind)
+	local LV = ns.Level
+	local can = {}
+	for _, s in ipairs(LV and LV.Eligible and LV:Eligible(kind) or {}) do
+		if LV.KindOf(s) == kind and not s.limited and not (ns.Guard and not ns.Guard:Allow(s)) then
+			can[CuratorOctoFull.Length(can) + 1] = s
+		end
+	end
+	if CuratorOctoFull.Length(can) == 0 then
+		return nil
+	end
+	return can[math.random(CuratorOctoFull.Length(can))]
+end
+
+-- Buys a booster of a kind: at the reseller (1.15.2), a booster of an album of its kind drawn at random, in that album at
+-- once; elsewhere, or no album to draw, a booster to choose (it waits with the others, to be put in an album). True, its
+-- price and its album (nil: to choose), or false and why.
+function RB:BuyPack(kind, here)
+	local ok, why = self:CanBuyPack(kind, here)
 	if not ok then
 		return false, why
 	end
@@ -414,10 +547,22 @@ function RB:BuyPack(kind)
 	db.ruby.packs = { w = w, n = self:PacksThisWeek() + 1 }
 	local st = ns.Stats()
 	st.rubyPacks = (tonumber(st.rubyPacks) or 0) + 1
-	ns.Level:AddChoice(kind, 1)
-	ns.Fire("RUBY_PACK", kind, price)
+	local s = here == "reseller" and self:DrawPackAlbum(kind) or nil
+	if s then
+		-- (bought: the album stays as it was, Core.lua: ns.AddPacks; Double Vision as for a booster to choose, LV:Assign)
+		ns.AddPacks(s, 1, true)
+		local TL = ns.Talents
+		local more = (TL and TL.Twins) and TL:Twins(1) or 0
+		if more > 0 then
+			ns.AddPacks(s, more, true)
+			ns.Fire("TALENT_PROC", "doublevision", s, more)
+		end
+	else
+		ns.Level:AddChoice(kind, 1)
+	end
+	ns.Fire("RUBY_PACK", kind, price, s)
 	ns.Fire("CLAIMS_CHANGED")
-	return true, price
+	return true, price, s
 end
 
 -------------------------------------------------------------------------------
@@ -490,7 +635,7 @@ function RB:CatchUp()
 		return
 	end
 	-- (not a gain of the session: the counters of the achievements take it all the same)
-	db.rubies = self:Balance() + total
+	self:Put(total)
 	local st = ns.Stats()
 	st.rubyEarned = (tonumber(st.rubyEarned) or 0) + total
 	ns.Fire("RUBIES_CHANGED", total, "back")
@@ -506,6 +651,17 @@ ns.On("LOGIN", function()
 	ns.Delay(3, function()
 		RB:CatchUp()
 	end, RB)
+end)
+
+-- (1.15.1) What the green rubies of a build of the author left in a save (their small change, their toast): gone.
+ns.On("LOADED", function()
+	local db = ns.db
+	if type(db) == "table" and type(db.ruby) == "table" then
+		db.ruby.red, db.ruby.greenTold = nil, nil
+	end
+	if type(db) == "table" and type(db.stats) == "table" then
+		db.stats.greensChanged = nil
+	end
 end)
 
 -- (Core.lua: the collection emptied) the rubies go with the levels and the achievements they came from; the

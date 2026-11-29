@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 local L = setmetatable({}, { __index = function(_, k) return ns.L[k] end })
 
@@ -207,9 +208,11 @@ function S.SideTab(parent, icon, tooltip, onClick)
 		self:SetChecked(not self:GetChecked())
 		onClick(self)
 	end)
+	-- (1.15.1: its words as they are now, a tab whose name changes: UI/Album.lua, the tab of the discoveries)
+	t.tooltipText = tooltip
 	CuratorOctoFull.SetScript(t, "OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-		GameTooltip:SetText(tooltip)
+		GameTooltip:SetText(self.tooltipText or tooltip)
 		GameTooltip:Show()
 	end)
 	CuratorOctoFull.SetScript(t, "OnLeave", function()
@@ -729,3 +732,42 @@ end
 
 -- Every button of Curator is the game's.
 ns.Button = S.Button
+
+
+-- Native texture tinting avoids modern gradient/solid-colour shims on 1.12.
+function S.Solid(texture, r, g, b, a)
+    texture:SetTexture("Interface\\Buttons\\WHITE8X8")
+    texture:SetVertexColor(r, g, b, a or 1)
+end
+
+local makeButton = S.Button
+function S.Button(parent, text, width, height)
+    local button = makeButton(parent, text, width, height)
+    local label = button:GetFontString()
+    if label then
+        label:ClearAllPoints()
+        label:SetPoint("LEFT", button, "LEFT", 8, 0)
+        label:SetPoint("RIGHT", button, "RIGHT", -8, 0)
+        label:SetHeight(math.max(8, (height or 22) - 4))
+        label:SetJustifyH("CENTER")
+        label:SetJustifyV("MIDDLE")
+        if label.SetWordWrap then label:SetWordWrap(false) end
+        local font, size, flags = label:GetFont()
+        function button:FitLabel()
+            if not font or not size then return end
+            label:SetFont(font, size, flags)
+            local measured = label:GetStringWidth() or 0
+            local available = math.max(1, self:GetWidth() - 16)
+            if measured > available then
+                label:SetFont(font, math.max(8, size * available / measured), flags)
+            end
+        end
+        local setText = button.SetText
+        function button:SetText(value)
+            setText(self, value)
+            self:FitLabel()
+        end
+        button:FitLabel()
+    end
+    return button
+end

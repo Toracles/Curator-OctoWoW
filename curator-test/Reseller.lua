@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 
 -------------------------------------------------------------------------------
@@ -26,10 +27,14 @@ RV.STOCK = 5
 -- two displays of a zone, a mythic card about a year of a fan; 800, 2000, 6000, 25000, 100000, 400000 for a while)
 RV.PRICE = { 2000, 5000, 15000, 60000, 250000, 1000000 }
 -- a card of the day forged, now and then: titanforged one time in 15, thunderforged one time in 5
-RV.FORGE_ODDS = { holo = 1 / 15, shiny = 1 / 5 }
+-- (1.15.1, his words of November 20: « Les forgés par la foudre ne sont plus dropable nul part »: titanforged only)
+RV.FORGE_ODDS = { holo = 1 / 15, shiny = 0 }
 -- what a copy brings, by rarity; a forged copy, more (1.13.0, after its second test: five times as much, the economy redone;
--- 1, 2, 4, 10, 25, 60 before; past the guard of the week, a quarter of it: Rubies.lua, RB.GUARD)
-RV.BUY = { 5, 10, 20, 50, 125, 300 }
+-- 1, 2, 4, 10, 25, 60 before; past the guard of the week, a quarter of it: Rubies.lua, RB.GUARD; 1.15.0, his word: ten
+-- times, no guard any more; 5, 10, 20, 50, 125, 300 before. Then his word of November 12, 16 h 02: « Réduire par 5 la
+-- vente des cartes chez le revendeur (Quand un joueur vend une carte, c'est bcp trop je trouve) »: a fifth of it; 50, 100,
+-- 200, 500, 1250, 3000 before)
+RV.BUY = { 10, 20, 40, 100, 250, 600 }
 -- (a forged card: what it costs, what a forged copy brings, so many times as much)
 RV.FINISH_X = { shiny = 2, holo = 3, corrupt = 2 }
 -- (1.13.0: no limit a day to what he pays any more; 50 rubies before)
@@ -165,6 +170,37 @@ function RV:StockFinish(i)
 	return self.stockFinish and self.stockFinish[i] or nil
 end
 
+-- (1.15.1, his words of November 19, 21 h 14: « Ca serait bien aussi de voir un petit aperçu de la carte ! (et voir son
+-- usure et tout) ») The copy of a card of the day as it will come, drawn for this collection, this day and its place,
+-- the same all day long: { f (its finish as kept), wv, wq (its wear: its seed, its condition hidden, drawn as a copy that
+-- comes draws it, Wear.lua: W.Fresh, the talent Card Sleeves in it), pt (titanforged: its pattern, Patterns.lua) }. Seen
+-- at his counter (UI/Merchant.lua: the card beside its tooltip), it comes so (RV:Buy: Copies.lua, CP:Expect).
+function RV:StockCopy(i)
+	local card = self:Stock()[i or 0]
+	local W, CP = ns.Wear, ns.Copies
+	if not (card and W and W.Rng and W.Hash and CP) then
+		return nil
+	end
+	local key = tostring(self.stockKey) .. ":copy:" .. tostring(i) .. ":" .. card.key
+	local rnd = W.Rng(W.Hash(key))
+	for _ = 1, 3 do
+		rnd()
+	end
+	local finish = self:StockFinish(i)
+	local plan = { f = CP.Key(finish), wv = math.floor(rnd() * 999998) + 1 }
+	local level = W.Level(rnd())
+	local TL = ns.Talents
+	if TL and TL.Sleeves and (TL:Sleeves(1) or 1) > 1 then
+		level = math.min(W.LEVELS, level + 2)
+	end
+	local m = W.MarksOfLevel(level, rnd)
+	W.Store(plan, W.Whole(m), m)
+	if finish == "holo" then
+		plan.pt = CuratorOctoFull.Mod(W.Hash(key .. ":pattern") , ((ns.Patterns and ns.Patterns.MAX) or 19683)) + 1
+	end
+	return plan
+end
+
 -- What a card costs (forged: so many times as much; the talents can make it cheaper).
 function RV:Price(card, finish)
 	local base = card and (self.PRICE[card.rarity or 1] or self.PRICE[1]) or 0
@@ -217,7 +253,26 @@ function RV:Buy(i)
 	st.got[i] = true
 	local stats = ns.Stats()
 	stats.resellBought = (tonumber(stats.resellBought) or 0) + 1
+	-- (1.15.1: the copy as it was seen at his counter, RV:StockCopy: the next copy of this card and finish to come; taken
+	-- back if it did not come, so that no other copy comes as it)
+	local CP, plan = ns.Copies, self:StockCopy(i)
+	local expect
+	if CP and CP.Expect and plan then
+		expect = { f = plan.f, wv = plan.wv, wq = plan.wq, pt = plan.pt }
+		CP:Expect(card.key, expect)
+	end
 	local new = ns.Collection:Grant(card, finish, "r")
+	local left = expect and CP.expect and CP.expect[card.key]
+	if type(left) == "table" then
+		for k = CuratorOctoFull.Length(left), 1, -1 do
+			if left[k] == expect then
+				CuratorOctoFull.Remove(left, k)
+			end
+		end
+		if CuratorOctoFull.Length(left) == 0 then
+			CP.expect[card.key] = nil
+		end
+	end
 	ns.Fire("RESELL_BOUGHT", card, price, new, finish)
 	return true, card, price, finish
 end
@@ -231,6 +286,114 @@ ns.On("RESELL_BOUGHT", function(_, price)
 end)
 
 -------------------------------------------------------------------------------
+-- (1.15.0, his word of November 12, 21 h 44: « le revendeur vend une caisse à 10k rubis (max 10 par semaines) ») The
+-- cases he sells: those of an edition whose event is over, as the era of the cases says it (Cases.lua: CS.SELLS, from
+-- the Winter Veil on the case of the Paladin Collection), at their price, so many a week at most (the week of the
+-- quests: Wednesday, 5:00 in Paris), on the tab of his displays (UI/Displays.lua). A case bought is a case to open, the
+-- account's (never in the chest of a reroll), opened with a key of its edition. No talent on it.
+-- What is kept (db.resellCases, under the seal of the save): w (the week), [case] = how many bought that week; the
+-- counter of ns.Stats: resellCases.
+-------------------------------------------------------------------------------
+-- The week of the quests (its key), as the boards count it.
+function RV:CaseWeek()
+	local Q = ns.Quests
+	if Q and Q.ResetKey then
+		local k = Q:ResetKey("week")
+		if k then
+			return k
+		end
+	end
+	return math.floor(((GetServerTime and CuratorOctoFull.ServerTime()) or time()) / (7 * 86400))
+end
+
+-- Its cases sold now, in the order of their names: { case, price, week (at most a week), left (this week) }.
+function RV:Cases()
+	local CS = ns.Cases
+	local out = {}
+	if not (CS and type(CS.SELLS) == "table") then
+		return out
+	end
+	for case, s in pairs(CS.SELLS) do
+		if type(s) == "table" and CS:Known(case) then
+			out[CuratorOctoFull.Length(out) + 1] = { case = case, price = self:CasePrice(case), week = math.floor(tonumber(s.week) or 0), left = self:CaseLeft(case) }
+		end
+	end
+	table.sort(out, function(a, b)
+		return a.case < b.case
+	end)
+	return out
+end
+
+-- What a case of his costs (nil: he sells none of it now).
+function RV:CasePrice(case)
+	local CS = ns.Cases
+	local s = CS and type(CS.SELLS) == "table" and CS.SELLS[case]
+	return s and math.max(0, math.floor(tonumber(s.price) or 0)) or nil
+end
+
+-- How many of a case he still sells this week (0: he sells none of it now, or those of the week are bought).
+function RV:CaseLeft(case)
+	local CS = ns.Cases
+	local s = CS and type(CS.SELLS) == "table" and CS.SELLS[case]
+	if not s then
+		return 0
+	end
+	local r = ns.db and ns.db.resellCases
+	local got = 0
+	if type(r) == "table" and r.w == self:CaseWeek() then
+		got = math.max(0, math.floor(tonumber(r[case]) or 0))
+	end
+	return math.max(0, math.floor(tonumber(s.week) or 0) - got)
+end
+
+-- Whether a case of his can be bought now: true, or false and why ("closed", "shop": he sells none of it now, "week":
+-- those of the week bought, "here": not at his stall, "rubies").
+function RV:CanBuyCase(case)
+	if Closed() or not ns.db then
+		return false, "closed"
+	end
+	if not self:CasePrice(case) then
+		return false, "shop"
+	end
+	if self:CaseLeft(case) <= 0 then
+		return false, "week"
+	end
+	if not self.here then
+		return false, "here"
+	end
+	if not (ns.Rubies and ns.Rubies:Has(self:CasePrice(case))) then
+		return false, "rubies"
+	end
+	return true
+end
+
+-- A case of his bought: its rubies paid, a case to open. True and its price; or false and why.
+function RV:BuyCase(case)
+	local ok, why = self:CanBuyCase(case)
+	if not ok then
+		return false, why
+	end
+	local price = self:CasePrice(case)
+	local paid, err = ns.Rubies:Spend(price, "resell")
+	if not paid then
+		return false, err
+	end
+	local week = self:CaseWeek()
+	local r = ns.db.resellCases
+	if type(r) ~= "table" or r.w ~= week then
+		r = { w = week }
+		ns.db.resellCases = r
+	end
+	r[case] = math.max(0, math.floor(tonumber(r[case]) or 0)) + 1
+	local st = ns.Stats()
+	st.resellCases = (tonumber(st.resellCases) or 0) + 1
+	ns.Cases:Add(case, 1)
+	ns.Fire("RESELL_CASE", case, price)
+	ns.Fire("CASES_CHANGED")
+	return true, price
+end
+
+-------------------------------------------------------------------------------
 -- What he buys back
 -------------------------------------------------------------------------------
 -- (1.14.0, a player's word) He takes everything the collection holds: every copy (its finest, its last one, the one its
@@ -240,11 +403,17 @@ end)
 -- Curator is closed. (The inventory shows his duplicates first, and says when a copy is the last one of its card:
 -- UI/Inventory.lua.)
 RV.FINISHES = { "normal", "shiny", "holo", "corrupt" }
--- a card of a case, by its rank (Rare to Priceless; forged: RV.CASE_FINISH_X), a case closed, a key
-RV.CASE_BUY = { 15, 40, 120, 400, 2500 }
+-- a card of a case, by its rank (Rare to Priceless; forged: RV.CASE_FINISH_X), a case closed, a key (1.15.0, his word: ten
+-- times; 15, 40, 120, 400, 2500 and 30 before. A key keeps its 250: bought 999, it would bring more than it costs. Then
+-- his word of November 12, 16 h 02, the cards sold: a fifth of it; 150, 400, 1200, 4000, 25000 before)
+RV.CASE_BUY = { 30, 80, 240, 800, 5000 }
+-- (1.16.0: the industrial rank, 0, of the Weapon Case Classic)
+RV.CASE_BUY[0] = 10
 RV.CASE_FINISH_X = { thunder = 2, titan = 3 }
-RV.CASE_ITEM = 15
-RV.KEY_ITEM = 63
+-- (1.15.0: frosted by Jaina, so many times more, and as much again for all of it frosted: as the Bourse values it)
+RV.CASE_FROST_X = 1.5
+RV.CASE_ITEM = 300
+RV.KEY_ITEM = 250
 
 local function Now()
 	return (GetServerTime and CuratorOctoFull.ServerTime()) or time()
@@ -362,8 +531,9 @@ function RV:CanSell(card, finish)
 end
 
 -- A copy sold: out of the collection, its rubies in. True and the rubies; or false and why. (1.13.0) id: the copy
--- sold (nil: the least precious free one).
-function RV:Sell(card, finish, id)
+-- sold (nil: the least precious free one). (1.15.1) toss: sold on the toss of a coin (Coin Flip, a talent of the Gambler:
+-- RV:FlipSell), true twice its price, false nothing.
+function RV:Sell(card, finish, id, toss)
 	local ok, why = self:CanSell(card, finish)
 	if not ok then
 		return false, why
@@ -400,11 +570,20 @@ function RV:Sell(card, finish, id)
 	if not MK.TakeOut({ k = "c", key = card.key, id = rec.i }) then
 		return false, "copy"
 	end
-	-- (what it pays: its price, or a quarter of it past the guard of the week)
-	local offer = ns.Rubies:Gain(self:Offer(card, finish), "resold")
+	-- (what it pays: its price, or a quarter of it past the guard of the week; 1.15.0, several sold at once: their rubies
+	-- together at the end, RV:SellCopies, one line in the ledger and one painting of what shows them)
+	local offer
+	if toss ~= nil then
+		offer = toss and ns.Rubies:Gain(2 * self:Offer(card, finish), "resold") or 0
+	elseif self.batch then
+		offer = self:Offer(card, finish)
+		self.batch.rubies = self.batch.rubies + offer
+	else
+		offer = ns.Rubies:Gain(self:Offer(card, finish), "resold")
+	end
 	-- (1.14.0, Pawnbroker: the copy can be bought back at that price for 3 days; never a corrupted one, its corruption
-	-- its own)
-	if finish ~= "corrupt" then
+	-- its own; never one sold on a coin)
+	if finish ~= "corrupt" and toss == nil then
 		self:Pawned(card, finish, offer)
 	end
 	self:Sold(offer)
@@ -414,6 +593,34 @@ function RV:Sell(card, finish, id)
 		ns.Fire("CHANGED")
 	end
 	return true, offer
+end
+
+-- (1.15.1, Coin Flip, a talent of the Gambler) A copy sold on the toss of a coin, once a day: twice its price, or nothing.
+-- True, won and the rubies; or false and why ("ready", and those of RV:Sell). The coin tossed before, its day spent once
+-- the copy is gone.
+function RV:FlipSell(card, finish)
+	local TL = ns.Talents
+	if not (TL and TL:Ready("coinflip")) then
+		return false, "ready"
+	end
+	local ok, why = self:CanSell(card, finish)
+	if not ok then
+		return false, why
+	end
+	local won = TL:Toss()
+	local done, offer = self:Sell(card, finish, nil, won)
+	if not done then
+		return false, offer
+	end
+	TL:Use("coinflip")
+	TL:Day().flip = { k = card.key, w = won or nil, o = offer }
+	local st = ns.Stats()
+	st.coinFlips = (tonumber(st.coinFlips) or 0) + 1
+	if won then
+		st.coinFlipsWon = (tonumber(st.coinFlipsWon) or 0) + 1
+	end
+	ns.Fire("TALENT_PROC", "coinflip", won, card, offer)
+	return true, won, offer
 end
 
 -- What a sale counts: the rubies of the day, the copies sold.
@@ -470,17 +677,21 @@ function RV:OfferFor(card, rec)
 	return self:Offer(card, (CP and CP.Finish(rec)) or "normal")
 end
 
--- (1.14.0, a player's word) A card of a case: what it brings (by its rank, more forged), why it stays (nil: he takes
--- it; "market": bought at the Bourse, not free yet).
+-- (1.14.0, a player's word) A card of a case: what it brings (by its rank, more forged; 1.15.0: more frosted), why it
+-- stays (nil: he takes it; "market": bought at the Bourse, not free yet).
 function RV:CaseOffer(w)
 	if type(w) ~= "table" then
 		return 0
 	end
-	local tier = math.max(1, math.min(CuratorOctoFull.Length(self.CASE_BUY), math.floor(tonumber(w.r) or 1)))
+	local tier = math.max(0, math.min(CuratorOctoFull.Length(self.CASE_BUY), math.floor(tonumber(w.r) or 1)))
 	if w.w then
 		tier = CuratorOctoFull.Length(self.CASE_BUY)
 	end
 	local base = self.CASE_BUY[tier] * (self.CASE_FINISH_X[w.f or ""] or 1)
+	local fz = ns.Cases and ns.Cases.Frost and ns.Cases.Frost(w)
+	if fz then
+		base = base * self.CASE_FROST_X * (1 + fz / 100)
+	end
 	local TL = ns.Talents
 	if TL and TL.ResellOffer then
 		base = base * TL:ResellOffer((w.f == "thunder" and "shiny") or (w.f == "titan" and "holo") or "normal")
@@ -492,10 +703,15 @@ function RV:CaseHeld(w)
 	if type(w) ~= "table" then
 		return "copy"
 	end
+	-- (bought at the Bourse not free yet; 1 November: at an enchanter, Restore.lua; 1.15.0: came in a trade not free yet,
+	-- Trade.lua: Cases.lua, CS.Held)
+	local CS = ns.Cases
+	if CS and CS.Held then
+		return CS.Held(w)
+	end
 	if w.mq and (tonumber(w.mq) or 0) > Now() then
 		return "market"
 	end
-	-- (1 November: at an enchanter, Restore.lua)
 	if type(w.aw) == "table" then
 		return "away"
 	end
@@ -571,7 +787,14 @@ function RV:SellThing(x)
 	else
 		return false, "copy"
 	end
-	local got = ns.Rubies:Gain(offer, "resold")
+	-- (1.15.0: several sold at once, their rubies together at the end, RV:SellCopies)
+	local got
+	if self.batch then
+		got = offer
+		self.batch.rubies = self.batch.rubies + offer
+	else
+		got = ns.Rubies:Gain(offer, "resold")
+	end
 	self:Sold(got)
 	return true, got
 end
@@ -585,6 +808,8 @@ function RV:SellCopies(list)
 		return 0, 0
 	end
 	self.quiet = true
+	-- (1.15.0, his word: a big sale froze the game: the rubies of the copies paid together, once)
+	self.batch = { rubies = 0 }
 	local ok, err = pcall(function()
 		for _, x in ipairs(type(list) == "table" and list or {}) do
 			if x.card then
@@ -605,6 +830,13 @@ function RV:SellCopies(list)
 		end
 	end)
 	self.quiet = nil
+	local owed = self.batch and self.batch.rubies or 0
+	self.batch = nil
+	if owed > 0 then
+		-- (what the copies sold bring, as each one would have: what came, the rubies counted)
+		local got = ns.Rubies:Gain(owed, "resold")
+		rubies = rubies - owed + got
+	end
 	-- (1.14.0, Clearance: 20 copies or more at once, more for the whole lot)
 	local TL = ns.Talents
 	if n >= 20 and TL and TL:Has("liquidation") and rubies > 0 then
@@ -804,22 +1036,19 @@ end
 RV.NpcId = NpcId
 
 -- The title of the vendor in its tooltip (the line under its name).
-local tip
+-- (1.15.0) The title read in the data of the tooltip of the unit, no tooltip shown: a hidden GameTooltip (and its bar of
+-- health) took the health of the vendor as a secret value, which the bar of Blizzard compared: Lua errors at each
+-- vendor out of the lists of NPC ids (an innkeeper: the ticket of a player, 9 November). A secret text is not read.
 local function Title(unit)
-	if not (CreateFrame and UnitExists and UnitExists(unit)) then
+	if not (C_TooltipInfo and C_TooltipInfo.GetUnit and UnitExists and UnitExists(unit)) then
 		return nil
 	end
-	if not tip then
-		tip = CreateFrame("GameTooltip", "CuratorResellTip", nil, "GameTooltipTemplate")
-	end
-	tip:SetOwner(WorldFrame or UIParent, "ANCHOR_NONE")
-	local ok = pcall(tip.SetUnit, tip, unit)
-	if not ok then
+	local ok, data = pcall(C_TooltipInfo.GetUnit, unit)
+	local line = ok and type(data) == "table" and type(data.lines) == "table" and data.lines[2] or nil
+	local text = type(line) == "table" and line.leftText or nil
+	if type(text) ~= "string" or (issecretvalue and issecretvalue(text)) then
 		return nil
 	end
-	local fs = _G["CuratorResellTipTextLeft2"]
-	local text = fs and fs:GetText() or nil
-	tip:Hide()
 	return text
 end
 

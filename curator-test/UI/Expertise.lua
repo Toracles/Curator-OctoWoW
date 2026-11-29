@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 local L = setmetatable({}, { __index = function(_, k) return ns.L[k] end })
 local MEDIA = ns.MEDIA
@@ -13,7 +14,7 @@ local RB = ns.Rubies
 -- (UI/Card.lua: the slab), its label printed: shown big in the album it is shown in its case, in the
 -- showcase of a profile too (another player's: their grades come with it); on the pages of the album it
 -- wears the tab of its grade. At a banker, the card shown big gets the button to have it appraised, once:
--- the room darkens, the expert looks at it (its centering, its corners, its edges, its surface: a mark
+-- the room darkens, the expert looks at it (its corners, its edges, its surface: 1.15.1, three marks now; a mark
 -- each, counted on his report), gives his verdict (its grade comes down on the card), and the case comes
 -- down on it, its grade printed on its label. A click skips it. A small window of Curator beside the
 -- banker's leads to the album.
@@ -35,6 +36,9 @@ local SPOT, SPOT_SCENE = 0.32, 0.62
 -- the moments of an appraisal (seconds): the room darkens, the four looks, the numbers roll, the verdict
 -- alone, the case
 local INTRO, LOOK, GAP, ROLL, HOLD, SEAL = 0.45, 0.95, 0.1, 0.75, 0.75, 1.95
+-- (1.15.1, his word of November 17: « RESTAURATION ×6 -1,2 » with its marks) What its restorations took, told after its
+-- three marks, in the ink of the enchanters, and its time
+local REST, REST_T = { 0.78, 0.66, 1 }, 0.9
 local CER = {}  -- the owner of the animations of an appraisal (all of them stopped when it ends)
 -- The sound of the lamp lit (a precast of the holy light: a sound the game loops), stopped by time or when the
 -- appraisal ends, whatever ends it.
@@ -221,26 +225,80 @@ local function BuildBlock(d)
 		end
 	end)
 	ap.button = b
-	-- (1.14.0, Glance, a talent of the Archivist: the grade it would get, seen before; nothing paid)
-	local gl = S.Button(ap, L["Glance"], 96, 22)
+	-- (1.15.1, Expert's Wager, a talent of the Gambler: a bet on its grade, armed before the appraisal; Glance, the talent
+	-- of the Archivist that stood here, gone with him)
+	local gl = S.Button(ap, L["Wager"], 96, 22)
 	gl:SetPoint("RIGHT", b, "LEFT", -6, 0)
 	if gl.SetMotionScriptsWhileDisabled then
 		CuratorOctoFull.SetMotionScriptsWhileDisabled(gl, true)
 	end
 	CuratorOctoFull.SetScript(gl, "OnClick", function()
-		A:GlanceClick()
+		A:WagerClick()
 	end)
 	CuratorOctoFull.SetScript(gl, "OnEnter", function(self)
-		A:GlanceTooltip(self)
+		A:WagerTooltip(self)
 	end)
 	CuratorOctoFull.SetScript(gl, "OnLeave", function()
 		GameTooltip:Hide()
 	end)
 	gl:Hide()
 	ap.glance = gl
+	-- (28 November, his words: « Faut un bouton pour retirer la case de protection avec la note! ») a copy in its case: the
+	-- button that takes it out of it, under its grade (XU.PaintCrack)
+	local k = S.Button(ap, "", 120, 22)
+	k:SetPoint("TOPRIGHT", 0, -26)
+	if k.SetMotionScriptsWhileDisabled then
+		CuratorOctoFull.SetMotionScriptsWhileDisabled(k, true)
+	end
+	CuratorOctoFull.SetScript(k, "OnClick", function()
+		A:CrackClick()
+	end)
+	CuratorOctoFull.SetScript(k, "OnEnter", function(self)
+		A:CrackTooltip(self)
+	end)
+	CuratorOctoFull.SetScript(k, "OnLeave", function()
+		GameTooltip:Hide()
+	end)
+	CuratorOctoFull.SetScript(k, "OnUpdate", function(self)
+		if self.armed and GetTime() - self.armed >= ARM then
+			self.armed, self.armedId = nil, nil
+			A:PaintAppraise()
+		end
+	end)
+	k:Hide()
+	ap.crack = k
 	d.appr = ap
 	-- (the name the other pieces know it by)
 	d.appraise = b
+end
+
+-- (28 November) The button that takes the copy shown out of its case (id: that copy; ok, why: whether it can now, else
+-- why), its marks beside it narrower; hidden for a copy that is in none.
+function XU.PaintCrack(ap, tw, id, ok, why)
+	local k = ap and ap.crack
+	if not k then
+		return
+	end
+	if not (k.armed and k.armedId == id and GetTime() - k.armed < ARM) then
+		k.armed, k.armedId = nil, nil
+	end
+	k:SetLabel(k.armed and L["Confirm"] or L["Take out of its case"])
+	k:SetWidth(math.max(96, math.floor(S.Width(k.label, 80) + 28)))
+	k.why = (not ok) and why or nil
+	CuratorOctoFull.SetEnabled(k, ok and true or false)
+	k:Show()
+	ap.marks:SetWidth(math.max(120, tw - k:GetWidth() - 10))
+end
+
+function XU.HideCrack(ap, tw)
+	local k = ap and ap.crack
+	if k then
+		k.armed, k.armedId, k.why = nil, nil, nil
+		k:Hide()
+	end
+	if ap then
+		ap.marks:SetWidth(tw)
+	end
 end
 
 -- The expert's tools on the card, his verdict over it (over the card and its case).
@@ -372,11 +430,28 @@ local function BuildReport(d)
 		r.num:SetJustifyH("RIGHT")
 		rep.rows[i] = r
 	end
+	-- (1.15.1, his word of November 17: its restorations, a row of their own under its marks, when it has had some)
+	local rs = CreateFrame("Frame", nil, rep)
+	CuratorOctoFull.SetSize(rs, tw, 30)
+	rs:SetPoint("TOPLEFT", 0, -78 - CuratorOctoFull.Length(E.MARKS) * 36)
+	rs.lit = rs:CreateTexture(nil, "BACKGROUND")
+	rs.lit:SetAllPoints()
+	CuratorOctoFull.ColorTexture(rs.lit, REST[1], REST[2], REST[3], 0.14)
+	rs.lit:SetAlpha(0)
+	rs.label = S.Text(rs, "GameFontHighlight", "LEFT")
+	rs.label:SetPoint("LEFT", 8, 0)
+	rs.label:SetWidth(tw - 96)
+	CuratorOctoFull.SetWordWrap(rs.label, false)
+	rs.num = Hud.Text(rs, 20, "OUTLINE")
+	rs.num:SetPoint("RIGHT", rs, "RIGHT", -8, 0)
+	rs.num:SetJustifyH("RIGHT")
+	rs:Hide()
+	rep.rest = rs
 	rep.rule2 = S.Divider(rep, tw, 0.9)
-	rep.rule2:SetPoint("TOPLEFT", 0, -78 - 4 * 36 - 2)
+	rep.rule2:SetPoint("TOPLEFT", 0, -78 - CuratorOctoFull.Length(E.MARKS) * 36 - 2)
 	local v = CreateFrame("Frame", nil, rep)
 	CuratorOctoFull.SetSize(v, tw, 56)
-	v:SetPoint("TOPLEFT", 0, -78 - 4 * 36 - 12)
+	v:SetPoint("TOPLEFT", 0, -78 - CuratorOctoFull.Length(E.MARKS) * 36 - 12)
 	v.label = S.Text(v, "GameFontNormal", "LEFT")
 	v.label:SetPoint("LEFT", 8, 0)
 	v.label:SetWidth(116)
@@ -438,8 +513,44 @@ function XU:BuildDetail(d)
 	BuildReport(d)
 	BuildCatch(d)
 	-- what steps aside during an appraisal
+	-- (1.15.0: the button that inspects it too)
 	d.infoParts = { d.name, d.gem, d.rar, d.replay, d.line, d.rule, d.copies, d.shiny, d.found, d.set, d.num, d.spare, d.trade,
-		d.pin, d.link, d.pinNote, d.appr, d.hint }
+		d.pin, d.link, d.pinNote, d.appr, d.hint, d.inspect }
+	local onUpdate = d:GetScript("OnUpdate")
+	CuratorOctoFull.SetScript(d, "OnUpdate", function(self, elapsed)
+		if onUpdate then
+			onUpdate(self, elapsed)
+		end
+		XU:Seat(self, elapsed)
+	end)
+	CuratorOctoFull.HookScript(d, "OnHide", function()
+		XU:EndCeremony(true)
+	end)
+end
+
+-- (1.15.4, his words of November 24, 3 h 27: « elles seront gradable via la banque! ») The scene of the expert on a detail
+-- of its own (a souvenir shown big, UI/SouvenirAlbum.lua: its card, its seat, its rays and rays2, its halo, its spot, its
+-- dim, its name and its hint as the album's are): his tools, his report, the click that skips it, what steps aside
+-- (parts), its card lower in its case. Its block of the expertise is its own. XU:Begin({ detail = d, ... }) runs it there.
+function XU:BuildCeremony(d, parts)
+	if d.lab then
+		return
+	end
+	local _, _, _, sx, sy = d.seat:GetPoint(1)
+	d.seatX, d.seatY = sx or 176, sy or 26
+	local box = ns.SlabRects(d.card.W, d.card.H)
+	d.slabLift = (box[2] + box[4]) / 2
+	d.liftK, d.shake = 1, 0
+	local _, _, _, tx = d.name:GetPoint(1)
+	d.textX = tx or 348
+	d.textW = d.name:GetWidth() or 374
+	if d.textW < 100 then
+		d.textW = 374
+	end
+	BuildLab(d)
+	BuildReport(d)
+	BuildCatch(d)
+	d.infoParts = parts or {}
 	local onUpdate = d:GetScript("OnUpdate")
 	CuratorOctoFull.SetScript(d, "OnUpdate", function(self, elapsed)
 		if onUpdate then
@@ -593,41 +704,40 @@ function A:PaintAppraise()
 		ap.marks:SetTextColor(0.78, 0.8, 0.86)
 		b.armed = nil
 		b:Hide()
+		-- (28 November: its button to take it out of its case)
+		XU.PaintCrack(ap, d.textW, x.i, E:CanCrack(card, x.i))
 		return
 	end
+	XU.HideCrack(ap, d.textW)
 	ap.tab:Hide()
 	ap.line:SetPoint("TOPLEFT", 0, -4)
 	ap.line:SetWidth(d.textW - 190)
-	-- (1.13.0: its case opened at an enchanter, Restore.lua: appraised again, its new grade known then)
+	-- (1.13.0: its case opened at an enchanter, Restore.lua: appraised again, its new grade known then; 28 November: only
+	-- taken out of its case, E:Crack, its grade as it was)
 	local opened = x ~= nil and not x.sl
 	ap.line:SetText(opened and L["Its case opened"] or L["Not appraised"])
 	ap.line:SetTextColor(opened and 0.72 or 0.7, opened and 0.86 or 0.7, opened and 1 or 0.74)
 	if opened then
-		ap.marks:SetText(L["Restored: appraised again at a banker, its new grade is known then."])
+		ap.marks:SetText(E.Untouched(x.rec) and L["Out of its case: appraised again at a banker, it goes back in one with the same grade."]
+			or L["Restored: appraised again at a banker, its new grade is known then."])
 	else
 		ap.marks:SetText(E:AtBank() and L["The expert of the bank appraises this copy: once, for good."] or L["At a banker, an expert appraises this copy: once, for good."])
 	end
 	ap.marks:SetTextColor(0.62, 0.64, 0.7)
-	-- (1.14.0, Glance: the grade seen, what its appraisal will give; the button to look, while it is not seen)
+	-- (1.15.1, Expert's Wager: its button, lit while it is armed)
 	local TL = ns.Talents
-	local seen = x == nil and rec and tonumber(rec.pk) or nil
-	if seen then
-		ap.line:SetText(string.format(L["Glance: it would get %s"], E.Label(seen / 100)))
-		ap.line:SetTextColor(0.86, 0.86, 0.86)
-		local m = E.DecodeMarks(rec.pm)
-		local text = (m and TL and TL:Rank("glance3") >= 1) and (E.MarksText(m) .. "\n") or ""
-		ap.marks:SetText(text .. L["Appraised, it gets exactly that. Or keep it as it is: you pay nothing."])
-	end
 	local gl = ap.glance
-	local can = TL ~= nil and TL:Has("glance") and not seen and not opened
-	-- (a copy restored, with Certified Expert at its second rank: its true grade told, its case closed again)
-	if TL and TL:Has("glance") and opened and TL:Rank("glance3") >= 2 then
-		can = true
-	end
+	local can = TL ~= nil and TL:Has("wager")
 	CuratorOctoFull.SetShown(gl, can and true or false)
 	if can then
-		CuratorOctoFull.SetEnabled(gl, TL:Ready("glance") and E:AtBank())
+		local armed = TL:Armed("wager")
+		gl:SetLabel(armed and ("|cff4dff4d" .. L["Wager"] .. "|r") or L["Wager"])
+		CuratorOctoFull.SetEnabled(gl, armed or TL:CanWager(E:Price(card)))
 		ap.line:SetWidth(d.textW - 296)
+		if armed then
+			ap.marks:SetText(L["Wager: 8 or better, this appraisal costs you nothing; under 8, twice its price."])
+			ap.marks:SetTextColor(0.3, 1, 0.3)
+		end
 	end
 	b:Show()
 	local ok, why = E:CanAppraise(card, id)
@@ -646,51 +756,41 @@ function A:PaintAppraise()
 	CuratorOctoFull.SetEnabled(b, ok and true or false)
 end
 
--- (1.14.0) Glance: what it does, why it cannot now.
-function A:GlanceTooltip(b)
+-- (1.15.1) Expert's Wager: what it does, why it cannot now.
+function A:WagerTooltip(b)
 	local TL = ns.Talents
 	if not TL then
 		return
 	end
+	local d = self.detail
+	local card = d and d.shown
 	GameTooltip:SetOwner(b, "ANCHOR_TOP")
-	GameTooltip:AddLine(TL:Name("glance"), 0.52, 0.8, 1)
-	GameTooltip:AddLine(TL:Text("glance", 1), 1, 1, 1, true)
-	if not E:AtBank() then
-		GameTooltip:AddLine(L["At a banker: open your bank, then this card in your album."], 1, 0.45, 0.4, true)
-	elseif not TL:Ready("glance") then
-		GameTooltip:AddLine(string.format(L["Ready in %s"], ns.Duration(TL:Left("glance"))), 0.62, 0.62, 0.66)
+	GameTooltip:AddLine(TL:Name("wager"), 0.8, 0.52, 1)
+	GameTooltip:AddLine(TL:Text("wager", 1), 1, 1, 1, true)
+	if TL:Armed("wager") then
+		GameTooltip:AddLine(L["Armed: your next appraisal is a wager. Click: take it back."], 0.3, 1, 0.3, true)
+	elseif card and not TL:CanWager(E:Price(card)) then
+		GameTooltip:AddLine(L["A wager needs twice the price of the appraisal in your purse."], 1, 0.45, 0.4, true)
 	else
-		GameTooltip:AddLine(L["Click: look at this copy (nothing paid)."], 0.3, 1, 0.3)
+		GameTooltip:AddLine(L["Click: bet on the grade of this appraisal."], 0.3, 1, 0.3)
 	end
 	GameTooltip:Show()
 end
 
-function A:GlanceClick()
+function A:WagerClick()
+	local TL = ns.Talents
 	local d = self.detail
 	local card = d and d.shown
-	if not card or XU.cer or (ns.Beta and ns.Beta:Blocked()) then
+	if not (TL and card) or XU.cer or (ns.Beta and ns.Beta:Blocked()) then
 		return
 	end
-	if not E:AtBank() then
+	local on = not TL:Armed("wager")
+	if on and not TL:CanWager(E:Price(card)) then
 		ns.Play(ns.SND.close)
 		return
 	end
-	local rec = ns.CopiesUI and ns.CopiesUI:Selected(card)
-	local seen, why = E:Glance(card, rec and rec.i or nil)
-	if not seen then
-		ns.Play(ns.SND.close)
-		if why == "ready" then
-			ns.Print(L["%s recharges: ready in %s."], ns.Talents:Name("glance"), ns.Duration(ns.Talents:Left("glance")))
-		end
-		return
-	end
-	ns.Play(ns.SND.cardFlip)
-	ns.Play(ns.SND.hover[math.max(2, math.min(6, math.floor((seen.grade or 1) / 2)))] or ns.SND.click)
-	if seen.resealed then
-		ns.Print(L["Glance: its case closed again, its grade printed: %s."], E.Label(seen.grade))
-	else
-		ns.Print(L["Glance: this copy would get %s."], E.Label(seen.grade))
-	end
+	TL:ArmWager(on)
+	ns.Play(on and ns.SND.coins or ns.SND.click)
 	GameTooltip:Hide()
 	self:PaintAppraise()
 end
@@ -714,7 +814,7 @@ function A:AppraiseTooltip(b)
 	end
 	GameTooltip:SetOwner(b, "ANCHOR_TOP")
 	GameTooltip:AddLine(L["The expertise of a card"], 1, 1, 1)
-	GameTooltip:AddLine(L["An expert looks at its centering, its corners, its edges and its surface, a mark from 1 to 10 each, and gives it its grade, a 10 rarely. Once, for good: the card is sealed in its case, its label printed, in your album and in your showcase."], 0.85, 0.85, 0.85, true)
+	GameTooltip:AddLine(L["An expert looks at its corners, its edges and its surface, a mark from 1 to 10 each, and gives it its grade, a 10 rarely. Once, for good: the card is sealed in its case, its label printed, in your album and in your showcase."], 0.85, 0.85, 0.85, true)
 	GameTooltip:AddLine(string.format(L["Price: %s"], RB.Text(E:Price(card), 13)), 1, 0.82, 0.25)
 	if b.why and WHY[b.why] then
 		GameTooltip:AddLine(L[WHY[b.why]], 1, 0.45, 0.4, true)
@@ -723,7 +823,7 @@ function A:AppraiseTooltip(b)
 	else
 		GameTooltip:AddLine(L["Click, then click again to confirm."], 0.3, 1, 0.3)
 	end
-	GameTooltip:AddLine(string.format(L["Your rubies: %s"], RB.Text(RB:Balance(), 13)), 1, 0.64, 0.68)
+	GameTooltip:AddLine(string.format(L["Your rubies: %s"], RB.Purse(13)), 1, 0.64, 0.68)
 	GameTooltip:Show()
 end
 
@@ -767,6 +867,74 @@ function A:AppraiseClick()
 	GameTooltip:Hide()
 	XU:Begin(res)
 	XU.busy = nil
+end
+
+-- (28 November) Out of its case: what it does, why it cannot now (UI/CaseDetail.lua: a card of a case, the same).
+local CRACK_WHY = {
+	away = "At an enchanter already: pick it up first.",
+	staked = "Put on a duel: it waits for it.",
+}
+XU.CRACK_WHY = CRACK_WHY
+
+function XU.CrackTooltip(b)
+	GameTooltip:SetOwner(b, "ANCHOR_TOP")
+	GameTooltip:AddLine(L["Take out of its case"], 1, 1, 1)
+	GameTooltip:AddLine(L["The copy leaves its case: its grade is no longer shown nor certified. Appraised again at a banker (the price of an appraisal), it goes back in a case with the same grade."],
+		0.85, 0.85, 0.85, true)
+	if b.why and CRACK_WHY[b.why] then
+		GameTooltip:AddLine(L[CRACK_WHY[b.why]], 1, 0.45, 0.4, true)
+	elseif b.armed then
+		GameTooltip:AddLine(L["Click again to confirm."], 0.3, 1, 0.3)
+	else
+		GameTooltip:AddLine(L["Click, then click again to confirm."], 0.3, 1, 0.3)
+	end
+	GameTooltip:Show()
+end
+
+function A:CrackTooltip(b)
+	XU.CrackTooltip(b)
+end
+
+-- A first click arms the button, a second within its seconds takes the copy chosen out of its case.
+function A:CrackClick()
+	local d = self.detail
+	local card = d and d.shown
+	local k = d and d.appr and d.appr.crack
+	if not (card and k) or XU.cer or XU.busy then
+		return
+	end
+	if ns.Beta and ns.Beta:Blocked() then
+		return
+	end
+	local CU = ns.CopiesUI
+	local rec = CU and CU:Selected(card)
+	local x = E:Record(card, rec and rec.i or nil)
+	local id = x and x.i or nil
+	local ok, why = E:CanCrack(card, id)
+	if not ok then
+		ns.Play(ns.SND.close)
+		k.why = why
+		XU.CrackTooltip(k)
+		return
+	end
+	if not (k.armed and k.armedId == id and GetTime() - k.armed < ARM) then
+		k.armed, k.armedId = GetTime(), id
+		ns.Play(ns.SND.click)
+		self:PaintAppraise()
+		XU.CrackTooltip(k)
+		return
+	end
+	k.armed, k.armedId = nil, nil
+	local res = E:Crack(card, id)
+	if not res then
+		ns.Play(ns.SND.close)
+		self:PaintAppraise()
+		return
+	end
+	GameTooltip:Hide()
+	ns.Play(ns.SND.sealBreak)
+	XU:PaintDetail("after")
+	ns.Print(L["%s: out of its case."], ns.Collection:Name(card))
 end
 
 -------------------------------------------------------------------------------
@@ -866,9 +1034,15 @@ end
 -- (1.14.0, after its second test) The card the detail shows: of a booster (d.shown), or of a case (d.caseShown,
 -- UI/CaseDetail.lua); its name; the light of its rarity.
 local function Shown(d)
-	return d and (d.shown or d.caseShown)
+	-- (1.15.4, November 24, 3 h 27: a souvenir shown big on a page of its own, UI/SouvenirAlbum.lua: d.souvShown)
+	return d and (d.shown or d.caseShown or d.souvShown)
 end
 XU.Shown = Shown
+-- (1.15.4) The detail the appraisal runs on: the album's (A.detail), or the one it began on (a souvenir: its page).
+local function Det()
+	local cer = XU.cer
+	return (cer and cer.d) or A.detail
+end
 local function NameOf(res)
 	return res.name or ns.Collection:Name(res.card)
 end
@@ -877,15 +1051,16 @@ end
 -- label of its case and the light of its rank with it): the room darkens, what there is to know of the card steps aside,
 -- the report of the expert takes its place.
 function XU:Begin(res)
-	local d = A.detail
+	local d = res.detail or A.detail
 	if not (d and d.lab and d:IsShown() and Shown(d) == res.card) then
 		ns.Print(L["%s appraised: %s."], NameOf(res), E.Label(res.grade))
+		XU.SayWager(res)
 		return
 	end
 	self:EndCeremony(true)
 	ns.CancelOwner(FADE)
 	local c = d.card
-	local cer = { res = res, card = res.card, seed = Seed(res), rays = d.rays:GetAlpha(), rays2 = d.rays2:GetAlpha(), halo = d.halo:GetAlpha() }
+	local cer = { res = res, card = res.card, seed = Seed(res), rays = d.rays:GetAlpha(), rays2 = d.rays2:GetAlpha(), halo = d.halo:GetAlpha(), d = d }
 	self.cer = cer
 	A.appraising = true
 	-- (the card held still, facing, at its size)
@@ -915,6 +1090,31 @@ function XU:Begin(res)
 		r.label:SetTextColor(0.55, 0.56, 0.6)
 		r.lit:SetAlpha(0)
 	end
+	-- (1.15.1, his word of November 17: a copy restored, what its restorations took from what its marks give it, Wear.lua;
+	-- its row under its marks, the grade one row lower)
+	local W = ns.Wear
+	local restN = tonumber(res.restored) or 0
+	if restN > 0 and res.marks and W and W.Exact and W.FLOOR then
+		local m = res.marks
+		cer.restN = restN
+		if res.case then
+			-- (a card of a case, its grade whole: what its restorations take from the mean of its marks, before it is
+			-- rounded: 0.2 each, never under 8 for them)
+			local mean = (m[2] + m[3] + m[4]) / 3
+			cer.cut = math.min(restN * W.COST / 100, math.max(0, mean - W.FLOOR / 100))
+		else
+			-- (a copy of the albums: what they took from what its marks give it, to its tenth; nothing for a copy restored
+			-- before they took anything)
+			cer.cut = math.max(0, W.Exact(m) - (tonumber(res.grade) or 0))
+		end
+	end
+	rep.rest:Hide()
+	rep.rest.lit:SetAlpha(0)
+	local rows = CuratorOctoFull.Length(E.MARKS) + (cer.cut and 1 or 0)
+	rep.rule2:ClearAllPoints()
+	rep.rule2:SetPoint("TOPLEFT", 0, -78 - rows * 36 - 2)
+	rep.v:ClearAllPoints()
+	rep.v:SetPoint("TOPLEFT", 0, -78 - rows * 36 - 12)
 	local v = rep.v
 	v.label:SetText(L["Grade"])
 	v.label:SetAlpha(0.35)
@@ -942,13 +1142,19 @@ function XU:Begin(res)
 		rep:ClearAllPoints()
 		rep:SetPoint("TOPLEFT", d, "TOPLEFT", rep.x + 28 * (1 - e), rep.y)
 	end, nil, Ease.outQuad, CER)
-	-- the four looks, the numbers rolling, the verdict, the case
+	-- the looks (1.15.1: three), the numbers rolling, the verdict, the case
 	local t = INTRO
-	for i = 1, 4 do
+	for i = 1, CuratorOctoFull.Length(E.MARKS) do
 		local i = i; ns.Delay(t, function()
 			XU:Look(i)
 		end, CER)
 		t = t + LOOK + GAP
+	end
+	if cer.cut then
+		ns.Delay(t, function()
+			XU:Restored()
+		end, CER)
+		t = t + REST_T
 	end
 	ns.Delay(t, function()
 		XU:Roll()
@@ -970,13 +1176,15 @@ end
 -- One of the four looks: its row of the report lit, the expert's tools on the card, its bar filling and
 -- its mark counted up to what he gives.
 function XU:Look(i)
-	local cer, d = self.cer, A.detail
+	local cer, d = self.cer, Det()
 	if not cer then
 		return
 	end
 	local rep = d.report
 	local r = rep.rows[i]
-	local mark = (cer.res.marks and cer.res.marks[i]) or cer.res.grade
+	-- (1.15.1: its three marks, where they are in the four kept, Expertise.lua: E.MARK_AT)
+	local mark = (cer.res.marks and cer.res.marks[E.MARK_AT[i]]) or cer.res.grade
+	mark = math.floor((tonumber(mark) or 1) + 0.5)
 	cer.look = i
 	r.label:SetTextColor(1, 1, 1)
 	ns.Tween(0.2, function(e)
@@ -984,10 +1192,8 @@ function XU:Look(i)
 	end, nil, Ease.outQuad, CER)
 	ns.Play(ns.SND.page)
 	if i == 1 then
-		self:Centering(mark)
-	elseif i == 2 then
 		self:Corners()
-	elseif i == 3 then
+	elseif i == 2 then
 		self:Edges()
 	else
 		self:Surface()
@@ -1025,10 +1231,47 @@ function XU:Look(i)
 	end, Ease.outCubic, CER, 0.12)
 end
 
+-- (1.15.1, his word of November 17) What its restorations took: their row lit, how many, then what they took, stamped.
+-- (a deduction as the language writes it: "1,2", "1")
+local function Cut(x)
+	x = math.floor((tonumber(x) or 0) * 10 + 0.5) / 10
+	if x == math.floor(x) then
+		return tostring(math.floor(x))
+	end
+	return (string.gsub(string.format(("%.1f"), x), "%.", ns.L["."]))
+end
+function XU:Restored()
+	local cer, d = self.cer, Det()
+	if not (cer and cer.cut) then
+		return
+	end
+	local rs = d.report.rest
+	rs.label:SetText(string.format(L["Restoration ×%d"], cer.restN))
+	rs.label:SetTextColor(REST[1], REST[2], REST[3])
+	rs.num:SetText("")
+	rs.num:SetTextColor(REST[1], REST[2], REST[3])
+	rs:SetAlpha(0)
+	rs:Show()
+	ns.Play(ns.SND.page)
+	ns.Tween(0.25, function(e)
+		rs:SetAlpha(e)
+		rs.lit:SetAlpha(e)
+	end, nil, Ease.outQuad, CER)
+	ns.Delay(0.35, function()
+		-- (nothing taken: under 8 by its own wear, Wear.lua: W.FLOOR)
+		local cut = Cut(cer.cut)
+		rs.num:SetText(cut == "0" and "0" or ("-" .. cut))
+		ns.Play(ns.SND.stamp)
+		ns.Tween(0.35, function(e)
+			rs.lit:SetAlpha(1 - e)
+		end, nil, Ease.outQuad, CER)
+	end, CER)
+end
+
 -- The centering: the lines close on the borders of the frame (as far off as the card is), the cross in its
 -- middle breathes, the measures show.
 function XU:Centering(mark)
-	local cer, d = self.cer, A.detail
+	local cer, d = self.cer, Det()
 	local lab, c = d.lab, d.card
 	local W, H = c.W, c.H
 	local lx, rx, ty, by = Ratios(mark, cer.seed)
@@ -1093,7 +1336,7 @@ end
 
 -- The corners: a ring closes on each, one after the other, a star on it.
 function XU:Corners()
-	local d = A.detail
+	local d = Det()
 	local lab, c = d.lab, d.card
 	local cx, cy = c.W / 2 - 13, c.H / 2 - 13
 	local at = { { -cx, cy }, { cx, cy }, { cx, -cy }, { -cx, -cy } }
@@ -1125,7 +1368,7 @@ end
 
 -- The edges: a light runs round them, its trail behind it; each edge lights as it passes.
 function XU:Edges()
-	local d = A.detail
+	local d = Det()
 	local lab, c = d.lab, d.card
 	local W, H = c.W - 4, c.H - 4
 	local edges = lab.edges
@@ -1172,7 +1415,7 @@ end
 
 -- The surface: the beam of the lamp passes from its top to its bottom, the loupe over it.
 function XU:Surface()
-	local d = A.detail
+	local d = Det()
 	local lab, c = d.lab, d.card
 	local W, H = c.W, c.H
 	for _, t in ipairs({ lab.scan, lab.loupe, lab.lens }) do
@@ -1203,7 +1446,7 @@ local TELLS = { { 1, E.IRON, 2 }, { 7, E.COLORS[7], 3 }, { 9, E.COLORS[9], 5 }, 
 
 -- The numbers roll on the report, slower and slower; the card warms, its light climbing.
 function XU:Roll()
-	local cer, d = self.cer, A.detail
+	local cer, d = self.cer, Det()
 	if not cer then
 		return
 	end
@@ -1252,7 +1495,7 @@ end
 -- The verdict: its grade comes down on the card (a blow, by its grade), on the report too; the expert's
 -- word, letter by letter.
 function XU:Slam()
-	local cer, d = self.cer, A.detail
+	local cer, d = self.cer, Det()
 	if not cer then
 		return
 	end
@@ -1297,7 +1540,7 @@ end
 -- The blow of the verdict: a flash, a ring, the card shaken; a 10 in gold and a fanfare, a poor grade a dull
 -- thud and dust.
 function XU:Blow(g)
-	local d = A.detail
+	local d = Det()
 	local lab, c = d.lab, d.card
 	local col = E.Color(g)
 	local x, y = CardAt(d)
@@ -1378,7 +1621,7 @@ end
 -- The case: the card goes down a little, smaller (the room of its label), the case comes down on it, its
 -- grade flies onto its label.
 function XU:Seal()
-	local cer, d = self.cer, A.detail
+	local cer, d = self.cer, Det()
 	if not cer then
 		return
 	end
@@ -1422,7 +1665,7 @@ end
 -- Its grade lands on its label: a stamp, the hologram catches the light, the card turns a little in its
 -- case (the light running over the acrylic).
 function XU:Stamp(g)
-	local cer, d = self.cer, A.detail
+	local cer, d = self.cer, Det()
 	if not cer then
 		return
 	end
@@ -1486,7 +1729,7 @@ function XU:EndCeremony(quick)
 	A.appraising = false
 	StopLamp(cer)
 	ns.CancelOwner(CER)
-	local d = A.detail
+	local d = cer.d or A.detail
 	local c = d.card
 	local lab = d.lab
 	for _, t in ipairs({ lab.cross, lab.hairX, lab.hairY, lab.runner, lab.scan, lab.loupe, lab.lens, lab.flash, lab.shock }) do
@@ -1520,7 +1763,10 @@ function XU:EndCeremony(quick)
 	d.halo:SetVertexColor(glow[1], glow[2], glow[3])
 	local here = d:IsShown() and Shown(d) == cer.card
 	if here then
-		if d.caseShown and ns.CaseDetail then
+		-- (1.15.4: a souvenir, its page painted again by its own: UI/SouvenirAlbum.lua)
+		if d.souvShown and cer.res.onEnd then
+			cer.res.onEnd()
+		elseif d.caseShown and ns.CaseDetail then
 			ns.CaseDetail:PaintCard(d, "after")
 			ns.CaseDetail:PaintPanel(d)
 		else
@@ -1551,6 +1797,20 @@ function XU:EndCeremony(quick)
 		end, Ease.outQuad, FADE)
 	end
 	ns.Print(L["%s appraised: %s."], NameOf(cer.res), E.Label(cer.res.grade))
+	XU.SayWager(cer.res)
+end
+
+-- (1.15.1) Expert's Wager: what it did, said after the verdict.
+function XU.SayWager(res)
+	if not (res and res.wager) then
+		return
+	end
+	if res.wager == "won" then
+		ns.Play(ns.SND.coins)
+		ns.Print(L["Expert's Wager won: %s given back."], RB.Text(res.price or 0))
+	else
+		ns.Print(L["Expert's Wager lost: %s paid a second time."], RB.Text(res.price or 0))
+	end
 end
 
 -------------------------------------------------------------------------------
@@ -1699,8 +1959,73 @@ function XU:Panel()
 	CuratorOctoFull.SetScript(f.close, "OnClick", function()
 		f:Hide()
 	end)
+	-- (1.15.0, his word, the players: dragged, it stays where it is left; a right click on it, its place beside the bank
+	-- again; UI/Gossip.lua)
+	if ns.Gossip and ns.Gossip.Movable then
+		ns.Gossip:Movable(f, "bank", nil, function(w)
+			XU:PlacePanel(w)
+		end)
+	end
 	self.panel = f
 	return f
+end
+
+-- (1.15.0, his word, the players: « l'onglet de la banque [...] la fenêtre de curator embête les joueurs ») The right
+-- edge of the bank on the screen, its tabs on its side with it (the frames it shows, two steps down): nil without it.
+local function RightOfBank(bank)
+	local G = ns.Gossip
+	local Edges = G and G.Edges
+	if not Edges then
+		return nil
+	end
+	local _, right = Edges(bank)
+	if not right then
+		return nil
+	end
+	local function Look(frame, depth)
+		if depth > 2 or not frame.GetChildren then
+			return
+		end
+		for _, c in ipairs({ frame:GetChildren() }) do
+			if c.IsVisible and c:IsVisible() then
+				local _, r = Edges(c)
+				-- (what lies far beyond the bank is not of it: a frame of the size of the screen)
+				if r and r > right and r - right < 160 then
+					right = r
+				end
+				Look(c, depth + 1)
+			end
+		end
+	end
+	pcall(Look, bank, 1)
+	return right
+end
+
+-- Where the panel goes: where the player moved it, else on the right of the bank and its tabs (or of the game's other
+-- windows of a bank), never over the window of another addon.
+function XU:PlacePanel(f)
+	f:ClearAllPoints()
+	local G = ns.Gossip
+	if G and G.Kept and G:Kept(f, "bank") then
+		return
+	end
+	local bank = rawget(_G, "BankFrame")
+	if bank and bank.IsShown and bank:IsShown() then
+		local right = RightOfBank(bank)
+		local br
+		if G and G.Edges then
+			local _, r = G.Edges(bank)
+			br = r
+		end
+		local k = CuratorOctoFull.GetEffectiveScale(bank)
+		local dx = (right and br and k and k > 0) and (right - br) / k or 0
+		f:SetPoint("TOPLEFT", bank, "TOPRIGHT", 8 + dx, 0)
+	else
+		f:SetPoint("LEFT", UIParent, "LEFT", 420, 80)
+	end
+	if G and G.Clear and G:Other() then
+		G:Clear(f)
+	end
 end
 
 function XU:PaintPanel()
@@ -1708,7 +2033,7 @@ function XU:PaintPanel()
 	if not (f and f:IsShown()) then
 		return
 	end
-	f.sub:SetText(string.format(L["Your rubies: %s"], RB.Text(RB:Balance(), 12)))
+	f.sub:SetText(string.format(L["Your rubies: %s"], RB.Purse(12)))
 	local done, left = self:Counts()
 	S.SetFontObject(f.count, "GameFontHighlightSmall")
 	f.count:SetText(string.format(L["Cards appraised: %d · still to appraise: %d"], done, left))
@@ -1731,15 +2056,17 @@ function XU:ShowPanel(show)
 		return
 	end
 	local f = self:Panel()
-	f:ClearAllPoints()
-	local bank = rawget(_G, "BankFrame")
-	if bank and bank.IsShown and bank:IsShown() then
-		f:SetPoint("TOPLEFT", bank, "TOPRIGHT", 8, 0)
-	else
-		f:SetPoint("LEFT", UIParent, "LEFT", 420, 80)
-	end
+	self:PlacePanel(f)
 	f:Show()
 	self:PaintPanel()
+	-- (the tabs of the bank come with it: placed again a moment after)
+	if CuratorOctoFull.Timer and CuratorOctoFull.Timer.After then
+		CuratorOctoFull.Timer.After(0.1, function()
+			if f:IsShown() then
+				XU:PlacePanel(f)
+			end
+		end)
+	end
 end
 
 ns.On("BANK_CHANGED", function(open)

@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 local L = setmetatable({}, { __index = function(_, k) return ns.L[k] end })
 local Ease = ns.Ease
@@ -35,6 +36,8 @@ function CR:Alone(case)
 	self:BuildViewer()
 	self:Stop()
 	self:CloseInspect(true)
+	-- (1.15.0: a card looked at alone: no theme of a case)
+	self:ThemeQuiet(800)
 	self.real, self.edition = case, case
 	self:MakeCase()
 	f:Show()
@@ -83,7 +86,7 @@ function CR:ViewHold(pick)
 	ins.pick, ins.won = pick, false
 	local col = Colour(pick.tier)
 	ins.card:Set({ tier = pick.tier, entry = pick.entry, weapon = pick.weapon, secret = pick.secret and not pick.weapon,
-		wear = pick.wear, finish = pick.finish, pt = pick.pt, def = pick.def or (self.own and self.own.def) }, self.RANKS)
+		wear = pick.wear, finish = pick.finish, pt = pick.pt, frost = pick.frost, def = pick.def or (self.own and self.own.def) }, self.RANKS)
 	-- (no case of an expert, unless a copy appraised asks for it: CR:ViewCopy)
 	if ins.card.SetSlab then
 		ins.card:SetSlab(nil)
@@ -143,8 +146,10 @@ function CR:ViewCopy(w)
 	local E = ns.Expertise
 	-- (31 October, his word: never its condition in words, it shows on the card)
 	local text = (w.ap and E and tonumber(w.g)) and string.format(L["Appraised: %s"], E.Label(tonumber(w.g))) or nil
-	if w.f and self.FINISH_NAME[w.f] then
-		text = text and (L[self.FINISH_NAME[w.f]] .. "  ·  " .. text) or L[self.FINISH_NAME[w.f]]
+	-- (1.15.0: frosted by Jaina, its share, first)
+	local fin = self:FinishWords(w.f, ns.Cases.Frost and ns.Cases.Frost(w))
+	if fin then
+		text = text and (fin .. "  ·  " .. text) or fin
 	end
 	-- (1 November, his word: titanforged, certified by a master of the mages: its family and its number; its certificate a
 	-- click away, Mages.lua, UI/Mages.lua)
@@ -217,7 +222,7 @@ function CR:RevealWon(rec)
 	local fo = self:Forced(rec)
 	self.forced = fo
 	local pick = self:Pick(fo.tier, fo)
-	pick.wear, pick.finish, pick.pt = fo.wear, fo.finish, fo.pt
+	pick.wear, pick.finish, pick.pt, pick.frost = fo.wear, fo.finish, fo.pt, fo.frost
 	self.win = pick
 	self.land = 0
 	self.state = "out"

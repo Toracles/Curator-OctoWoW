@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 
 -- (1.14.0, after its second test) The words of the cards of the cases in the menus of the cards of the boosters: shown
@@ -26,7 +27,7 @@ Add("frFR", {
 	["The appraised copies stay in your album: they never go into a contract."] = "Les exemplaires expertisés restent dans ton album : ils ne vont jamais dans un contrat.",
 	["Click: a contract of this rank"] = "Clic : un contrat de ce rang",
 	["The cards of every collection of the cases, or of one only (the arrows of the title too)."] = "Les cartes de toutes les collections des caisses, ou d'une seule (les flèches du titre aussi).",
-	["The empty places take the cards with the most copies to spare (of the collections chosen above), their plainest copies first; never a thunderforged or titanforged one."] = "Les places vides prennent les cartes qui ont le plus d'exemplaires échangeables (des collections choisies plus haut), leurs exemplaires les plus modestes d'abord ; jamais un exemplaire thunderforged ni titanforged.",
+	["The empty places take the cards with the most copies to spare (of the collections chosen above), their plainest copies first; never a thunderforged or titanforged one."] = "Les places vides prennent les cartes qui ont le plus d'exemplaires échangeables (des collections choisies plus haut), leurs exemplaires les plus modestes d'abord ; jamais un exemplaire forgé par la Foudre ni par les Titans.",
 	["Its copies to spare: %s"] = "Ses exemplaires échangeables : %s",
 })
 

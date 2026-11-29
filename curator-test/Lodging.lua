@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 local L = setmetatable({}, { __index = function(_, k) return ns.L[k] end })
 
@@ -75,6 +76,30 @@ local function Resting()
 end
 LG.Resting = Resting
 
+-- (1.15.1, a player's word: « I have been logged out at Stormwind for like 24 hours+ and only have 4/300 rested xp? So far
+-- only grows when im afk in a city while online »: at the logout the game may no longer say the place is one of rest.
+-- The last moment it said so, kept while the collector plays (each tick of the clock, each change of the game): a logout
+-- within LG.REST_SEEN seconds of it was one in a place of rest. A place of rest left, a logout takes twenty seconds.)
+LG.REST_SEEN = 12
+local restSeen
+local function SeeRest()
+	if Resting() then
+		restSeen = GetTime and GetTime() or nil
+		return true
+	end
+	return false
+end
+LG.SeeRest = SeeRest
+
+-- Whether the logout now is one in a place of rest.
+function LG:RestingNow()
+	if Resting() then
+		return true
+	end
+	local now = GetTime and GetTime()
+	return restSeen ~= nil and now ~= nil and now - restSeen <= self.REST_SEEN
+end
+
 -- What the lodging keeps with the inns.
 function LG:State()
 	local s = I and I:State()
@@ -149,7 +174,7 @@ function LG:OnLogout()
 		return
 	end
 	s.rest.out = Now()
-	s.rest.at = Resting() and 1 or nil
+	s.rest.at = self:RestingNow() and 1 or nil
 end
 
 -- The login: the rest of the time away, when the logout was in a place of rest. What came (nil: nothing).
@@ -381,6 +406,7 @@ CuratorOctoFull.SetScript(clock, "OnUpdate", function(self, elapsed)
 		local dt = self.t
 		self.t = 0
 		LG:Tick(dt)
+		SeeRest()
 		self.rest = self.rest + dt
 		if self.rest >= 60 then
 			local r = self.rest
@@ -392,3 +418,10 @@ CuratorOctoFull.SetScript(clock, "OnUpdate", function(self, elapsed)
 	end
 end)
 LG.clock = clock
+-- (1.15.1: an inn, a capital entered: seen at once)
+for _, e in ipairs({ "PLAYER_UPDATE_RESTING", "PLAYER_ENTERING_WORLD" }) do
+	pcall(clock.RegisterEvent, clock, e)
+end
+CuratorOctoFull.SetScript(clock, "OnEvent", function()
+	SeeRest()
+end)

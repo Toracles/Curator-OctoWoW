@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 
 -- (1.14.0) The words of 1.14.0: the opening of a case (UI/Crate.lua, UI/CrateCard.lua), its ranks of its own. They go

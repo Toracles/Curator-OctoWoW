@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 
 -- (1.14.0, his great work of October 29) The words of what came then: no booster of welcome, the discovery of the
@@ -133,8 +134,8 @@ Add("frFR", {
 	["A priceless card, a weapon of legend, out of a case."] = "Une carte inestimable, une arme de légende, sortie d'une caisse.",
 	["%d different cards of the Paladin Collection."] = "%d cartes différentes de la Collection Paladin.",
 	["Every card of the Paladin Collection, the weapons of legend aside."] = "Toutes les cartes de la Collection Paladin, hors armes de légende.",
-	["A thunderforged card out of a case."] = "Une carte thunderforged sortie d'une caisse.",
-	["A titanforged card out of a case."] = "Une carte titanforged sortie d'une caisse.",
+	["A thunderforged card out of a case."] = "Une carte forgée par la Foudre sortie d'une caisse.",
+	["A titanforged card out of a case."] = "Une carte forgée par les Titans sortie d'une caisse.",
 	["A card of a case appraised 10 at a banker."] = "Une carte de caisse expertisée 10 chez un banquier.",
 	["An exchange contract of cards of a case signed."] = "Un contrat d'échange de cartes de caisse signé.",
 	["Exchange contracts of cards of a case signed: %d"] = "Contrats d'échange de cartes de caisse signés : %d",

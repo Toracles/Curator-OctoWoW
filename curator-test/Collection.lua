@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 local L = setmetatable({}, { __index = function(_, k) return ns.L[k] end })
 
@@ -13,7 +14,9 @@ local CARD_ODDS = { { 6, 0.0005 }, { 5, 0.0025 }, { 4, 0.012 }, { 3, 0.065 }, { 
 local ZONE_CARDS = 8
 -- Finish of each card: titanforged (holographic) 1 %, thunderforged (shiny) 1 %, otherwise normal (31 October, his
 -- word: both at 1 %; 0.2 % and 0.8 % before).
-local HOLO, SHINY = 0.01, 0.01
+-- (1.15.1, his words of November 20: « Les forgés par la foudre ne sont plus dropable nul part. Désormais, y'a que Forgé
+-- par les titans Et on monte les % à 2% »: titanforged 2 %, thunderforged never; the copies kept stay as they are)
+local HOLO, SHINY = 0.02, 0
 C.ODDS = { card = CARD_ODDS, cards = ZONE_CARDS, holo = HOLO, shiny = SHINY }
 
 -- The boosters of the dungeons and the raids: 5 cards (1.4: 3 before), each rare, epic or legendary,
@@ -22,7 +25,8 @@ C.ODDS = { card = CARD_ODDS, cards = ZONE_CARDS, holo = HOLO, shiny = SHINY }
 -- are kept as the holographic and shiny copies of the cards).
 local DUNGEON_ODDS = { { 5, 0.01 }, { 4, 0.10 } } -- each card: legendary 1 %, epic 10 %, otherwise rare
 local DUNGEON_MYTHIC = 0.005                         -- the last boss: 0.5 % of the boosters
-local TITAN, THUNDER = 0.01, 0.013
+-- (1.15.1, his words of November 20: titanforged 2 %, thunderforged never)
+local TITAN, THUNDER = 0.02, 0
 C.DUNGEON = { size = 5, odds = DUNGEON_ODDS, mythic = DUNGEON_MYTHIC, titan = TITAN, thunder = THUNDER }
 
 -- (1.12.0) The boosters of an album of an event (Hallow's End: Hallow.lua): 5 cards, each drawn on its own. Each
@@ -212,10 +216,57 @@ function C:Init()
 	end
 end
 
+-- (1.15.0) The name the game gives a creature, in the language of the player: asked once (again five seconds later
+-- while the game has not answered), kept for the session. For the albums whose creatures no database named in every
+-- language yet (s.askGame: the five dungeons of WoW Forever, found by the scan of the author, who could not enter them).
+local gameNames, gameAsked = {}, {}
+local function GameName(npc)
+	local n = gameNames[npc]
+	if n then
+		return n
+	end
+	local api = C_TooltipInfo
+	if not (api and api.GetHyperlink) or type(npc) ~= "number" then
+		return nil
+	end
+	local now = GetTime and GetTime() or 0
+	if gameAsked[npc] and now - gameAsked[npc] < 5 then
+		return nil
+	end
+	gameAsked[npc] = now
+	local ok, data = pcall(api.GetHyperlink, string.format(("unit:Creature-0-0-0-0-%d-0000000000"), npc))
+	local line = ok and type(data) == "table" and type(data.lines) == "table" and data.lines[1]
+	local text = type(line) == "table" and line.leftText or nil
+	-- (1.15.1, the ticket of Kary: in a dungeon the game gives its tooltips as secret values, which an addon may not
+	-- compare; the secret first, then the rest)
+	if type(text) ~= "string" or (issecretvalue and issecretvalue(text)) or text == "" then
+		return nil
+	end
+	for _, g in ipairs({ "UNKNOWN", "UNKNOWNOBJECT", "RETRIEVING_DATA", "RETRIEVING_ITEM_INFO" }) do
+		if text == rawget(_G, g) then
+			return nil
+		end
+	end
+	gameNames[npc] = text
+	return text
+end
+C.GameName = GameName
+
 function C:Name(card)
 	local s = card.series
 	local t = s.names[ns.locale]
-	return (t and t[card.npc]) or s.names.enUS[card.npc] or "?"
+	local n = t and t[card.npc]
+	if n then
+		return n
+	end
+	if s.askGame then
+		n = GameName(card.npc)
+		if n then
+			return n
+		end
+	end
+	-- (s.guess: an English name translated from the French, while the game has not answered)
+	return s.names.enUS[card.npc] or (s.guess and s.guess[card.npc]) or "?"
 end
 
 function C:Sub(card)
@@ -365,6 +416,15 @@ function C:Odds(s, plain, ctx)
 	-- for the page of the statistics: Talents.lua, TL:BoosterMods)
 	local m = not plain and ns.Talents and ns.Talents:BoosterMods(s, ctx or { preview = true }) or nil
 	out.talents = m ~= nil
+	-- (1.15.0, his word of November 12: « voir les chances exactes avec les buffs », the page of the statistics) ctx.luck: the
+	-- bonus of luck of the gift codes under way too, as the draws count it (Lucky); each rarity as the draw takes them, one
+	-- after the other: never more than what the ones before it leave (a bonus of 1000 %: the uncommon cards cut short)
+	local mult = m and m.rar or nil
+	if not plain and ctx and ctx.luck and C.Lucky then
+		local before = mult
+		mult = C.Lucky(mult)
+		out.luck = mult ~= before
+	end
 	local function put(r, p)
 		while r > 1 and CuratorOctoFull.Length(s.byRarity[r]) == 0 do
 			r = r - 1
@@ -374,13 +434,13 @@ function C:Odds(s, plain, ctx)
 	local rest = 1
 	out.event = s.event ~= nil
 	for _, o in ipairs((s.dungeon and DUNGEON_ODDS) or (s.event and EVENT_ODDS) or CARD_ODDS) do
-		local p = o[2] * ((m and m.rar[o[1]]) or 1)
+		local p = math.min(o[2] * ((mult and mult[o[1]]) or 1), math.max(0, rest))
 		put(o[1], p)
 		rest = rest - p
 	end
-	put(s.dungeon and 3 or 1, rest)
+	put(s.dungeon and 3 or 1, math.max(0, rest))
 	if s.dungeon then
-		out.mythic = CuratorOctoFull.Length(s.byRarity[6]) > 0 and DUNGEON_MYTHIC * ((m and m.rar[6]) or 1) or 0
+		out.mythic = CuratorOctoFull.Length(s.byRarity[6]) > 0 and math.min(1, DUNGEON_MYTHIC * ((mult and mult[6]) or 1)) or 0
 		out.holo, out.shiny, out.cards = TITAN, THUNDER, C.DUNGEON.size
 	else
 		out.holo, out.shiny, out.cards = HOLO, SHINY, ZONE_CARDS
@@ -410,21 +470,14 @@ end
 -- Gambler's Flourish: the epic cards and better thunderforged more often), rarity: the rarity of the card.
 function C:RollFinish(forged, m, rarity)
 	local r = math.random()
-	local top, second = HOLO, SHINY
-	if forged then
-		top, second = TITAN, THUNDER
-	end
+	local top = forged and TITAN or HOLO
 	if m then
 		top = top * (m.holo or 1)
-		second = second * (m.shiny or 1)
-		if (rarity or 1) >= 4 then
-			second = second + (m.flourish or 0)
-		end
 	end
+	-- (1.15.1, his words of November 20: « Les forgés par la foudre ne sont plus dropable nul part »: titanforged or
+	-- nothing, whatever adds to the thunderforged ones)
 	if r < top then
 		return "holo"
-	elseif r < top + second then
-		return "shiny"
 	end
 end
 
@@ -757,6 +810,26 @@ end
 
 -- The rarity of one card of a booster of a zone (mult: the odds of each rarity raised by the talents,
 -- 1.6.0).
+-- (1.15.0, his word: a bonus of luck given by a gift code, for a time of play: Gifts.lua, G:BoostPct) The multipliers of
+-- the rarities of a booster drawn: the rare cards and better, times the bonus, over what the talents do (mult: theirs,
+-- Talents.lua, TL:BoosterMods; test: a preview, as it is). The rest of the draws, the common and uncommon cards, gives
+-- way as for the talents.
+-- (1.15.3, his words of November 23, 13 h 09: « Buff de chance, je ne veux pas que les boosters en or sont pas compté
+-- dedans xD ») golden: a golden booster, the buffs of the Winter Veil left out (those of the gift codes as before).
+local function Lucky(mult, test, golden)
+	local p = (not test) and ns.Gifts and ns.Gifts.BoostPct and ns.Gifts:BoostPct("pack", golden) or 0
+	if p <= 0 then
+		return mult
+	end
+	local k = 1 + p / 100
+	local out = {}
+	for r = 1, CuratorOctoFull.Length(ns.RARITY) do
+		out[r] = ((mult and mult[r]) or 1) * (r >= 3 and k or 1)
+	end
+	return out
+end
+C.Lucky = Lucky
+
 local function RollRarity(mult)
 	local r = math.random()
 	for _, o in ipairs(CARD_ODDS) do
@@ -897,7 +970,8 @@ local function Gamble(s, picks, used, m)
 end
 
 -- (1.14.0, the Gambler) After the finishes: Jackpot (a legendary card or better, the whole booster thunderforged now and
--- then), Loaded Dice (two cards of a rarity, rare or better: one of them thunderforged now and then).
+-- then), Loaded Dice (two cards of a rarity, rare or better: one of them thunderforged now and then). (1.15.1: titanforged,
+-- the thunderforged ones no longer come)
 local function GambleFinish(s, picks, m)
 	if not m or s.event then
 		return
@@ -912,10 +986,11 @@ local function GambleFinish(s, picks, m)
 			byR[r] = (byR[r] or 0) + 1
 		end
 	end
+	-- (1.15.1, his words of November 20: « remplacer forgé par la foudre par forgé par les titans »: titanforged)
 	if legend and (m.jackpot or 0) > 0 and math.random() < m.jackpot then
 		for _, p in ipairs(picks) do
 			if not p.finish then
-				p.finish, p.jackpot = "shiny", true
+				p.finish, p.jackpot = "holo", true
 			end
 		end
 		picks.jackpot = true
@@ -932,7 +1007,7 @@ local function GambleFinish(s, picks, m)
 				end
 				if CuratorOctoFull.Length(cand) > 0 then
 					local p = cand[math.random(CuratorOctoFull.Length(cand))]
-					p.finish, p.loaded = "shiny", true
+					p.finish, p.loaded = "holo", true
 					picks.loaded = true
 				end
 				break
@@ -1030,13 +1105,17 @@ function C:Open(s, opts)
 	-- (1.12.0: an album of an event, five cards)
 	local size = s.event and EVENT_CARDS or ZONE_CARDS
 	local n = size
-	-- (1.14.0, Double or Nothing: the bet on this booster, its cards more or fewer)
-	local bet = (m and not opts.hold) and ns.Talents:Bet(s) or nil
+	-- (1.14.0, Double or Nothing: the bet on this booster, its cards more or fewer. 1.15.3, players' tickets: « Quitte ou
+	-- double ne fonctionne pas malgré qu'il soit armé »: the bet drawn whatever the other talents, not only with Opening
+	-- Stake or Jackpot, which alone made m)
+	local bet = (not opts.test and not opts.hold and ns.Talents) and ns.Talents:Bet(s) or nil
 	if bet then
 		n = math.max(1, n + bet.delta)
 	end
+	-- (1.15.0: a bonus of luck under way, Lucky)
+	local mult = Lucky(m and m.rar, opts.test)
 	for i = 1, n do
-		rar[i] = s.event and EventRarity(m and m.rar) or RollRarity(m and m.rar)
+		rar[i] = s.event and EventRarity(mult) or RollRarity(mult)
 	end
 	local forced
 	if opts.force then
@@ -1187,13 +1266,15 @@ function C:OpenDungeon(s, opts, m)
 	local used, picks = {}, {}
 	local rar = {}
 	local n = C.DUNGEON.size
-	-- (1.14.0, Double or Nothing: the bet on this booster)
-	local bet = (m and not opts.hold) and ns.Talents:Bet(s) or nil
+	-- (1.14.0, Double or Nothing: the bet on this booster; 1.15.3: whatever the other talents, as C:Open)
+	local bet = (not opts.test and not opts.hold and ns.Talents) and ns.Talents:Bet(s) or nil
 	if bet then
 		n = math.max(1, n + bet.delta)
 	end
+	-- (1.15.0: a bonus of luck under way, Lucky)
+	local mult = Lucky(m and m.rar, opts.test)
 	for i = 1, n do
-		rar[i] = DungeonRarity(m and m.rar)
+		rar[i] = DungeonRarity(mult)
 	end
 	local bestI = 1
 	for i = 2, CuratorOctoFull.Length(rar) do
@@ -1207,7 +1288,7 @@ function C:OpenDungeon(s, opts, m)
 		for i = 1, CuratorOctoFull.Length(rar) do
 			rar[i] = math.min(rar[i], f)
 		end
-	elseif math.random() < DUNGEON_MYTHIC * ((m and m.rar[6]) or 1) then
+	elseif math.random() < DUNGEON_MYTHIC * ((mult and mult[6]) or 1) then
 		rar[bestI] = 6
 	end
 	-- (the best one first: it keeps its rarity; a rarity with no card left in the booster gives way
@@ -1342,7 +1423,8 @@ end
 function C:OpenGolden(s, opts)
 	local G = ns.Golden
 	local m = (not opts.test) and ns.Talents and ns.Talents:BoosterMods(s) or nil
-	local mult = m and m.rar or nil
+	-- (1.15.0: a bonus of luck under way, Lucky; 1.15.3, never one of the Winter Veil)
+	local mult = Lucky(m and m.rar or nil, opts.test, true)
 	local rar = { GoldRarity(G.FIRST_ODDS, mult) }
 	local n = G.SIZE
 	if m and (m.extra or 0) > 0 and math.random() < m.extra then

@@ -5,7 +5,7 @@ ns.Series[CuratorOctoFull.Length(ns.Series) + 1] = {
 	key = "scarlet", kind = "dungeon", instance = 189, area = 796,
 	levels = { 26, 45 }, side = "C",
 	-- bosses (a kill fills the gauge), the last one completes the dungeon
-	bosses = { 3983, 4543, 3974, 6487, 4542, 3975, 3976, 3977 }, final = 3977,
+	bosses = { 3983, 4543, 3974, 6487, 4542, 3975, 3976, 3977 }, final = 3977, finals = { 4543, 6487, 3975, 3977 },
 	name = "Scarlet Monastery",
 	title = { frFR = "Monastère écarlate", deDE = "Das Scharlachrote Kloster", esES = "Monasterio Escarlata", esMX = "Monasterio Escarlata", ptBR = "Monastério Escarlate", ruRU = "Монастырь Алого Ордена", koKR = "붉은십자군 수도원", zhCN = "血色修道院" },
 	tint = { 0.40, 0.08, 0.10 }, glow = { 1.00, 0.40, 0.36 },

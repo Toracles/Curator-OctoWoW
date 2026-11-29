@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 
 -- The level of the collector, from 1 to 100 (1.11.0; 60 before). Its experience comes from the boosters opened
@@ -175,6 +176,14 @@ function LV:Gain(n, why)
 	if ns.Talents and ns.Talents.GainXP then
 		n = ns.Talents:GainXP(n, why)
 	end
+	-- (1.15.0, his word: a bonus of experience given by a gift code, for a time of play: Gifts.lua, G:BoostPct; never on
+	-- what a code or the author gives, nor on the chest of a reroll, earned before)
+	if why ~= "gift" and why ~= "admin" and why ~= "chest" and ns.Gifts and ns.Gifts.BoostPct then
+		local p = ns.Gifts:BoostPct("xp")
+		if p > 0 then
+			n = math.floor(n * (1 + p / 100) + 0.5)
+		end
+	end
 	local before = self:Level()
 	db.xp = self:XP() + n
 	local after = self:Level()
@@ -318,17 +327,21 @@ end
 -- db.offers = { { lv = the level, o = { { k = its kind, s = its album, c = its card, f = its finish, e = the edition
 -- of a case, n = rubies }, ... } } }, under the seal of the save (drawn once: nothing draws them again).
 --   booster: a booster of the album of a zone where boosters have come (as a booster of a zone to choose)
---   case: a case of the edition of now (Cases.lua; its key bought as any other: none is given)
---   rubies: from LV.OFFER_RUBIES[1] to LV.OFFER_RUBIES[2], by tens
+--   case: a case of the edition of now (Cases.lua; its key bought as any other: none is given). (1.15.1, his words of
+--     November 18: « 20% de chance dans une récompenses de niveau » for the Winter Veil, 1 % for the Paladin
+--     Collection) Each edition that drops, its own chance to be one of the three (Cases.lua: CS.DROPS, level), drawn
+--     before the others; the others by their weights, the cases out of them.
+--   rubies: from LV.OFFER_RUBIES[1] to LV.OFFER_RUBIES[2], by tens (1.15.0: by hundreds, ten times as many)
 --   card: a card of the album of a zone where boosters have come, its rarity and its finish drawn as a booster of a
 --     zone draws them (Collection.lua, C.ODDS; no talent): a mythic as rare as there. Its line in the journal: "l".
 --   dungeon, raid: a booster of the album of a dungeon or of a raid where boosters have come, or that was visited
 --   golden: a golden booster of an album that could get a booster to choose, not complete yet (as an album complete
 --     gives one: Golden.lua, a golden booster of its own)
 -------------------------------------------------------------------------------
-LV.OFFER = { { "booster", 20 }, { "case", 20 }, { "rubies", 20 }, { "card", 20 }, { "dungeon", 10 }, { "raid", 8 }, { "golden", 2 } }
+LV.OFFER = { { "booster", 20 }, { "case", 0 }, { "rubies", 20 }, { "card", 20 }, { "dungeon", 10 }, { "raid", 8 }, { "golden", 2 } }
 LV.OFFER_SIZE = 3
-LV.OFFER_RUBIES = { 200, 2000 }
+-- (1.15.0, his word: ten times; 200 to 2000 before)
+LV.OFFER_RUBIES = { 2000, 20000 }
 local OFFER_RANK = {}
 for i, w in ipairs(LV.OFFER) do
 	OFFER_RANK[w[1]] = i
@@ -395,13 +408,10 @@ local function Option(kind)
 		if not ns.Rubies or Shut() then
 			return nil
 		end
-		return { k = kind, n = math.random(LV.OFFER_RUBIES[1] / 10, LV.OFFER_RUBIES[2] / 10) * 10 }
+		return { k = kind, n = math.random(LV.OFFER_RUBIES[1] / 100, LV.OFFER_RUBIES[2] / 100) * 100 }
 	elseif kind == "case" then
-		local CS = ns.Cases
-		if not (CS and CS:Known(CS.EDITION)) or Shut() then
-			return nil
-		end
-		return { k = kind, e = CS.EDITION }
+		-- (1.15.1: the cases by their own chances, LV:CaseOffers)
+		return nil
 	end
 	local list = AlbumsOf((kind == "booster" or kind == "card") and "zone" or kind)
 	if CuratorOctoFull.Length(list) == 0 then
@@ -421,6 +431,23 @@ LV.PROMISE = PROMISE
 
 -- The three rewards of a level, drawn (nil: none can come). kind: (1.14.0) a booster to choose of that kind given in
 -- their place, its booster one of the three (none of it can come now: the three drawn as for a level).
+-- (1.15.1, his words of November 18) The cases among the rewards of a level: each edition that drops, its own chance
+-- (Cases.lua: CS.DROPS, level), the newest first; so many of them at most.
+function LV:CaseOffers(room)
+	local CS = ns.Cases
+	local out = {}
+	if not CS or Shut() then
+		return out
+	end
+	for _, d in ipairs(CS.DROPS or {}) do
+		local p = tonumber(d.level) or 0
+		if CuratorOctoFull.Length(out) < room and p > 0 and CS:Known(d.case) and math.random() < p then
+			out[CuratorOctoFull.Length(out) + 1] = { k = "case", e = d.case }
+		end
+	end
+	return out
+end
+
 function LV:NewOffer(level, kind)
 	local pool, total, out = {}, 0, {}
 	local must = PROMISE[kind or ""]
@@ -429,11 +456,15 @@ function LV:NewOffer(level, kind)
 		if o then
 			if w[1] == must then
 				out[1] = o
-			else
+			elseif w[2] > 0 then
 				pool[CuratorOctoFull.Length(pool) + 1] = { o = o, w = w[2] }
 				total = total + w[2]
 			end
 		end
+	end
+	-- (1.15.1: the cases by their own chances, before the others)
+	for _, o in ipairs(self:CaseOffers(self.OFFER_SIZE - CuratorOctoFull.Length(out))) do
+		out[CuratorOctoFull.Length(out) + 1] = o
 	end
 	while CuratorOctoFull.Length(out) < self.OFFER_SIZE and CuratorOctoFull.Length(pool) > 0 do
 		local x, at = math.random() * total, CuratorOctoFull.Length(pool)
@@ -488,6 +519,10 @@ function LV:OptionOk(o)
 		return card ~= nil and self:Unlocked(card.series)
 	elseif k == "booster" or k == "dungeon" or k == "raid" or k == "golden" then
 		local s = LV.OptionAlbum(o)
+		-- (1.15.0: the booster of the place where the bar of the world filled, LV:AddBarChoice: as the bar gave it)
+		if o.h and k == "booster" then
+			return s ~= nil and LV.KindOf(s) ~= "event"
+		end
 		return s ~= nil and LV.KindOf(s) ~= "event" and self:Unlocked(s)
 	end
 	return false
@@ -618,6 +653,54 @@ function LV:AddChoice(kind, n)
 			list[CuratorOctoFull.Length(list) + 1] = offer
 			made = made + 1
 		end
+	end
+	if made > 0 then
+		ns.Fire("OFFERS_CHANGED")
+		ns.Fire("CHOICE_CHANGED")
+		ns.Fire("CLAIMS_CHANGED")
+	end
+	return made
+end
+
+-- (1.15.0, his word of November 13: « Peut être proposer pour les joueurs niveau 60, quand la barre de booster est
+-- remplit le fait qu'ils choisissent une récompenses comme pour un level up, mais avec une 4e proposition ou c'est la
+-- zone ou il est ») The booster bar of the world full on a character of the highest level of the game (Rewards.lua:
+-- R:Give): instead of the booster of the album of the place, a reward to choose. Three drawn as for a level (a booster of
+-- a zone of another album than this one), and a fourth: the booster of this album (h, here: it can come whatever its
+-- album, as the bar gave it). The offer: { b = true (of the bar), o = { ... } }. n of them; how many were made.
+LV.OFFER_MAX = 4
+function LV:AddBarChoice(s, n)
+	n = math.floor(tonumber(n) or 0)
+	if not (ns.db and type(s) == "table" and s.key) or n <= 0 or self.KindOf(s) == "event" then
+		return 0
+	end
+	if ns.Guard and not ns.Guard:Allow(s) then
+		return 0
+	end
+	local list, made = self:Offers(), 0
+	for _ = 1, n do
+		local drawn = self:NewOffer(nil, nil)
+		local opts = {}
+		for _, o in ipairs(drawn and drawn.o or {}) do
+			if o.k == "booster" and o.s == s.key then
+				-- (the album of here drawn: another one, else none)
+				local again
+				for _ = 1, 6 do
+					local x = Option("booster")
+					if x and x.s ~= s.key then
+						again = x
+						break
+					end
+				end
+				o = again
+			end
+			if o then
+				opts[CuratorOctoFull.Length(opts) + 1] = o
+			end
+		end
+		opts[CuratorOctoFull.Length(opts) + 1] = { k = "booster", s = s.key, h = true }
+		list[CuratorOctoFull.Length(list) + 1] = { b = true, o = opts }
+		made = made + 1
 	end
 	if made > 0 then
 		ns.Fire("OFFERS_CHANGED")

@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 
 -- The quests of the collector: ten of the day, five of the week and three of the month, then those of
@@ -65,8 +66,9 @@ local KINDS = {
 	open = { text = "Open %d boosters", day = 2, week = 18, month = 70, icon = { "Icon" } },
 	earn = { text = "Earn %d boosters by playing", day = 2, week = 18, month = 70, icon = "Interface\\Icons\\INV_Misc_Bag_10" },
 	find = { text = "Find %d cards on creatures", week = 4, month = 12, icon = "Interface\\Icons\\INV_Box_01" },
-	dungeonBoss = { text = "Defeat %d dungeon bosses", day = 4, week = 30, icon = "Interface\\Icons\\Ability_Warrior_BattleShout" },
-	dungeonDone = { text = "Complete %d dungeons", one = "Complete a dungeon", day = 1, week = 8, icon = "Interface\\Icons\\INV_Misc_Key_10" },
+	-- (1.15.1: their month, the board of the dungeons of the month, its diamonds)
+	dungeonBoss = { text = "Defeat %d dungeon bosses", day = 4, week = 30, month = 100, icon = "Interface\\Icons\\Ability_Warrior_BattleShout" },
+	dungeonDone = { text = "Complete %d dungeons", one = "Complete a dungeon", day = 1, week = 8, month = 25, icon = "Interface\\Icons\\INV_Misc_Key_10" },
 	-- (31 October, no more elites in the quests: in no board now; the quests drawn before count on)
 	dungeonElite = { text = "Defeat %d elites in dungeons", day = 40, week = 200, icon = "Interface\\Icons\\Ability_Warrior_Cleave" },
 	raidBoss = { text = "Defeat %d raid bosses", week = 10, month = 40, icon = "Interface\\Icons\\INV_Misc_Head_Dragon_Black" },
@@ -84,7 +86,9 @@ local KINDS = {
 	-- (31 October) the week and the month asking more: epic cards and better, contracts that give one
 	epic = { text = "Get %d cards of epic rarity or better", one = "Get a card of epic rarity or better", week = 2, month = 8, icon = { "Gem4" } },
 	contractEpic = { text = "Sign %d exchange contracts that give a card of epic rarity or better", one = "Sign an exchange contract that gives a card of epic rarity or better", week = 2, month = 6, icon = "Interface\\Icons\\INV_Scroll_05", can = "CanContract" },
-	forged = { text = "Get %d thunderforged or titanforged cards", one = "Get a thunderforged or titanforged card", week = 2, month = 6, icon = "Interface\\Icons\\Spell_Nature_Lightning" },
+	-- (1.15.1, his words of November 20: the thunderforged ones no longer come, « mets à jour les daily/weekly/monthly quest »:
+	-- the titanforged ones only, as many as before, titanforged twice as often)
+	forged = { text = "Get %d titanforged cards", one = "Get a titanforged card", week = 2, month = 6, icon = "Interface\\Icons\\INV_Enchant_ShardPrismaticLarge" },
 	contract = { text = "Sign %d exchange contracts", one = "Sign an exchange contract", day = 1, week = 6, month = 20, icon = "Interface\\Icons\\INV_Scroll_03", can = "CanContract" },
 	stamp = { text = "Get %d stamps on your loyalty card", one = "Get a stamp on your loyalty card", day = 1, week = 5, month = 20, icon = "Interface\\Icons\\INV_Drink_04" },
 	visa = { text = "Visit %d inns you have never been to", one = "Visit an inn you have never been to", week = 3, month = 8, icon = "Interface\\Icons\\INV_Misc_Map_01", can = "CanVisa" },
@@ -156,6 +160,19 @@ local KINDS = {
 	caseFind = { text = "Find %d cases", one = "Find a case", day = 1, week = 6, icon = "Interface\\Icons\\INV_Box_01" },
 	caseOpen = { text = "Open %d cases", one = "Open a case", week = 3, icon = "Interface\\Icons\\INV_Misc_Key_03" },
 	caseAppraise = { text = "Have %d cards of a case appraised at a banker", one = "Have a card of a case appraised at a banker", week = 2, can = "CanAppraiseCase", icon = "Interface\\Icons\\INV_Misc_Coin_01" },
+	-- (1.15.0, his words of November 12: the Winter Veil, Discovery.lua: ns.Veil) its tree decorated, its gifts sent, the
+	-- creatures of the snows (Dun Morogh, the Alterac Mountains, Winterspring)
+	veilGift = { text = "Send %d gifts of the Winter Veil", one = "Send a gift of the Winter Veil", week = 1, icon = "Interface\\Icons\\INV_Holiday_Christmas_Present_01" },
+	veilKill = { text = "Defeat %d creatures in the snows: Dun Morogh, the Alterac Mountains, Winterspring", day = 30, week = 250, icon = "Interface\\Icons\\Spell_Frost_FrostShock" },
+	-- (1.15.1, his words of November 18, 22 h 12: the discovery of the Weapon Case Classic, Discovery.lua: ns.ArmsDiscovery)
+	-- the humanoids who carry the weapons, the weapons looted (of uncommon quality or better, for the week), the skills of the
+	-- weapons (a character of the account who has points to gain in them), the bosses and the dungeons that keep the finest
+	armsHumanoid = { text = "Defeat %d humanoids that give experience", day = 30, week = 250, icon = "Interface\\Icons\\Ability_Warrior_Disarm" },
+	armsLoot = { text = "Loot %d weapons", one = "Loot a weapon", day = 4, week = 30, icon = "Interface\\Icons\\INV_Axe_01" },
+	armsLootGood = { text = "Loot %d weapons of uncommon quality or better", one = "Loot a weapon of uncommon quality or better", week = 2, icon = "Interface\\Icons\\INV_Sword_27" },
+	armsSkill = { text = "Gain %d points in your weapon skills", day = 10, week = 80, can = "CanArmsSkill", icon = "Interface\\Icons\\Ability_MeleeDamage" },
+	armsBoss = { text = "Defeat %d dungeon bosses", day = 3, week = 25, level = 15, icon = "Interface\\Icons\\Ability_Warrior_BattleShout" },
+	armsDungeon = { text = "Complete %d dungeons", one = "Complete a dungeon", day = 1, week = 6, level = 15, icon = "Interface\\Icons\\INV_Misc_Key_10" },
 }
 Q.KINDS = KINDS
 
@@ -171,7 +188,11 @@ local GENERAL = { "quest", "objective", "kill", "gather", "open", "earn", "find"
 	"contract", "contractEpic", "stamp", "visa", "bet", "xp", "explore", "lairOpen" }
 -- (1.14.0, his word: the PvP gone until its rework, its quests stay: the honorable kills, the battlegrounds, the enemies;
 -- those of the trophies, the combatants, the exploits, the revenges, the war board and the front gone with it)
-local PVP = { "hk", "bgWin", "bgPlay", "bgWinIn", "bgHk", "worldHk", "pvpClass", "pvpRace", "pvpRank", "pvp60" }
+-- (1.15.0, his word of November 12: « recheck les quetes de PVP (des gens disent que y'a des bugs pour accomplir les
+-- quetes) »: the enemies of a class, of a race, of a rank, of level 60 no more, the game hiding who they are in a
+-- battleground; those drawn before and not done give way to others, Q.PVP_GONE)
+local PVP = { "hk", "bgWin", "bgPlay", "bgWinIn", "bgHk", "worldHk" }
+Q.PVP_GONE = { pvpClass = true, pvpRace = true, pvpRank = true, pvp60 = true }
 -- (1.12.0) Hallow's End: three quests of the day and one of the week, each with boosters of its album (event: open only
 -- while the event lasts)
 local HALLOW_DAY = { "hallowTreat", "hallowKill", "hallowUndead", "hallowOpen", "hallowCards", "stamp", "bet" }
@@ -199,21 +220,42 @@ PAL_WEEK[CuratorOctoFull.Length(PAL_WEEK) + 1] = "caseAppraise"
 -- (1.11.0) and its rubies (Rubies.lua). (1.13.0, after its second test: the economy redone around the display of a zone, the
 -- purchase of a week for a player of 3 to 5 hours a day: eight times as many for a quest of the day, ten times for the others;
 -- 10, 60, 250, 15, 100, 150, 500 before. The quests drawn before keep nothing of the old values: Q.OLD_RUBIES.)
+-- (1.15.0, his word: the rubies ten times everywhere; those of 1.13.0 to 1.14.3, Q.RUBIES_1143: the quests drawn then
+-- and not claimed yet get those of now too.)
+-- (1.15.0) the Winter Veil: half of them of the Winter Veil, half those of every day (his words of November 12, 8 h 17:
+-- the decorations of the tree gone, their quest with them)
+local VEIL = { "veilKill", "caseFind" }
+local VEIL_WEEK = { "veilKill", "veilGift", "caseFind", "caseOpen" }
+-- (1.15.1, his words of November 18, 22 h 12) the discovery of the Weapon Case Classic: half of them of the weapons, half
+-- those of every day, as that of the Paladin Collection
+local ARMS = { "armsHumanoid", "armsLoot", "armsSkill", "armsBoss", "armsDungeon", "caseFind" }
+local ARMS_WEEK = { "armsHumanoid", "armsLoot", "armsLootGood", "armsSkill", "armsBoss", "armsDungeon", "caseFind", "caseOpen", "caseAppraise" }
 local BOARDS = {
-	{ key = "daily", section = "general", period = "day", count = 10, pool = GENERAL_DAY, xp = 200, pts = 25, packs = 0, kind = "zone", rubies = 80 },
-	{ key = "weekly", section = "general", period = "week", count = 5, pool = GENERAL, xp = 1200, packs = 1, kind = "zone", rubies = 600 },
-	{ key = "monthly", section = "general", period = "month", count = 3, pool = GENERAL, xp = 6000, packs = 3, kind = "zone", rubies = 2500 },
-	{ key = "dungeonDaily", section = "dungeon", period = "day", count = 2, pool = { "dungeonBoss", "dungeonDone" }, xp = 500, pts = 50, packs = 0, kind = "dungeon", level = 15, rubies = 120 },
-	{ key = "dungeonWeekly", section = "dungeon", period = "week", count = 1, pool = { "dungeonBoss", "dungeonDone" }, xp = 3000, packs = 1, kind = "dungeon", level = 15, rubies = 1000 },
-	{ key = "raidWeekly", section = "raid", period = "week", count = 1, pool = { "raidBoss", "raidDone" }, xp = 4000, packs = 1, kind = "raid", level = "max", rubies = 1500 },
-	{ key = "raidMonthly", section = "raid", period = "month", count = 1, pool = { "raidBoss", "raidDone" }, xp = 15000, packs = 2, kind = "raid", level = "max", rubies = 5000 },
-	{ key = "pvpDaily", section = "pvp", period = "day", count = 5, pool = PVP, xp = 400, pts = 25, packs = 0, kind = "zone", level = 10, rubies = 80 },
-	{ key = "pvpWeekly", section = "pvp", period = "week", count = 3, pool = PVP, xp = 2500, packs = 1, kind = "zone", level = 10, rubies = 600 },
-	{ key = "pvpMonthly", section = "pvp", period = "month", count = 2, pool = PVP, xp = 8000, packs = 2, kind = "zone", level = 10, rubies = 2500 },
+	{ key = "daily", section = "general", period = "day", count = 10, pool = GENERAL_DAY, xp = 200, pts = 25, packs = 0, kind = "zone", rubies = 800 },
+	{ key = "weekly", section = "general", period = "week", count = 5, pool = GENERAL, xp = 1200, packs = 1, kind = "zone", rubies = 6000 },
+	{ key = "monthly", section = "general", period = "month", count = 3, pool = GENERAL, xp = 6000, packs = 3, kind = "zone", rubies = 25000 },
+	{ key = "dungeonDaily", section = "dungeon", period = "day", count = 2, pool = { "dungeonBoss", "dungeonDone" }, xp = 500, pts = 50, packs = 0, kind = "dungeon", level = 15, rubies = 1200 },
+	{ key = "dungeonWeekly", section = "dungeon", period = "week", count = 1, pool = { "dungeonBoss", "dungeonDone" }, xp = 3000, packs = 1, kind = "dungeon", level = 15, rubies = 10000, diamonds = 2 },
+	-- (1.15.1, his words of November 19: « Quete du mois du donjon = 5 diamants »: a board of the month of the dungeons)
+	{ key = "dungeonMonthly", section = "dungeon", period = "month", count = 1, pool = { "dungeonBoss", "dungeonDone" }, xp = 10000, packs = 2, kind = "dungeon", level = 15, rubies = 35000, diamonds = 5 },
+	{ key = "raidWeekly", section = "raid", period = "week", count = 1, pool = { "raidBoss", "raidDone" }, xp = 4000, packs = 1, kind = "raid", level = "max", rubies = 15000 },
+	{ key = "raidMonthly", section = "raid", period = "month", count = 1, pool = { "raidBoss", "raidDone" }, xp = 15000, packs = 2, kind = "raid", level = "max", rubies = 50000 },
+	{ key = "pvpDaily", section = "pvp", period = "day", count = 5, pool = PVP, xp = 400, pts = 25, packs = 0, kind = "zone", level = 10, rubies = 800 },
+	{ key = "pvpWeekly", section = "pvp", period = "week", count = 3, pool = PVP, xp = 2500, packs = 1, kind = "zone", level = 10, rubies = 6000, diamonds = 2 },
+	{ key = "pvpMonthly", section = "pvp", period = "month", count = 2, pool = PVP, xp = 8000, packs = 2, kind = "zone", level = 10, rubies = 25000, diamonds = 5 },
 	-- (1.14.0, after the test of the cases, his word: Hallow's End out of the tabs, its quests gone with it; the discovery of
 	-- the Paladin Collection Case No. 1 in its place, Discovery.lua)
-	{ key = "palDaily", section = "discovery", period = "day", count = 4, half = { PAL, GENERAL_DAY }, xp = 300, rubies = 80, cases = 1, case = "paladin1", event = "paladin", chain = 8 },
-	{ key = "palWeekly", section = "discovery", period = "week", count = 2, half = { PAL_WEEK, GENERAL }, xp = 2500, rubies = 600, cases = 1, case = "paladin1", event = "paladin", chain = 4 },
+	{ key = "palDaily", section = "discovery", period = "day", count = 4, half = { PAL, GENERAL_DAY }, xp = 300, rubies = 800, cases = 1, case = "paladin1", event = "paladin", chain = 8 },
+	{ key = "palWeekly", section = "discovery", period = "week", count = 2, half = { PAL_WEEK, GENERAL }, xp = 2500, rubies = 6000, cases = 1, case = "paladin1", event = "paladin", chain = 4 },
+	-- (1.15.0, his words of November 12: the Winter Veil in the place of the discovery, from December 1; a case of the
+	-- Winter Veil each)
+	{ key = "veilDaily", section = "veil", period = "day", count = 4, half = { VEIL, GENERAL_DAY }, xp = 300, rubies = 800, cases = 1, case = "veil1", event = "veil", chain = 8 },
+	{ key = "veilWeekly", section = "veil", period = "week", count = 2, half = { VEIL_WEEK, GENERAL }, xp = 2500, rubies = 6000, cases = 3, case = "veil1", event = "veil", chain = 4 },
+	-- (1.15.1, his words of November 18, 22 h 12: « créer un onglet, avec des quêtes », « avec les quêtes via l'onglet
+	-- « découverte de la caisse d'arme classic » ») the discovery of the Weapon Case Classic, until January 2, in the tab of
+	-- the discoveries; a case of the Weapon Case Classic each
+	{ key = "armsDaily", section = "arms", period = "day", count = 4, half = { ARMS, GENERAL_DAY }, xp = 300, rubies = 800, cases = 1, case = "arms1", event = "arms", chain = 8 },
+	{ key = "armsWeekly", section = "arms", period = "week", count = 2, half = { ARMS_WEEK, GENERAL }, xp = 2500, rubies = 6000, cases = 1, case = "arms1", event = "arms", chain = 4 },
 }
 -- (a board of halves: every kind of both, for what reads the pool of a board)
 for _, b in ipairs(BOARDS) do
@@ -235,6 +277,8 @@ Q.BOARDS = BOARDS
 -- those of now (Q:MendRubies, once)
 Q.OLD_RUBIES = { daily = 10, weekly = 60, monthly = 250, dungeonDaily = 15, dungeonWeekly = 100, raidWeekly = 150, raidMonthly = 500,
 	pvpDaily = 10, pvpWeekly = 60, pvpMonthly = 250, hallowDaily = 10, hallowWeekly = 60 }
+-- (1.15.0) the rubies a quest of each board had from 1.13.0 to 1.14.3 (Q:MendRubies, db.qmend 2)
+Q.RUBIES_1143 = { daily = 80, weekly = 600, monthly = 2500, dungeonDaily = 120, dungeonWeekly = 1000, raidWeekly = 1500, raidMonthly = 5000, pvpDaily = 80, pvpWeekly = 600, pvpMonthly = 2500, palDaily = 80, palWeekly = 600 }
 Q.byKey = {}
 for _, b in ipairs(BOARDS) do
 	Q.byKey[b.key] = b
@@ -244,7 +288,7 @@ Q.SECTIONS = {
 	{ key = "daily", boards = { "daily" }, label = "Daily" },
 	{ key = "weekly", boards = { "weekly" }, label = "Weekly" },
 	{ key = "monthly", boards = { "monthly" }, label = "Monthly" },
-	{ key = "dungeon", boards = { "dungeonDaily", "dungeonWeekly" }, label = "Dungeons" },
+	{ key = "dungeon", boards = { "dungeonDaily", "dungeonWeekly", "dungeonMonthly" }, label = "Dungeons" },
 	{ key = "raid", boards = { "raidWeekly", "raidMonthly" }, label = "Raids" },
 	{ key = "pvp", boards = { "pvpDaily", "pvpWeekly", "pvpMonthly" }, label = "PvP" },
 }
@@ -454,7 +498,19 @@ function Q:EventOn(event)
 	if event == "hallow" then
 		return ns.Hallow ~= nil and ns.Hallow:On()
 	elseif event == "paladin" then
-		return ns.Discovery ~= nil and ns.Discovery:On()
+		-- (1.15.0: the test of the Winter Veil hides the discovery; 1.15.1: that of the Weapon Case Classic too)
+		return ns.Discovery ~= nil and ns.Discovery:On() and not (ns.Veil and ns.Veil.test)
+			and not (ns.ArmsDiscovery and ns.ArmsDiscovery.test)
+	elseif event == "arms" then
+		-- (1.15.1) the discovery of the Weapon Case Classic (Discovery.lua: ns.ArmsDiscovery)
+		return ns.ArmsDiscovery ~= nil and ns.ArmsDiscovery:On() and not (ns.Veil and ns.Veil.test)
+	elseif event == "discovery" then
+		-- (1.15.1) the tab of the discoveries: the one that lasts (UI/DiscoveryPage.lua: A:DiscoveryOf)
+		return self:EventOn("arms") or self:EventOn("paladin")
+	elseif event == "veil" then
+		return ns.Veil ~= nil and ns.Veil:On()
+	elseif event == "veilTab" then
+		return ns.Veil ~= nil and ns.Veil:Tab()
 	end
 	return false
 end
@@ -476,6 +532,12 @@ end
 
 function Q:CanRez()
 	return ns.Discovery ~= nil and ns.Discovery:CanRez()
+end
+
+-- (1.15.1) The quests of the skills of the weapons (Discovery.lua: ns.ArmsDiscovery): a character of the account who can
+-- still gain points in them.
+function Q:CanArmsSkill()
+	return ns.ArmsDiscovery ~= nil and ns.ArmsDiscovery:CanSkill()
 end
 
 function Q:CanAppraiseCase()
@@ -773,12 +835,30 @@ local function Scaled(n, k)
 	return math.max(1, math.floor(x + 0.5))
 end
 
--- The kinds of a board the account can do now, but those already there (have: the kinds of its quests).
+-- The kinds of a board the account can do now, but those already there (have: the kinds of its quests). (1.15.0, his word:
+-- never the kind the player does without, Q:Banned)
+-- (1.15.3, a player's ticket: a quest of the day asking for the stamp of the loyalty card, or the innkeeper's bet, both
+-- done already that day, could not be done any more) What can be done once a day only, done today (the stamp; the bet,
+-- or both bets with Private Table or the Croupier): never drawn for a quest of the day, whatever draws it (the day begun,
+-- a quest claimed that gives way to another, the quests changed for rubies).
+function Q:DoneToday(kind)
+	if kind == "stamp" then
+		local I = ns.Inns
+		return I ~= nil and I.StampedToday ~= nil and I:StampedToday() == true
+	elseif kind == "bet" then
+		local T = ns.Tavern
+		return T ~= nil and T.BetToday ~= nil and T:BetToday() == true
+	end
+	return false
+end
+
 function Q:Pool(board, have)
 	local pool = {}
+	local ban = self:Banned()
 	for _, kind in ipairs(board.pool) do
 		local k = KINDS[kind]
-		if k[board.period] and not (have and have[kind]) and (not k.can or self[k.can](self, kind))
+		if kind ~= ban and k[board.period] and not (have and have[kind]) and (not k.can or self[k.can](self, kind))
+			and not (board.period == "day" and self:DoneToday(kind))
 			and (not k.level or self:Open(k)) and (not k.arg or CuratorOctoFull.Length(self[k.arg](self, board.period)) > 0) then
 			pool[CuratorOctoFull.Length(pool) + 1] = kind
 		end
@@ -903,21 +983,42 @@ end
 
 -- (1.13.0, after its second test) Once: the quests drawn before the economy was redone, not claimed yet, get the rubies of
 -- now (those of a board that had its old value; a quest of another value, a talent's, keeps it). db.qmend: done.
+-- (1.15.0, his word: the rubies ten times) Again, once: those of 1.13.0 to 1.14.3 (Q.RUBIES_1143) get those of now.
+-- db.qmend: 1 (1.13.0), 2 (1.15.0).
 function Q:MendRubies()
 	local db = ns.db
-	if not db or db.qmend then
+	local was = db and (tonumber(db.qmend) or 0)
+	if not db or was >= 2 then
 		return
 	end
-	db.qmend = 1
+	db.qmend = 2
 	for _, board in ipairs(BOARDS) do
 		local entry = type(db.quests) == "table" and db.quests[board.key]
-		local old = self.OLD_RUBIES[board.key]
+		local old = was < 1 and self.OLD_RUBIES[board.key] or nil
+		local before = self.RUBIES_1143[board.key]
 		for _, q in ipairs(type(entry) == "table" and type(entry.list) == "table" and entry.list or {}) do
-			if type(q) == "table" and not q.claimed and old and tonumber(q.r) == old then
+			local r = type(q) == "table" and not q.claimed and tonumber(q.r)
+			if r and ((old and r == old) or (before and r == before)) then
 				q.r = board.rubies
 			end
 		end
 	end
+end
+
+-- (1.15.1, his word of November 19: a « 3 » on the tab of the Weapon Case Classic, three quests of the discovery of the
+-- Paladins done before it ended and not claimed, shown on no page) Whether the event of a board is over for good: its
+-- quests done and not claimed then get their rewards at once, as at the end of their period, and its board shuts.
+function Q:EventOver(event)
+	if event == "paladin" then
+		return ns.Discovery ~= nil and ns.Discovery.Over ~= nil and ns.Discovery:Over()
+	elseif event == "arms" then
+		return ns.ArmsDiscovery ~= nil and ns.ArmsDiscovery:Over()
+	elseif event == "veil" then
+		return ns.Veil ~= nil and ns.Veil:Over()
+	elseif event == "hallow" then
+		return ns.Hallow ~= nil and ns.Hallow.Over ~= nil and ns.Hallow:Over()
+	end
+	return false
 end
 
 -- New quests for the periods that ended (the rewards of the quests done and not claimed given first);
@@ -940,19 +1041,22 @@ function Q:Renew()
 				end
 			end
 		end
+		-- (1.15.1: the board of an event over, its quests still there: claimed below, then shut)
+		local over = key and entry and not entry.locked and board.event and self:EventOver(board.event)
 		if waits then
 			-- (nothing now)
-		elseif key and (not entry or Newer(board.period, key, entry.key) or (entry.locked and self:Open(board))) then
+		elseif over or (key and (not entry or Newer(board.period, key, entry.key) or (entry.locked and self:Open(board)))) then
 			-- (the rewards of the quests done and not claimed come with the end of their period)
 			for _, q in ipairs((entry and entry.list) or {}) do
 				if q.done and not q.claimed then
-					local xp, p, kind, pts, r = self:Claim(board, q, true)
+					local xp, p, kind, pts, r, dm = self:Claim(board, q, true)
 					auto.xp, auto.n = auto.xp + xp, auto.n + 1
 					if kind and p > 0 then
 						auto[kind] = (auto[kind] or 0) + p
 					end
 					auto.pts = (auto.pts or 0) + (pts or 0)
 					auto.r = (auto.r or 0) + (r or 0)
+					auto.d = (auto.d or 0) + (dm or 0)
 				end
 			end
 			self:Generate(board, key)
@@ -1062,6 +1166,35 @@ function Q:Add(kind, n, arg)
 	end
 end
 
+-- (1.15.3, Second Chance drawing a card of a case again, Cases.lua: CS:Redraw) What a card counted, taken back from the
+-- quests not done yet (a quest it made done stays done), never below nothing.
+function Q:Undo(kind, n, arg)
+	if not ns.db or not KINDS[kind] then
+		return
+	end
+	n = math.floor(tonumber(n) or 0)
+	if n <= 0 then
+		return
+	end
+	if ns.Reroll and ns.Reroll:Blocks("quests") then
+		return
+	end
+	self:Check()
+	local moved = false
+	for _, board in ipairs(BOARDS) do
+		local entry = ns.db.quests[board.key]
+		for _, q in ipairs((entry and entry.list) or {}) do
+			if not q.done and (q.got or 0) > 0 and Counts(q, kind, arg) then
+				q.got = math.max(0, (q.got or 0) - n)
+				moved = true
+			end
+		end
+	end
+	if moved then
+		ns.Fire("QUESTS_CHANGED")
+	end
+end
+
 -- A quest done: its rewards wait to be claimed. (1.9.0: counted for the achievements: by period, by
 -- section, and a board done whole in its period.)
 function Q:Complete(board, q)
@@ -1124,18 +1257,39 @@ local function OnBoard(board, q)
 	return false
 end
 
+-- (1.14.0) The cases a quest of the discovery gives, of the case of its board; (1.15.0, his word of November 12: « les
+-- weekly quest: 3 caisses ») those of its board now, should it have been drawn with fewer.
+function Q:Cases(board, q)
+	local c = math.floor(tonumber(q and q.c) or 0)
+	local now = math.floor(tonumber(board and board.cases) or 0)
+	if c > 0 and now > c then
+		c = now
+	end
+	return c
+end
+
+-- (1.15.1, his words of November 19) The diamonds of a quest: those of its board now (Diamonds.lua), the quests of the
+-- dungeons and of PvP of the week and of the month; any other, none.
+function Q:Diamonds(board)
+	-- (18 h 33: the diamonds kept for a later version, Core.lua: ns.DIAMONDS)
+	if not (ns.Diamonds and ns.Diamonds.ON) then
+		return 0
+	end
+	return math.max(0, math.floor(tonumber(board and board.diamonds) or 0))
+end
+
 function Q:Claim(board, q, auto)
 	if not (ns.db and q and q.done) or q.claimed or not OnBoard(board, q) then
-		return 0, 0, nil, 0, 0
+		return 0, 0, nil, 0, 0, 0
 	end
 	-- (1.14.0, after its test, his word: a reroll claims none; those of the end of their period come as they are,
 	-- Reroll.lua: RR:Blocks)
 	if not auto and ns.Reroll and ns.Reroll:Blocks("quests") then
-		return 0, 0, nil, 0, 0
+		return 0, 0, nil, 0, 0, 0
 	end
 	-- (1.14.0: the cards changed by another addon this session: nothing claimed, the quest waits; Guard.lua)
 	if ns.Guard and not ns.Guard:AllowAll() then
-		return 0, 0, nil, 0, 0
+		return 0, 0, nil, 0, 0, 0
 	end
 	q.claimed = CuratorOctoFull.ServerTime()
 	local p = (board.kind and q.p) or 0
@@ -1155,9 +1309,17 @@ function Q:Claim(board, q, auto)
 		ns.Rewards:AddAnywhere(pts, "daily")
 	end
 	-- (1.14.0: a quest of the discovery, a case of its collection; Cases.lua: a reroll, none, the quests claimed by none)
-	local cases = math.floor(tonumber(q.c) or 0)
+	local cases = self:Cases(board, q)
 	if cases > 0 and ns.Cases then
 		ns.Cases:Give("discovery", cases, board.case)
+	end
+	-- (1.15.0, his word of November 12: the cases of any quest claimed, edition by edition: three of the Winter Veil for
+	-- a quest of the week, else the chance of one; Cases.lua: CS.DROPS)
+	if ns.Cases and ns.Cases.Claimed then
+		local ok, err = pcall(ns.Cases.Claimed, ns.Cases, 1, board.period == "week", "board", board.case)
+		if not ok and geterrorhandler then
+			geterrorhandler()(err)
+		end
 	end
 	-- (1.12.0, later: a quest of a board that chains gives way to another; not at the end of its period)
 	if board.chain and not auto then
@@ -1167,13 +1329,18 @@ function Q:Claim(board, q, auto)
 	if r > 0 and ns.Rubies then
 		r = ns.Rubies:Gain(r, auto and "auto" or "quest", { kind = q.k, period = board.period, section = board.section })
 	end
+	-- (1.15.1: its diamonds, out of the guards of the week of the dungeons and of PvP)
+	local dm = self:Diamonds(board)
+	if dm > 0 and ns.Diamonds then
+		dm = ns.Diamonds:Gain(dm, auto and "auto" or "quest")
+	end
 	local xp = self:XP(q)
 	ns.Level:Gain(xp, auto and "auto" or "quest")
 	if not auto then
 		ns.Fire("QUEST_CLAIMED", board, q)
 		ns.Fire("CLAIMS_CHANGED")
 	end
-	return xp, p, board.kind, pts, r
+	return xp, p, board.kind, pts, r, dm
 end
 
 -------------------------------------------------------------------------------
@@ -1376,16 +1543,17 @@ function Q:Reroll(key)
 	end
 	local plan = self:RerollPlan(key)
 	-- (the rewards waiting first: given as if claimed)
-	local got = { xp = 0, n = 0, pts = 0, r = 0 }
+	local got = { xp = 0, n = 0, pts = 0, r = 0, d = 0 }
 	for _, p in ipairs(plan) do
 		for _, q in ipairs(p.claim) do
-			local xp, packs, kind, pts, r = self:Claim(p.board, q)
+			local xp, packs, kind, pts, r, dm = self:Claim(p.board, q)
 			got.xp, got.n = got.xp + (xp or 0), got.n + 1
 			if kind and (packs or 0) > 0 then
 				got[kind] = (got[kind] or 0) + packs
 			end
 			got.pts = got.pts + (pts or 0)
 			got.r = got.r + (r or 0)
+			got.d = got.d + (dm or 0)
 		end
 	end
 	local changed = {}
@@ -1442,6 +1610,237 @@ function Q:Reroll(key)
 	return changed, price, got
 end
 
+-------------------------------------------------------------------------------
+-- (1.15.0, his word of November 12 at 17 h 34: « Il faut ajouter un système qui permet de relancer une autre quete à partir
+-- de celle qu'on veut pas. Et une option qui permet de retirer un type de quete (ou il faut cocher un au max genre "pas de
+-- quêtes de récolte") ») One quest changed for another: a quest not done makes way for another of its board, of a kind not
+-- there yet (a board of halves: of its half), what was done for it lost. One a day for nothing (db.qone), then three times
+-- its rubies (Q.REROLL_K; the talents can lower it, Rubies.lua: RB:Price). And a kind of quest the player does without (one
+-- at most, db.qban): never drawn again, its quests not done make way for others at once; another kind chosen once a week at
+-- most (db.qbanAt), none again at any time.
+-------------------------------------------------------------------------------
+Q.ONE_FREE = 1
+Q.BAN_EVERY = 7 * DAY
+-- the kinds the player can do without: those of the quests of the day, of the week and of the month (the boards of the
+-- events draw them too, for their half of every day)
+Q.BANNABLE = {}
+local BANNABLE = {}
+for _, list in ipairs({ GENERAL_DAY, GENERAL }) do
+	for _, kind in ipairs(list) do
+		if not BANNABLE[kind] then
+			BANNABLE[kind] = true
+			Q.BANNABLE[CuratorOctoFull.Length(Q.BANNABLE) + 1] = kind
+		end
+	end
+end
+
+-- (the end of the day of a key kept, told a little apart: the same day)
+local function SameDay(a, b)
+	return type(a) == "number" and type(b) == "number" and math.abs(a - b) < DAY / 2
+end
+
+-- The place of a quest on its board (nil: not there) and the board's entry.
+local function PlaceOf(board, q)
+	local entry = ns.db and type(ns.db.quests) == "table" and ns.db.quests[board.key]
+	if not (type(entry) == "table" and not entry.locked and type(entry.list) == "table") then
+		return nil, entry
+	end
+	for i, x in ipairs(entry.list) do
+		if x == q then
+			return i, entry
+		end
+	end
+	return nil, entry
+end
+
+-- The kinds that can come in the place i of a board: none of those on it now (its quest there included); a board of
+-- halves, those of the half of the quest there, else of the other.
+function Q:OtherPool(board, entry, i)
+	local old = entry.list[i]
+	local have = {}
+	for _, x in ipairs(entry.list) do
+		if type(x) == "table" and x.k then
+			have[x.k] = true
+		end
+	end
+	local h = board.half and old and self:HalfOf(board, old.k)
+	local pool = self:Pool({ pool = (h and board.half[h]) or board.pool, period = board.period }, have)
+	if CuratorOctoFull.Length(pool) == 0 and h then
+		pool = self:Pool({ pool = board.pool, period = board.period }, have)
+	end
+	return pool
+end
+
+-- A new quest for the place i of a board (nil: no other kind to give).
+function Q:Other(board, entry, i)
+	local pool = self:OtherPool(board, entry, i)
+	if CuratorOctoFull.Length(pool) == 0 then
+		return nil
+	end
+	return self:Make(board, pool[self:Roll(CuratorOctoFull.Length(pool))])
+end
+
+-- The changes of a quest left for nothing today.
+function Q:OneFreeLeft()
+	local t = ns.db and type(ns.db.qone) == "table" and ns.db.qone or nil
+	local used = (t and SameDay(t.day, self:ResetKey("day"))) and (tonumber(t.n) or 0) or 0
+	return math.max(0, self.ONE_FREE - used)
+end
+
+-- The price of changing a quest (0: the change of the day, for nothing), and what it costs before the talents.
+function Q:RerollOnePrice(board, q)
+	local base = math.floor(self:RerollEach(board, q) + 0.5)
+	if self:OneFreeLeft() > 0 then
+		return 0, base
+	end
+	local price = (ns.Rubies and ns.Rubies.Price) and ns.Rubies:Price(base, "reroll") or base
+	return price, base
+end
+
+-- Whether a quest can change now: true, or false and why ("done": done or claimed; "none": not on its board, or no other
+-- kind to give; "closed"; "reroll", this character is one; "rubies").
+function Q:CanRerollOne(board, q)
+	if not (ns.db and board and type(q) == "table") then
+		return false, "none"
+	end
+	local i, entry = PlaceOf(board, q)
+	if not i or not OnBoard(board, q) then
+		return false, "none"
+	end
+	if q.done or q.claimed then
+		return false, "done"
+	end
+	if ns.Beta and ns.Beta:Over() then
+		return false, "closed"
+	end
+	if ns.Reroll and ns.Reroll:Blocks("quests") then
+		return false, "reroll"
+	end
+	if CuratorOctoFull.Length(self:OtherPool(board, entry, i)) == 0 then
+		return false, "none"
+	end
+	local price = self:RerollOnePrice(board, q)
+	if price > 0 and not (ns.Rubies and ns.Rubies:Has(price)) then
+		return false, "rubies"
+	end
+	return true
+end
+
+-- A quest changed for another: its price paid (or the change of the day used), a new quest in its place. The new quest
+-- and the price; nil and why, as Q:CanRerollOne says it.
+function Q:RerollOne(board, q)
+	local ok, why = self:CanRerollOne(board, q)
+	if not ok then
+		return nil, why
+	end
+	-- (the cards changed by another addon this session: nothing paid, nothing changed; Guard.lua)
+	if ns.Guard and not ns.Guard:AllowAll() then
+		return nil, "guard"
+	end
+	local i, entry = PlaceOf(board, q)
+	local price = self:RerollOnePrice(board, q)
+	if price > 0 then
+		local paid, err = ns.Rubies:Spend(price, "reroll")
+		if not paid then
+			return nil, err
+		end
+	else
+		local db = ns.db
+		local key = self:ResetKey("day")
+		local t = type(db.qone) == "table" and db.qone or nil
+		if not (t and SameDay(t.day, key)) then
+			t = { day = key, n = 0 }
+		end
+		t.n = (tonumber(t.n) or 0) + 1
+		db.qone = t
+	end
+	local new = self:Other(board, entry, i)
+	entry.list[i] = new
+	local st = ns.Stats()
+	st.qChanged = (tonumber(st.qChanged) or 0) + 1
+	ns.Fire("QUEST_CHANGED", board, q, new, price)
+	ns.Fire("QUESTS_CHANGED")
+	ns.Fire("CLAIMS_CHANGED")
+	return new, price
+end
+
+-- The kind the player does without (nil: none).
+function Q:Banned()
+	local kind = ns.db and ns.db.qban
+	return (type(kind) == "string" and BANNABLE[kind]) and kind or nil
+end
+
+-- How long before another kind can be chosen (0: now), and how long it waits between two.
+function Q:BanLeft()
+	local at = ns.db and tonumber(ns.db.qbanAt)
+	if not at then
+		return 0, self.BAN_EVERY
+	end
+	return math.max(0, at + self.BAN_EVERY - CuratorOctoFull.ServerTime()), self.BAN_EVERY
+end
+
+-- Whether a kind can be done without now (nil: none again, at any time): true, or false and why ("kind": not one of them;
+-- "wait": another chosen not long ago; "closed"; "reroll").
+function Q:CanBan(kind)
+	if kind ~= nil and not BANNABLE[kind] then
+		return false, "kind"
+	end
+	if kind == nil or kind == self:Banned() then
+		return true
+	end
+	if ns.Beta and ns.Beta:Over() then
+		return false, "closed"
+	end
+	if ns.Reroll and ns.Reroll:Blocks("quests") then
+		return false, "reroll"
+	end
+	if self:BanLeft() > 0 then
+		return false, "wait"
+	end
+	return true
+end
+
+-- A kind done without (nil: none again). Its quests not done, on every board, make way for others of their boards at
+-- once, for nothing. What changed: { { board, i, old, new } }; nil and why, as Q:CanBan says it.
+function Q:Ban(kind)
+	local ok, why = self:CanBan(kind)
+	if not ok then
+		return nil, why
+	end
+	local db = ns.db
+	if kind == self:Banned() then
+		return {}
+	end
+	if kind and ns.Guard and not ns.Guard:AllowAll() then
+		return nil, "guard"
+	end
+	db.qban = kind
+	local changed = {}
+	if kind then
+		db.qbanAt = CuratorOctoFull.ServerTime()
+		for _, board in ipairs(BOARDS) do
+			local entry = type(db.quests) == "table" and db.quests[board.key]
+			if type(entry) == "table" and not entry.locked and type(entry.list) == "table" then
+				for i, q in ipairs(entry.list) do
+					if type(q) == "table" and q.k == kind and not q.done and not q.claimed then
+						local new = self:Other(board, entry, i)
+						-- (no other kind to give: it stays as it is)
+						if new then
+							entry.list[i] = new
+							changed[CuratorOctoFull.Length(changed) + 1] = { board = board, i = i, old = q, new = new }
+						end
+					end
+				end
+			end
+		end
+	end
+	ns.Fire("QUESTS_BANNED", kind, changed)
+	ns.Fire("QUESTS_CHANGED")
+	ns.Fire("CLAIMS_CHANGED")
+	return changed
+end
+
+
 -- The quests done whose rewards wait: { board, q } (of a section only, by its key).
 function Q:Claimable(section)
 	local out = {}
@@ -1491,7 +1890,7 @@ local function Got(card, finish, new)
 	if (card.rarity or 0) >= 4 then
 		Q:Add("epic", 1)
 	end
-	if finish == "shiny" or finish == "holo" then
+	if finish == "holo" then
 		Q:Add("forged", 1)
 	end
 	-- (1.12.0) Hallow's End: its cards, the corrupted ones
@@ -1540,6 +1939,31 @@ ns.On("CONTRACT_SIGNED", function(result)
 		Got(c.card, c.finish or result.finish, c.new)
 	end
 end)
+-- (1.15.3, a player's ticket: the titanforged cards of the cases did not count in the quests of the titanforged cards)
+-- A card of a case titanforged, opened or made by a contract of the cases (Cases.lua: CASE_OPENED, CASE_CONTRACT): one
+-- more, as a titanforged card of an album.
+local function CaseForged(rec)
+	if type(rec) == "table" and rec.f == "titan" then
+		Q:Add("forged", 1)
+	end
+end
+ns.On("CASE_OPENED", function(_, rec)
+	CaseForged(rec)
+end)
+-- (the patch list, bug 2: ticket #130 of lenteurman, 10 Industrial to 1 Rare of the Weapon Case Classic, the quest of the
+-- day « Sign a trade contract » left at 0/1) a contract of the cases signed is a contract signed, as one of an album
+ns.On("CASE_CONTRACT", function(rec)
+	Q:Add("contract", 1)
+	CaseForged(rec)
+end)
+-- (1.15.3, Second Chance: a card of a case drawn again, Cases.lua: CS:Redraw) the one that went counts no more, the new one
+-- counts in its place
+ns.On("CASE_REDRAWN", function(_, old, new)
+	if type(old) == "table" and old.f == "titan" then
+		Q:Undo("forged", 1)
+	end
+	CaseForged(new)
+end)
 ns.On("KILLED", function(card, elite, inside, rare)
 	if type(card) == "table" and card.type then
 		Q:Add("ctype", 1, card.type)
@@ -1569,12 +1993,21 @@ ns.On("TAVERN_BET", function()
 	Q:Add("bet", 1)
 end)
 -- PvP: the honorable kills where they were made, the enemies (class, race, rank, level), the trophies, the
--- combatants, the exploits, the revenges, the war board, the heads with a price
+-- combatants, the exploits, the revenges, the war board, the heads with a price. (1.15.0, the players: the honorable kills
+-- counted by the count of the game, Q:OnHonor, wherever they are made; by the line of the game alone when that count
+-- does not move, a moment after it.)
 ns.On("PVP_KILL", function(t)
 	if type(t) ~= "table" then
 		return
 	end
-	Q:Add(t.z and "bgHk" or "worldHk", 1)
+	local at = GetTime()
+	local bg = (t.bg or t.z) and true or false
+	ns.Delay(Q.HONOR_PAIR, function()
+		local c = Q.honorCounted
+		if not (c and math.abs(c - at) <= Q.HONOR_PAIR) then
+			Q:CountHonor(1, bg)
+		end
+	end, Q)
 	if t.cls then
 		Q:Add("pvpClass", 1, t.cls)
 	end
@@ -1651,9 +2084,23 @@ function Q:OnLoot()
 	end
 end
 
+-- (1.15.0) The seconds between the count of the game and its line for the same kill.
+Q.HONOR_PAIR = 1.5
+
+-- (1.15.0, the players) Honorable kills (n), in a battleground (bg) or out of them: the quests of each.
+function Q:CountHonor(n, bg)
+	n = math.floor(tonumber(n) or 0)
+	if n <= 0 then
+		return
+	end
+	self:Add("hk", n)
+	self:Add(bg and "bgHk" or "worldHk", n)
+end
+
 -- The honorable kills, as the game counts them (from its own reset): each new one counts. A count
 -- lower than the one kept is a new count since its reset; none (as some clients say before they
--- know) is not one.
+-- know) is not one. (1.15.0, the players: in a battleground or out of them, as the instance says, whichever it is: those
+-- of the battlegrounds counted by the line of the game before, as one known, and never when the game kept it to itself.)
 function Q:OnHonor()
 	if not GetPVPSessionStats then
 		return
@@ -1672,7 +2119,8 @@ function Q:OnHonor()
 	end
 	c.hk = hk
 	if hk > before then
-		self:Add("hk", hk - before)
+		self.honorCounted = GetTime()
+		self:CountHonor(hk - before, ns.Pvp ~= nil and ns.Pvp.InBattleground ~= nil and ns.Pvp:InBattleground())
 	end
 end
 
@@ -1690,6 +2138,35 @@ function Q:SeedHonor()
 	if ok and type(hk) == "number" and not Secret(hk) and hk > 0 then
 		c.hk = hk
 	end
+end
+
+-- (1.15.0, the players) The side of the player in a battleground (0: the Horde, 1: the Alliance, as the game tells the
+-- winner): his line of the score (its side, never secret), else his faction.
+function Q:MyTeam()
+	local me = UnitName and UnitName("player")
+	if type(me) == "string" and not Secret(me) and C_PvP and C_PvP.GetScoreInfo and GetNumBattlefieldScores then
+		local first = CuratorOctoFull.Match(me, "^%s*([^%s%-]+)") or me
+		local okN, n = pcall(GetNumBattlefieldScores)
+		local found
+		for i = 1, math.min((okN and tonumber(n)) or 0, 120) do
+			local ok, info = pcall(C_PvP.GetScoreInfo, i)
+			local name = ok and type(info) == "table" and info.name
+			if type(name) == "string" and not Secret(name) and (CuratorOctoFull.Match(name, "^%s*([^%s%-]+)") or name) == first
+				and type(info.faction) == "number" and not Secret(info.faction) then
+				if found ~= nil and found ~= info.faction then
+					-- (two of his name, one on each side: his faction)
+					found = false
+					break
+				end
+				found = info.faction
+			end
+		end
+		if found then
+			return found
+		end
+	end
+	local f = UnitFactionGroup and UnitFactionGroup("player")
+	return (f == "Horde" and 0) or (f == "Alliance" and 1) or nil
 end
 
 -- The end of a battleground: finished, won (winner: 0 the Horde, 1 the Alliance). Once for each,
@@ -1722,8 +2199,9 @@ function Q:OnBattlegroundEnd(winner)
 	end
 	Up("bgPlayed")
 	self:Add("bgPlay", 1)
-	local faction = UnitFactionGroup and UnitFactionGroup("player")
-	if (winner == 0 and faction == "Horde") or (winner == 1 and faction == "Alliance") then
+	-- (1.15.0: the side of the player as the score of the game tells it, else his faction)
+	local won = winner == self:MyTeam()
+	if won then
 		Up("bgWins")
 		if bg then
 			Up("bgWin_" .. bg)
@@ -1733,7 +2211,93 @@ function Q:OnBattlegroundEnd(winner)
 			self:Add("bgWinIn", 1, bg)
 		end
 	end
-	ns.Fire("BG_DONE", bg)
+	-- (1.15.1: won or lost, and whether he took part in it, for its diamonds: Diamonds.lua)
+	ns.Fire("BG_DONE", bg, won, self:TookPart())
+end
+
+-- (1.15.1, his choice of November 19: « que si le joueur a participé (une victoire honorable, un coup fatal ou un
+-- objectif) ») Whether the player took part in the battleground that ends, as its score tells it: an honorable kill, a
+-- killing blow or one of its objectives (its own columns: the flags, the bases, the towers...). Nil: the score says
+-- nothing of him (a client that does not tell it, his line not found, its numbers kept secret): not held against him.
+function Q:TookPart()
+	local function Count(v)
+		return (type(v) == "number" and not Secret(v)) and v or nil
+	end
+	local function Of(kb, hk, stats)
+		kb, hk = Count(kb), Count(hk)
+		if (kb or 0) > 0 or (hk or 0) > 0 then
+			return true
+		end
+		for _, x in ipairs(stats or {}) do
+			if (Count(x) or 0) > 0 then
+				return true
+			end
+		end
+		if kb == nil and hk == nil then
+			return nil
+		end
+		return false
+	end
+	-- (its line, by his GUID, else by his name as MyTeam finds it)
+	local C = C_PvP
+	if C and C.GetScoreInfoByPlayerGuid and UnitGUID then
+		local okG, guid = pcall(UnitGUID, "player")
+		local ok, info = false, nil
+		if okG and type(guid) == "string" and not Secret(guid) then
+			ok, info = pcall(C.GetScoreInfoByPlayerGuid, guid)
+		end
+		if ok and type(info) == "table" then
+			local stats = {}
+			for _, st in ipairs(type(info.stats) == "table" and info.stats or {}) do
+				stats[CuratorOctoFull.Length(stats) + 1] = type(st) == "table" and st.pvpStatValue or nil
+			end
+			return Of(info.killingBlows, info.honorableKills, stats)
+		end
+	end
+	local me = UnitName and UnitName("player")
+	if type(me) ~= "string" or Secret(me) or not GetNumBattlefieldScores then
+		return nil
+	end
+	local first = CuratorOctoFull.Match(me, "^%s*([^%s%-]+)") or me
+	local okN, n = pcall(GetNumBattlefieldScores)
+	local nStats = 0
+	if GetNumBattlefieldStats then
+		local okS, ns2 = pcall(GetNumBattlefieldStats)
+		nStats = (okS and type(ns2) == "number" and not Secret(ns2)) and math.min(ns2, 12) or 0
+	end
+	local found, part = 0, nil
+	for i = 1, math.min((okN and tonumber(n)) or 0, 120) do
+		local name, kb, hk
+		if C and C.GetScoreInfo then
+			local ok, info = pcall(C.GetScoreInfo, i)
+			if ok and type(info) == "table" then
+				name, kb, hk = info.name, info.killingBlows, info.honorableKills
+				if type(name) == "string" and not Secret(name) and (CuratorOctoFull.Match(name, "^%s*([^%s%-]+)") or name) == first then
+					local stats = {}
+					for _, st in ipairs(type(info.stats) == "table" and info.stats or {}) do
+						stats[CuratorOctoFull.Length(stats) + 1] = type(st) == "table" and st.pvpStatValue or nil
+					end
+					found, part = found + 1, Of(kb, hk, stats)
+				end
+				name = nil
+			end
+		elseif GetBattlefieldScore then
+			local ok, nm, k, h = pcall(GetBattlefieldScore, i)
+			if ok and type(nm) == "string" and not Secret(nm) and (CuratorOctoFull.Match(nm, "^%s*([^%s%-]+)") or nm) == first then
+				local stats = {}
+				for j = 1, nStats do
+					local okD, v = pcall(GetBattlefieldStatData, i, j)
+					stats[CuratorOctoFull.Length(stats) + 1] = okD and v or nil
+				end
+				found, part = found + 1, Of(k, h, stats)
+			end
+		end
+	end
+	-- (two of his name, one on each side: nothing said)
+	if found ~= 1 then
+		return nil
+	end
+	return part
 end
 
 -- (the quests of 0.18 gave their rewards when they were done: they are claimed)
@@ -1780,13 +2344,14 @@ end)
 
 -- (1.14.0, his word: the PvP gone until its rework) Once: a quest of PvP of a kind gone (the trophies, the combatants, the
 -- exploits, the revenges, the war board, the front), not done, gives way to another of its board (one done keeps its
--- rewards to claim).
+-- rewards to claim). (1.15.0, his word of November 12: once more, the enemies of a class, of a race, of a rank, of level
+-- 60 gone, Q.PVP_GONE; db.qpvpGone: 1, then 2.)
 ns.On("LOADED", function()
 	local db = ns.db
-	if not db or db.qpvpGone then
+	if not db or (tonumber(db.qpvpGone) or 0) >= 2 then
 		return
 	end
-	db.qpvpGone = 1
+	db.qpvpGone = 2
 	for _, board in ipairs(BOARDS) do
 		if board.section == "pvp" then
 			local entry = type(db.quests) == "table" and db.quests[board.key]
@@ -1923,6 +2488,16 @@ CuratorOctoFull.SetScript(f, "OnEvent", function(_, event, ...)
 			local ok, w = pcall(GetBattlefieldWinner)
 			if ok and w then
 				Q:OnBattlegroundEnd(w)
+			end
+		end
+		-- (1.15.0: the newer ones, the match complete)
+		if C_PvP and C_PvP.IsMatchComplete and C_PvP.GetActiveMatchWinner then
+			local ok, done = pcall(C_PvP.IsMatchComplete)
+			if ok and done == true then
+				local ok2, w = pcall(C_PvP.GetActiveMatchWinner)
+				if ok2 and type(w) == "number" then
+					Q:OnBattlegroundEnd(w)
+				end
 			end
 		end
 	elseif event == "PLAYER_ENTERING_WORLD" then

@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 local L = setmetatable({}, { __index = function(_, k) return ns.L[k] end })
 local MEDIA = ns.MEDIA
@@ -75,6 +76,10 @@ local function Tex(parent, file, layer, sub, blend, color)
 	t:Hide()
 	return t
 end
+
+-- (1.15.1, his word of November 17: « c'est mal cadré ») The runes of TitanRunes fill the left of their texture only,
+-- 366 of its 512 wide: what of it is drawn, as wide as the card around it.
+local RUNES_U = 366 / 512
 
 -- (a piece of the scene on the card: from the middle of the card)
 local function On(d, t, x, y)
@@ -270,16 +275,15 @@ local WHY = {
 	quoted = "Its quote is done: choose what he mends.",
 	-- (1 November, 12 h 56: appraised as it is, nothing he can mend on it)
 	flawless = "Nothing left that he can mend on it.",
+	-- (1.15.1, his word of November 17: one kind of work at a time)
+	one = "One kind of work at a time.",
 }
 RU.WHY = WHY
 
 -- (1 November, 12 h 56, his copy restored ten times: 2 · 10 · 10 · 10, its grade 8) Appraised as it is, its centring under
 -- 10: why it stays there, said ("" otherwise).
-local function Centring(t)
-	local m = R.MarksNow and R.MarksNow(t.rec, t.case) or nil
-	if m and (tonumber(m[1]) or 10) < 10 then
-		return "\n" .. L["Its centring is how it was cut: no enchanter mends it."]
-	end
+-- (1.15.1, his word of November 17: three marks now, its centering counts for nothing: nothing to say of it)
+local function Centring()
 	return ""
 end
 
@@ -419,6 +423,8 @@ local function BuildScene(d)
 	d.restFx = fx
 	fx.runes = Tex(fx, "TitanRunes", "OVERLAY", 1, "ADD", ARCANE_HI)
 	CuratorOctoFull.SetSize(fx.runes, W * 1.22, H * 1.16)
+	-- (1.15.1, his word of November 17: « c'est mal cadré »: the runes fill only the left of their texture, RUNES_U)
+	fx.runes:SetTexCoord(0, RUNES_U, 0, 1)
 	fx.flash = Tex(fx, "Glow", "OVERLAY", -2, "ADD", ARCANE)
 	CuratorOctoFull.SetSize(fx.flash, W * 2.3, H * 2)
 	fx.shock = Tex(fx, "Shock", "OVERLAY", 2, "ADD", ARCANE_HI)
@@ -497,12 +503,17 @@ function RU:BuildDetail(d)
 	end)
 end
 
--- A kind of flaws chosen, or put back (a key of R.TREAT).
+-- A kind of flaws chosen, or put back (a key of R.TREAT). (1.15.1, his word of November 17: one kind of work at a
+-- time, the one chosen in the place of the one before)
 function RU:Choose(key)
 	if self.cer or not R.TREAT_BY[key] then
 		return
 	end
-	self.sel[key] = (not self.sel[key]) or nil
+	local on = not self.sel[key]
+	for k in pairs(self.sel) do
+		self.sel[k] = nil
+	end
+	self.sel[key] = on or nil
 	local d = A.detail
 	if d and d.rest then
 		d.rest.button.armed = nil
@@ -632,8 +643,10 @@ function RU:Paint()
 		elseif can and not quoted then
 			note = note .. "\n|cffa9a9b4" .. L["He says nothing of a card before he has looked at it: ask for his quote. It is paid, and good for one job."] .. "|r"
 		elseif quoted then
+			-- (1.15.1, his word of November 17: one kind at a time, his hours paid, his rank)
 			note = note .. "\n|cffa9a9b4" .. string.format(L["Quote of %s: %d flaws found."], Day(type(rec.dq) == "table" and rec.dq.t), TPlan(t, {}).all) .. " "
-				.. L["He mends the flaws you choose, each by its odds: what he mends is gone for good, what he misses stays, and now and then his work leaves a mark. Its new grade stays hidden until its next appraisal."] .. "|r"
+				.. L["He works on one kind of flaws at a time and is paid by the hour: 5 to 45 minutes a flaw, by how bad it is. What he mends is gone for good, what he misses stays, and now and then his work leaves a stain. Its new grade stays hidden until its next appraisal."]
+				.. "|r\n|cffd8c8ff" .. R.RankLine(R:RankFor(rec)) .. "|r"
 		end
 		v.note:SetText(note)
 		v.note:SetTextColor(0.8, 0.8, 0.86)
@@ -815,12 +828,16 @@ function RU:Tooltip(b)
 		else
 			GameTooltip:AddLine(L["Click, then click again to confirm."], 0.3, 1, 0.3)
 		end
-		GameTooltip:AddLine(string.format(L["Your rubies: %s"], RB.Text(RB:Balance(), 13)), 1, 0.64, 0.68)
+		GameTooltip:AddLine(string.format(L["Your rubies: %s"], RB.Purse(13)), 1, 0.64, 0.68)
 		GameTooltip:Show()
 		return
 	end
 	GameTooltip:AddLine(L["The restoration of a copy"], ARCANE_HI[1], ARCANE_HI[2], ARCANE_HI[3])
-	GameTooltip:AddLine(L["The enchanter mends the flaws of the kinds you choose, one by one, each by its odds: a whitened corner is easy, a crease, a tear, the print torn off are hard. What he mends is gone from the card for good; what he misses stays, and now and then his solvent or his varnish leaves a mark of its own. He works while you are away too: pick it up at any enchanter. Its new grade stays hidden until its next appraisal at a banker, paid again. An appraised copy leaves its case."], 0.85, 0.85, 0.85, true)
+	-- (1.15.1, his word of November 17: one kind at a time, his hours paid, his rank)
+	GameTooltip:AddLine(L["He works on one kind of flaws at a time and is paid by the hour: 5 to 45 minutes a flaw, by how bad it is. What he mends is gone for good, what he misses stays, and now and then his work leaves a stain. Its new grade stays hidden until its next appraisal."], 0.85, 0.85, 0.85, true)
+	GameTooltip:AddLine(R.RankLine(R:RankFor(rec)), 0.85, 0.78, 1, true)
+	-- (1.15.1, his word of November 17: what each restoration costs the card, Wear.lua: W.COST)
+	GameTooltip:AddLine(L["Restoration: each one takes 0.2 off the grade of the card (never under 8 for it), and a restored card never reaches 10."], 1, 0.62, 0.35, true)
 	local plan = rec and TPlan(tg, self.sel)
 	if plan and plan.n > 0 then
 		GameTooltip:AddLine(string.format(L["%d flaws to mend"], plan.n) .. "  ·  " .. R.TimeText(plan.secs), 0.8, 0.8, 0.9)
@@ -852,7 +869,7 @@ function RU:Tooltip(b)
 	else
 		GameTooltip:AddLine(L["Click, then click again to confirm."], 0.3, 1, 0.3)
 	end
-	GameTooltip:AddLine(string.format(L["Your rubies: %s"], RB.Text(RB:Balance(), 13)), 1, 0.64, 0.68)
+	GameTooltip:AddLine(string.format(L["Your rubies: %s"], RB.Purse(13)), 1, 0.64, 0.68)
 	GameTooltip:Show()
 end
 
@@ -1100,6 +1117,8 @@ function RU:Circle()
 		t:Show()
 	end
 	CuratorOctoFull.SetSize(d.restGlow, size * 1.3, size * 1.3)
+	-- (around the card as it is now, as the circle)
+	CuratorOctoFull.SetSize(fx.runes, c.W * 1.22, c.H * 1.16)
 	On(d, fx.runes, 0, 0)
 	fx.runes:SetAlpha(0)
 	fx.runes:Show()
@@ -1250,7 +1269,7 @@ local function SumLines(q, list, k)
 	for _, t in ipairs(R.TREAT) do
 		local b = q.by and q.by[t.key]
 		if b and b.n > 0 then
-			lines[CuratorOctoFull.Length(lines) + 1] = { L[t.name] .. "  ·  " .. b.n, string.format(L["his odds %s"], R.Pct(b.odds)) .. "  ·  " .. Rubies(b.price, k), ARCANE_HI }
+			lines[CuratorOctoFull.Length(lines) + 1] = { L[t.name] .. "  ·  " .. b.n .. "  ·  " .. R.TimeText((b.mins or 0) * 60), string.format(L["his odds %s"], R.Pct(b.odds)) .. "  ·  " .. Rubies(b.price, k), ARCANE_HI }
 		end
 	end
 	if n > 0 then
@@ -1260,10 +1279,11 @@ local function SumLines(q, list, k)
 		if q.titan then
 			lines[CuratorOctoFull.Length(lines) + 1] = { L["Titanforged: three times the price of its restoration."], "", { 1, 0.84, 0.5 } }
 		end
-		-- (1 November, 14 h 20, his choice « C »: never more than it is worth at the Bourse, its quote counted)
-		if q.capped and q.worth then
-			lines[CuratorOctoFull.Length(lines) + 1] = { L["Never more than its value at the Exchange"], RB.Text(q.worth, 12), { 0.62, 0.86, 1 } }
-		end
+		-- (1.15.1, his word of November 17: his rank, an hour of his work, his odds, his stains; one kind a job)
+		local name, rate, odds, stain = R.RankParts(q.rank)
+		lines[CuratorOctoFull.Length(lines) + 1] = { name, string.format(L["%s an hour"], rate), { 0.85, 0.78, 1 } }
+		lines[CuratorOctoFull.Length(lines) + 1] = { string.format(L["his odds %s"], odds), string.format(L["a stain %s of the time"], stain), { 0.85, 0.78, 1 } }
+		lines[CuratorOctoFull.Length(lines) + 1] = { L[WHY.one], "", { 0.7, 0.7, 0.76 } }
 		if (q.few or 1) > 1 then
 			lines[CuratorOctoFull.Length(lines) + 1] = { string.format(L["Each flaw x%s: the fewer a card has, the dearer each one."], R.Dec(q.few * 100)), "", { 0.7, 0.7, 0.76 } }
 		end
@@ -2429,6 +2449,7 @@ function RU:ReturnScene()
 	f.runes:SetBlendMode("ADD")
 	f.runes:SetVertexColor(ARCANE_HI[1], ARCANE_HI[2], ARCANE_HI[3])
 	CuratorOctoFull.SetSize(f.runes, ns.CARD_SIZES[RET_SIZE][1] * 1.24, ns.CARD_SIZES[RET_SIZE][2] * 1.17)
+	f.runes:SetTexCoord(0, RUNES_U, 0, 1)
 	f.runes:SetPoint("CENTER", f.lightSpot, "CENTER")
 	f.runes:SetAlpha(0)
 	f.flash = fx:CreateTexture(nil, "OVERLAY", nil, -2)
@@ -2838,7 +2859,18 @@ function RU:RetInspect(i)
 		ins.sub:SetTextColor(ARCANE_HI[1], ARCANE_HI[2], ARCANE_HI[3])
 		ins.hint = S.Text(ins, "GameFontDisable")
 		ins.hint:SetPoint("CENTER", ins, "CENTER", 0, -262)
-		ins.hint:SetText(L["Drag to turn the card · Mouse wheel to zoom"])
+		-- (1.15.0, his word: as close as one wants: UI/Inspect.lua, deep)
+		ins.hint:SetText(L["Wheel: closer · Left button: move it · Right button: turn it · Double click: the whole card"])
+		CuratorOctoFull.SetScript(ins, "OnMouseDown", function(_, button)
+			if ins.card and ins.card.turn then
+				ns.Inspect:Grab(ins.card, button)
+			end
+		end)
+		CuratorOctoFull.SetScript(ins, "OnMouseUp", function(_, button)
+			if ins.card and ins.card.turn then
+				ns.Inspect:Release(ins.card, button)
+			end
+		end)
 		ins.back = S.Button(ins, L["Back"], 160, 28)
 		ins.back:SetPoint("CENTER", ins, "CENTER", 0, -300)
 		ins.back:SetFrameLevel(ins:GetFrameLevel() + 40)
@@ -2871,7 +2903,7 @@ function RU:RetInspect(i)
 		local W = ns.CARD_SIZES[RET_SIZE][1]
 		c = kind == "case" and ns.CrateCard.New(ins.holder, W) or ns.NewCard(ins.holder, RET_SIZE)
 		c:SetPoint("CENTER", ins.holder, "CENTER")
-		ns.Inspect:Attach(c, ins.holder, { zoom = { 0.8, 1.45, 1 }, lean = kind ~= "case" })
+		ns.Inspect:Attach(c, ins.holder, { zoom = { 1, 5, 1 }, lean = false, deep = true })
 		ins.cards[kind] = c
 	end
 	for _, o in pairs(ins.cards) do
@@ -3058,7 +3090,7 @@ function RU:PaintPanel()
 	if not (f and f:IsShown()) then
 		return
 	end
-	f.sub:SetText(string.format(L["Your rubies: %s"], RB.Text(RB:Balance(), 12)))
+	f.sub:SetText(string.format(L["Your rubies: %s"], RB.Purse(12)))
 	local away, ready = R:Counts()
 	local lines = {}
 	if away == 0 then

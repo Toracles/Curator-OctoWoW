@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 
 -- (1.11.0) The words of 1.11.0: the rubies (what they come from, what they buy), the quests changed,
@@ -268,7 +269,7 @@ Add("frFR", {
 	["Old Contacts"] = "Vieilles connaissances",
 	["The cards of the antiquarian cost %s fewer rubies."] = "Les cartes de l'antiquaire coûtent %s de rubis en moins.",
 	["Legend of the Wilds"] = "Légende des terres sauvages",
-	["Each day, the first card your album is missing that you find on a creature comes titanforged. The first time: an achievement, and a title of prestige."] = "Chaque jour, la première carte manquante à ton album que tu trouves sur une créature sort titanforged. La première fois : un haut fait, et un titre de prestige.",
+	["Each day, the first card your album is missing that you find on a creature comes titanforged. The first time: an achievement, and a title of prestige."] = "Chaque jour, la première carte manquante à ton album que tu trouves sur une créature sort forgée par les Titans. La première fois : un haut fait, et un titre de prestige.",
 	["Ruby Eye"] = "Œil de rubis",
 	["Every ruby you earn: +%s."] = "Tous les rubis que tu gagnes : +%s.",
 	["Ruby Contracts"] = "Contrats de rubis",

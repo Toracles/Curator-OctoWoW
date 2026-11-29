@@ -18,7 +18,7 @@ ns.Mandatory = M
 
 -- The fingerprint of this version (written when the build is made: the tool of the author computes it
 -- on his computer from his key), and the secrets of the versions this one makes obsolete.
-M.MINE = { v = "1.14.3", c = "f9a3cc3894486971f2b0e310b6bcde934c1d02cb06309faf5397638781def355" }
+M.MINE = { v = "1.15.7", c = "65696631417a58642e47bddc6543c285416a847d6b24b1735be83576d0c16126" }
 -- (1.5.0 was mandatory: it made 1.4.1 obsolete, the first version with a fingerprint; 1.6.0 and 1.7.0
 -- were not. From 1.8.0 on, every version is mandatory: it carries the secrets of all the versions before
 -- it that have a fingerprint, and makes them obsolete. 1.13.0 too: the secret of 1.12.0 joins those of
@@ -43,6 +43,11 @@ M.REVEALS = {
 	["1.14.0"] = "fd1373d88b70701ebfe297a7ec2b7bf3e256e8a12c744aacb97cb2ceb2070288",
 	["1.14.1"] = "75a151f1872f142345f878d088736cf14fdf1b62d1b62e8cb35f084f78c5ad11",
 	["1.14.2"] = "16159b8eeb0c3ca1daf417e8b701492c8ade8f66c440b39e5bbb2e0f548741c3",
+	["1.14.3"] = "737096852748c179825e537ff3205fae63e8a15b9a22f8739ee88e375174edfd",
+	["1.15.0"] = "5d45b4df0ba8b0d7e590ce71491d12dfc243f568caf5ac79064561ddbbda45d2",
+	["1.15.1"] = "f56e0e8f49c36e4385b22d90078815d795a810a9dde7910dc34e76a523cfbd09",
+	["1.15.2"] = "17ecb2ed3f6ac8954fe98cb2cdd5e0d530b9a373e2103c15c3c82eafa0ddde20",
+	["1.15.6"] = "53cdee506b091747998f932e65c62ccd2ba58ed1bfd7d2dddc693be404299e5b",
 }
 
 local function Secret(v)

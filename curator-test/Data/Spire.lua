@@ -5,7 +5,7 @@ ns.Series[CuratorOctoFull.Length(ns.Series) + 1] = {
 	key = "spire", kind = "dungeon", instance = 229, area = 1583,
 	levels = { 55, 60 }, side = "C",
 	-- bosses (a kill fills the gauge), the last one completes the dungeon
-	bosses = { 9237, 9196, 10596, 9568, 9816, 10339, 10430, 10429, 10363 }, final = 10363,
+	bosses = { 9237, 9196, 10596, 9568, 9816, 10339, 10430, 10429, 10363 }, final = 10363, finals = { 9568, 10363 },
 	name = "Blackrock Spire",
 	title = { frFR = "Pic Blackrock", deDE = "Blackrockspitze", esES = "Cumbre de Roca Negra", esMX = "Cumbre de Roca Negra", ptBR = "Pico da Rocha Negra", ruRU = "Вершина Черной Горы", koKR = "검은바위 첨탑", zhCN = "黑石塔" },
 	tint = { 0.34, 0.09, 0.09 }, glow = { 1.00, 0.47, 0.39 },

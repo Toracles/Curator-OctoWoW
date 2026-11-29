@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 local L = setmetatable({}, { __index = function(_, k) return ns.L[k] end })
 local S = ns.Skin
@@ -120,8 +121,9 @@ do
 			CuratorOctoFull.SetSize(g, 22, 22)
 			-- (over the title bar: the pieces of the template of the window stand at 500 and more in the game)
 			g:SetFrameLevel(math.max(f:GetFrameLevel() + 520, f.CloseButton and (f.CloseButton:GetFrameLevel() + 2) or 0))
-			if f.wallet then
-				g:SetPoint("RIGHT", f.wallet, "LEFT", -10, 0)
+			-- (1.15.1: left of the diamonds, themselves left of the purse)
+			if f.diamonds or f.wallet then
+				g:SetPoint("RIGHT", f.diamonds or f.wallet, "LEFT", -10, 0)
 			elseif f.CloseButton then
 				g:SetPoint("RIGHT", f.CloseButton, "LEFT", -6, 0)
 			else
@@ -203,6 +205,13 @@ local SWITCHES = {
 	{ key = "softSpokenMythic", label = "Mythic voices via SoftSpoken",
 		get = function() return ns.db.softSpokenMythic == true end,
 		set = function(on) ns.db.softSpokenMythic = on or nil end },
+	-- (1.15.1, the ticket of Voidknight) the cards of several boosters turned over by themselves, the box of their
+	-- opening here too (UI/OpenAll.lua: db.batchAuto)
+	{ key = "batchAuto", label = "Turn the cards over automatically",
+		get = function() return ns.db.batchAuto == true end,
+		set = function(on)
+			ns.db.batchAuto = on or nil
+		end },
 	-- (1.14.0, his word) the creatures of the cards as a still picture, cut out on the backdrop (UI/Card.lua, Still)
 	{ key = "still", label = "The creatures of the cards as a still picture",
 		get = function() return ns.db.still == true end,
@@ -231,6 +240,21 @@ local SWITCHES = {
 		set = function(on)
 			ns.db.goldMarks = on and true or false
 			ns.Fire("GOLDEN_CHANGED")
+		end },
+	-- (1.15.3, the tickets of players: the pop-ups of Curator off, or smaller; their size on the same row, O:PopupRow)
+	{ key = "popups", label = "The pop-ups of Curator", row = "popups",
+		get = function() return ns.db.popups ~= false end,
+		set = function(on)
+			-- (the patch list, bug 15, ticket #155: « (not on) and false or nil » gave nil both ways, the box ticked again at
+			-- once: off is false, on is nil)
+			if on then
+				ns.db.popups = nil
+			else
+				ns.db.popups = false
+			end
+			if not on and ns.Toast and ns.Toast.Clear then
+				ns.Toast:Clear()
+			end
 		end },
 	-- (1.14.2: the cases too, UI/Live.lua; 1.14.3, the players' word: all that comes from the guild on the screen, its
 	-- epic cards and better only, and the alerts moved, on the same row: O:LiveRow)
@@ -284,16 +308,14 @@ local SWITCHES = {
 				ns.Presence:Set(on)
 			end
 		end },
-	-- (1.12.1) the chat channel of the collectors of the faction (Channel.lua)
-	{ key = "chat", label = "The chat channel of the collectors of your faction (Curator [Horde] or [Alliance])",
-		get = function() return ns.db.chat ~= false end,
+	-- (1.12.1 to 1.14.3: the chat channel of the collectors of the faction; 1.15.0: Curator has none any more, Channel.lua)
+	-- (26 November, his word: « faire un cannal ingame ») the lounge of Curator, a chat channel of the game, joined or left
+	-- (Channel.lua: CH:SetSalon)
+	{ key = "salon", label = "The lounge of Curator: a chat channel of the collectors (your faction, your realm)",
+		get = function() return ns.db.salon == true end,
 		set = function(on)
-			if ns.Channel then
-				ns.Channel:Set(on)
-			elseif on then
-				ns.db.chat = nil
-			else
-				ns.db.chat = false
+			if ns.Channel and ns.Channel.SetSalon then
+				ns.Channel:SetSalon(on)
 			end
 		end },
 }
@@ -307,6 +329,11 @@ function O:ResetWindows()
 		return
 	end
 	db.barAt, db.compactAt, db.compactW, db.goldAt, db.leadsAt = nil, nil, nil, nil, nil
+	-- (1.15.3: the tab of the Exchange on the side of the auction house, UI/Market.lua: MUI:PlaceSide)
+	db.bourseTab = nil
+	if ns.MarketUI and ns.MarketUI.PlaceSide then
+		ns.MarketUI:PlaceSide()
+	end
 	-- (1.14.3: the alerts and the panel of the guild, UI/Live.lua)
 	if ns.Live and ns.Live.ResetPlace then
 		ns.Live:ResetPlace()
@@ -442,6 +469,51 @@ function O:BarRow(p, c)
 	end)
 	Tip(lights, "Lights", "The light that passes over the bar, the spark at its end, the talents that breathe. Off: the bar stays still, and lights up only when a booster comes.")
 	p.barLights = lights
+end
+
+-- (1.15.3, the tickets of players) The row of the pop-ups of Curator: on or off (its check box, c), and their size
+-- (UI/Toast.lua: T:Scale), an alert shown at that size each time it changes.
+function O:PopupRow(p, c)
+	c.Text:SetWidth(200)
+	local function Tip(owner, title, text)
+		CuratorOctoFull.SetScript(owner, "OnEnter", function(self)
+			GameTooltip:SetOwner(self, "ANCHOR_TOP")
+			GameTooltip:AddLine(L[title], 1, 1, 1)
+			GameTooltip:AddLine(L[text], 0.85, 0.85, 0.85, true)
+			GameTooltip:Show()
+		end)
+		CuratorOctoFull.SetScript(owner, "OnLeave", function()
+			GameTooltip:Hide()
+		end)
+	end
+	Tip(c, "The pop-ups of Curator", "Its alerts (a card, a case, a booster, an achievement, a quest done) and its screens of a level and of an album complete. They wait for the end of a fight and never cover a window of the game. Off: none of them (a level and an album complete said in the chat).")
+	local T = ns.Toast
+	local sl = Slider(p, 90)
+	if T then
+		sl:SetMinMaxValues(T.SCALE_MIN * 100, T.SCALE_MAX * 100)
+		sl:SetValueStep(T.SCALE_STEP * 100)
+	end
+	sl:SetPoint("LEFT", c, "LEFT", 230, 0)
+	CuratorOctoFull.SetScript(sl, "OnValueChanged", function(_, v)
+		if O.painting or not ns.Toast then
+			return
+		end
+		ns.Toast:SetScale((tonumber(v) or 100) / 100)
+		ns.Toast:Preview()
+		O:Paint()
+	end)
+	CuratorOctoFull.SetScript(sl, "OnMouseWheel", function(_, delta)
+		local TT = ns.Toast
+		if TT then
+			TT:SetScale(TT:Scale() + (delta > 0 and TT.SCALE_STEP or -TT.SCALE_STEP))
+			TT:Preview()
+			O:Paint()
+		end
+	end)
+	Tip(sl, "Size of the pop-ups", "From 60 % to 150 %. The mouse wheel over it does the same.")
+	p.popupScale = sl
+	p.popupScaleValue = S.Text(p, "GameFontHighlightSmall", "LEFT")
+	p.popupScaleValue:SetPoint("LEFT", sl, "RIGHT", 8, 0)
 end
 
 -- (1.14.3, the players' word) The row of the alerts of the guild: on or off (its check box, c), its epic cards and
@@ -610,8 +682,12 @@ function O:Panel()
 				O:BarRow(p, c)
 			elseif sw.row == "live" then
 				O:LiveRow(p, c)
+			elseif sw.row == "popups" then
+				O:PopupRow(p, c)
 			end
-			y = y - 22
+			-- (1.15.3: one switch more, the pop-ups; a little closer together, the panel keeps its height; 26 November: one
+			-- more, the lounge, closer still)
+			y = y - 20
 		end
 	end
 
@@ -691,6 +767,18 @@ function O:Paint()
 				c.Text:SetTextColor(on and 1 or 0.5, on and 0.82 or 0.5, on and 0 or 0.5)
 			end
 		end
+	end
+	-- (1.15.3) the row of the pop-ups: their size, dimmed when they are off
+	if p.popupScale and ns.Toast then
+		local k = ns.Toast:Scale()
+		p.popupScale:SetValue(math.floor(k * 100 + 0.5))
+		p.popupScaleValue:SetText(string.format(("%d%%"), math.floor(k * 100 + 0.5)))
+		local on = ns.db.popups ~= false
+		if p.popupScale.SetEnabled then
+			CuratorOctoFull.SetEnabled(p.popupScale, on)
+		end
+		local g = on and 1 or 0.5
+		p.popupScaleValue:SetTextColor(g, g, g)
 	end
 	-- (1.14.3) the row of the alerts of the guild: its epic cards only, dimmed when the guild is off
 	if p.liveEpic then

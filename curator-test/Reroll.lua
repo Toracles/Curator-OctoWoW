@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 local L = setmetatable({}, { __index = function(_, k) return ns.L[k] end })
 
@@ -7,9 +8,10 @@ local L = setmetatable({}, { __index = function(_, k) return ns.L[k] end })
 -- * the main character (db.main: its name, its GUID): the first one Curator meets on OctoWoW. It earns
 --   everything from level 1. Another character takes its place from that character, once in RR.CHANGE_EVERY at most
 --   (the first time whenever the player likes: the main chosen without asking may not be the right one).
--- * a reroll: any other character, under level RR.LEVEL. A quarter of everything it earns by playing: the points of
---   its own bars (RR:Bar), the boosters, the cards found on the creatures, the experience and the rubies of what it
---   does. All it earns waits in its chest (c.chest), which opens at level RR.LEVEL, or when the character becomes the
+-- * a reroll: any other character, under level RR.LEVEL. (1.15.0, his word of November 12, 16 h 02: « aucun malus
+--   (plus de -75%) », the full rewards: everything it earns by playing, as the main earns it; a quarter of it before.)
+--   The points of its own bars (RR:Bar), the boosters, the cards found on the creatures, the experience and the rubies
+--   of what it does: all it earns waits in its chest (c.chest), which opens at level RR.LEVEL, or when the character becomes the
 --   main: its boosters go to their albums, its cards to the collection, its experience and its rubies to the
 --   collector. A character deleted before takes its chest with it: the chest goes with the GUID of the character, and
 --   one made again under the same name starts with none (RR:Bind).
@@ -33,9 +35,12 @@ local L = setmetatable({}, { __index = function(_, k) return ns.L[k] end })
 local RR = {}
 ns.Reroll = RR
 
-RR.LEVEL = 15                 -- under it, a reroll earns a quarter of everything, in its chest
-RR.SHARE = 4                  -- a quarter: one in four
-RR.CHANGE_EVERY = 30 * 86400  -- the main changes once in this time at most
+-- (1.15.0, his word of November 12, 16 h 02: « Réduire le reroll à 7j et aucun malus (plus de -75%) redonner aussi le
+-- full récompenses (barre de boosters, rubis etc etc), même si le compte a déjà fait cette quete! IMPORTANT!! Réduire
+-- jusqu'au niveau 10 pour le déblocage du coffre! » Level 15, a quarter, a month before.)
+RR.LEVEL = 10                 -- under it, a reroll's earnings wait in its chest
+RR.SHARE = 1                  -- all of it (a quarter, 4, before)
+RR.CHANGE_EVERY = 7 * 86400   -- the main changes once in this time at most
 
 local function Now()
 	return (GetServerTime and CuratorOctoFull.ServerTime()) or time()
@@ -301,7 +306,9 @@ end
 -- RR.CHANGE_EVERY gone (the next change free, as the first one), and each reroll asked again at its next login (the
 -- window of the main, UI/Reroll.lua). Who is the main stays as it is until the player says otherwise: a character
 -- logged first after the update is never made the main for it. (db.mainReset: done.)
-RR.RESET = 1
+-- (1.15.0, his word of November 11 at 0 h 30, about a player whose main was deleted and who had changed it already that
+-- month: « de toute façon au prochain patch y'aura une nouvelle chance ») Given back once more: 2.
+RR.RESET = 2
 function RR:ResetChoice(db)
 	if not db or (tonumber(db.mainReset) or 0) >= self.RESET then
 		return false
@@ -667,6 +674,10 @@ end
 -- A realm of OctoWoW (not one of its beta: "Classic Beta PvE 2"), once its beta is over (RR.AFTER, the time of the
 -- server: no release before). (1.14.0, his word: on its client only, Beta.lua; a realm of Classic Era is no realm of WoW
 -- Forever, even for the author's build or the test build there: /curator test sortie shows the release on a copy.)
+-- (26 November, the patch list, bug 6: #139 bamfosaurus, Peach774, Aloark) A realm the game does not name (GetRealmName
+-- answers nothing, for some players of WoW Forever): on its client, past its beta, WoW Forever all the same. Before, the
+-- release never came for them (no mark: the app kept their collection waiting, nothing online), and the day the game
+-- named their realm it emptied all they had earned on WoW Forever, as a collection of the beta (RR:GoThrough now).
 RR.AFTER = 1792627200 -- 2026-10-22 00:00 UTC
 function RR:OnForever()
 	if Now() < self.AFTER then
@@ -677,9 +688,44 @@ function RR:OnForever()
 	end
 	local realm = Safe(GetRealmName)
 	if type(realm) ~= "string" or realm == "" then
-		return false
+		-- (no realm named: the client of WoW Forever known, WoW Forever)
+		return ns.Beta ~= nil and ns.Beta.ForeverClient ~= nil
 	end
 	return not string.find(string.lower(realm), "beta", 1, true)
+end
+
+-- (bug 6) From then on, what a save holds was earned on WoW Forever (its servers open a little before the release
+-- somewhere; the website: FOREVER_LINES_FROM).
+RR.PLAYED_FROM = 1792800000 -- 2026-10-24 00:00 UTC
+
+-- A save played on WoW Forever already, without the mark of the release (its realm unnamed until now): a card of an album
+-- the release empties first come since RR.PLAYED_FROM, one of its copies, an achievement it does not keep. (The cards of
+-- Hallow's End and of the Hardcup, Pioneer, came after the beta too: no sign.)
+function RR:PlayedAfter(db)
+	db = db or ns.db
+	if type(db) ~= "table" then
+		return false
+	end
+	local from = self.PLAYED_FROM
+	local copies = type(db.copies) == "table" and db.copies or {}
+	for key, e in pairs(type(db.cards) == "table" and db.cards or {}) do
+		if ns.Cards and ns.Cards[key] and not RR.Kept(key) then
+			if type(e) == "table" and type(e.t) == "number" and e.t >= from then
+				return true
+			end
+			for _, c in ipairs(type(copies[key]) == "table" and copies[key] or {}) do
+				if type(c) == "table" and type(c.t) == "number" and c.t >= from then
+					return true
+				end
+			end
+		end
+	end
+	for id, at in pairs(type(db.ach) == "table" and db.ach or {}) do
+		if not RR.KEEP_ACH[id] and type(at) == "number" and at >= from then
+			return true
+		end
+	end
+	return false
 end
 
 -- What the release keeps of a collection of the beta: the cards of these albums (the limited editions: Hallow's End,
@@ -785,6 +831,8 @@ end
 function RR:EmptyRest(db)
 	db.trades, db.held, db.met, db.guild = {}, {}, {}, {}
 	db.luck, db.daily, db.resell, db.dispShop, db.cases = nil, nil, nil, nil, nil
+	-- (1.15.1: the boosters of the week of the dungeons and of the raids, Rewards.lua: R:WeekLeft)
+	db.dweek = nil
 	db.kLog, db.cap100 = nil, nil
 	db.qmend, db.qrr, db.questClaims = nil, nil, nil
 	db.hallow = { welcome = type(db.hallow) == "table" and db.hallow.welcome or nil }
@@ -841,6 +889,34 @@ function RR:Migrate(early, nothing)
 	return true
 end
 
+-- (bug 6) A save played on WoW Forever without the mark (RR:PlayedAfter): through the release as it is, nothing emptied
+-- (what it earned on WoW Forever is its own), its mark late (RR:Stale leaves it be: what it holds of before is no save of
+-- the beta put back).
+function RR:LateThrough(db)
+	db = db or ns.db
+	if type(db) ~= "table" or self:Through(db) then
+		return false
+	end
+	local xp = math.max(0, math.floor(tonumber(db.xp) or 0))
+	local LV = ns.Level
+	local lvl = (LV and LV.Of and (LV.Of(xp))) or 1
+	db.forever = { t = Now(), xp = xp, lvl = lvl, w = self.WIPE, v = ns.version, late = true }
+	return true
+end
+
+-- The release for this save, once, on a realm of WoW Forever (early: at the loading of the save, RR:Release): played
+-- there already, marked as it is; else emptied as a collection of the beta.
+function RR:GoThrough(early)
+	local db = ns.db
+	if not db or self:Through(db) or not self:OnForever() then
+		return false
+	end
+	if self:PlayedAfter(db) then
+		return self:LateThrough(db)
+	end
+	return self:Migrate(early)
+end
+
 -- A save of the beta put back after the release, its mark copied into it: what the release let go is there again, of
 -- before it went through (none can be: the release took it all): a card of an album it does not keep, or one of its
 -- copies; an achievement it does not keep; a line of the journal (the release empties it). Past RR.STALE_MARGIN only
@@ -850,7 +926,8 @@ RR.STALE_MARGIN = 86400
 function RR:Stale(db)
 	db = db or ns.db
 	local t = self:Through(db) and tonumber(db.forever.t)
-	if not t then
+	-- (bug 6: a late mark, its save played on WoW Forever before it: what it holds of before is its own)
+	if not t or db.forever.late then
 		return false
 	end
 	t = t - self.STALE_MARGIN
@@ -890,9 +967,7 @@ function RR:Release()
 		return
 	end
 	if not self:Through(db) then
-		if self:OnForever() then
-			self:Migrate(true)
-		end
+		self:GoThrough(true)
 	elseif self:Stale(db) then
 		db.edited = true
 		db.editedWhy = { k = "stale", t = Now(), v = ns.version }
@@ -938,8 +1013,8 @@ function RR:OnLogin()
 		return
 	end
 	-- (at the loading of the save as a rule, RR:Release; here should the realm not have been known then)
-	if not self:Through(db) and self:OnForever() then
-		self:Migrate()
+	if not self:Through(db) then
+		self:GoThrough()
 	end
 	-- (the session of the release: its mark no later than this moment, before which nothing is earned; RR:Stale)
 	if self.settle and self:Through(db) then
@@ -950,7 +1025,7 @@ function RR:OnLogin()
 	if not self:Active() then
 		return
 	end
-	-- (1.14.3: the choice of the main given back, once)
+	-- (1.14.3, then 1.15.0: the choice of the main given back, once each time)
 	if self:ResetChoice(db) then
 		self.resetSaid = true
 	end
@@ -985,19 +1060,19 @@ ns.On("LOGIN", function()
 		if not RR:Active() then
 			return
 		end
-		-- (1.14.3: the choice of the main given back, said once)
+		-- (1.14.3, then 1.15.0: the choice of the main given back, said once)
 		if RR.resetSaid then
 			RR.resetSaid = nil
 			if not RR.firstMain then
-				ns.Print(string.format(L["Curator 1.14.3: you may choose your main character again, once, whenever you like: log in with it and type /curator main. Your main for now: %s."], RR:MainName()))
+				ns.Print(string.format(L["Curator 1.15.0: you may choose your main character again, once, whenever you like: log in with it and type /curator main. Your main for now: %s."], RR:MainName()))
 			end
 		end
 		if RR.firstMain then
 			RR.firstMain = nil
-			ns.Print(string.format(L["Your main character: %s. It earns everything from level 1. Your other characters are rerolls: until level %d they earn a quarter of everything, kept in their chest (/curator main to change your main)."], RR:MainName(), RR.LEVEL))
+			ns.Print(string.format(L["Your main character: %s. It earns everything from level 1. Your other characters are rerolls: until level %d, all they earn waits in their chest (/curator main to change your main)."], RR:MainName(), RR.LEVEL))
 		elseif RR:IsReroll() then
 			local got = RR:Contents()
-			ns.Print(string.format(L["This character is a reroll: until level %d it earns a quarter of everything, kept in its chest (%d boosters, %d cards so far). /curator chest"], RR.LEVEL, got.boosters, got.cards))
+			ns.Print(string.format(L["This character is a reroll: until level %d, all it earns waits in its chest (%d boosters, %d cards so far). /curator chest"], RR.LEVEL, got.boosters, got.cards))
 		end
 		if RR.ask then
 			RR.ask = nil

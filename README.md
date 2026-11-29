@@ -1,12 +1,18 @@
 # Curator OctoWoW
 
-**Prerelease v0.5.1-alpha.3** — [Complete ZIP](https://github.com/Toracles/Curator-OctoWoW/releases/download/v0.5.1-alpha.3/Curator-OctoWoW-v0.5.1-alpha.3.zip). Faster inventory navigation, progressive UI preparation and Vanilla menu fixes. Simulated benchmarks; in-game validation pending.
+**Prerelease v0.6.0-alpha.6** — [Complete installable ZIP](https://github.com/Toracles/Curator-OctoWoW/releases/download/v0.6.0-alpha.6/Curator-OctoWoW-v0.6.0-alpha.6.zip). Based on official Curator 1.15.7, with all 9,686 media files, new case collections and Vanilla interface fixes.
+
+Paladin, Weapon and Winter Veil cases, sixteen-case pallets, souvenirs and three talent trees are included. Legendary/mythic entrances, corruption, Hallow’s End and optional SoftSpoken voices are preserved. Parallel openings (up to five) and accelerated 5/10/20 queues use separate controls. Event button labels fit their frames and winter panels use native backgrounds. The DragonflightUI-Reforged minimap collector fix and the corrected presentation were confirmed in game by the user.
+
+Annual Paris-time availability: Hallow’s End displays, October 16 at 00:00 through October 29 at 05:00; Winter Veil 1 case acquisition, December 1 at 05:00 through January 2 at 05:00. Starts inclusive, ends exclusive. Owned stock retains its opening rules. Other event schedules and card editions are unchanged.
+
+Local saves, reward receipts, OctoWoW albums and performance adaptations remain. Official app/site/Exchange and Battle.net services require their infrastructure; other servers’ exclusive catalogues and upstream-disabled features stay disabled. Native Lua 5.0 and simulated regression checks passed; not every effect or real two-client trade has been verified in game. Private creator admin is excluded from the repository and release.
 
 **English** · [Français](README.fr.md)
 
-Curator 1.14.3 ported by CloudNine_Ex to **OctoWoW 1.18.1 on the WoW 1.12.1 client**. Collect creature cards, fill regional albums, open boosters and cases, and trade with other players. Collection saves are local. [License scope](LICENSE-SCOPE.md)
+Curator 1.15.7 ported by CloudNine_Ex to **OctoWoW 1.18.1 on the WoW 1.12.1 client**. Collect creature cards, fill regional albums, open boosters and cases, and trade with other players. Collection saves are local. [License scope](LICENSE-SCOPE.md)
 
-[Download Curator OctoWoW v0.5.0](https://github.com/Toracles/Curator-OctoWoW/releases/download/v0.5.0/Curator-OctoWoW-v0.5.0.zip)
+[Download Curator OctoWoW v0.6.0-alpha.6](https://github.com/Toracles/Curator-OctoWoW/releases/download/v0.6.0-alpha.6/Curator-OctoWoW-v0.6.0-alpha.6.zip)
 
 ![Elwynn Forest booster preview in OctoWoW with eight revealed creature cards and their 3D models](docs/curator-octowow-booster-detail.webp)
 
@@ -27,24 +33,24 @@ Hoard is optional and handles legacy save migration. DXVK, HD packs, SuperWoW an
 
 ## Install or update
 
-1. Quit OctoWoW and extract the [complete v0.5.0 ZIP](https://github.com/Toracles/Curator-OctoWoW/releases/download/v0.5.0/Curator-OctoWoW-v0.5.0.zip) into `Interface/AddOns`. It includes the addon, artwork, sounds and all fixes.
+1. Quit OctoWoW and extract the [complete v0.6.0-alpha.6 ZIP](https://github.com/Toracles/Curator-OctoWoW/releases/download/v0.6.0-alpha.6/Curator-OctoWoW-v0.6.0-alpha.6.zip) into `Interface/AddOns`. It includes the addon, artwork, sounds and all fixes.
 2. When updating, replace the existing `Interface/AddOns/Curator` folder with the one from the ZIP. Keep your character and account saves in `WTF`.
 3. Check for `Interface/AddOns/Curator/Curator.toc`, then launch OctoWoW. Enable **Curator** on the character selection screen and enter `/curator`. Set English or French in `/curator options`.
 
-For the optional bilingual gallery, extract [the gallery ZIP](https://github.com/Toracles/Curator-OctoWoW/releases/download/v0.5.0/Curator-OctoWoW-Galerie-FR-EN.zip) into `Interface/AddOns` and restart the game. Open it with `/curatorgallery` or `/curatorgalerie` and use **English / Français**. The gallery includes 259 illustrated cards in each language.
+For the optional bilingual gallery, extract [the gallery ZIP](https://github.com/Toracles/Curator-OctoWoW/releases/download/v0.6.0-alpha.6/Curator-OctoWoW-Galerie-FR-EN.zip) into `Interface/AddOns` and restart the game. Open it with `/curatorgallery` or `/curatorgalerie` and use **English / Français**. The gallery includes 259 illustrated cards in each language.
 
 ## What’s in the port
 
 - **Catalogue and collection.** Vanilla albums plus 20 OctoWoW albums with 1,269 cards across zones, dungeons, and raids. The port replaces the previous server-specific catalogue and removes retired beta screens and achievements. Creature display IDs were matched to the OctoWoW client where available.
 - **Boosters and cases.** Animated openings, an adjustable booster bar, and a free **Test** button that automatically reveals the cards. Available 3D models follow the card as it moves or flips. Case previews show available NPC models without hovering. The collection also includes card finishes, appraisal, protective cases, and restoration.
 - **Inspection and Mythic entrances.** Inspect a revealed card to turn it, flip it or zoom in. Mythic entrances play on reveal when cinematics are enabled, with a title banner adapted for the 1.12.1 client. Eligible cards can replay the entrance from the inspection view.
-- **Progress and economy.** Collector levels, quests, achievements, talents, duplicate contracts, and the innkeeper’s loyalty card, visas, and bets. Local ruby prices are halved, and a case key costs 250 rubies at the base rate.
+- **Progress and economy.** Collector levels, quests, achievements, talents, duplicate contracts, and the innkeeper’s loyalty card, visas, and bets. Local ruby prices are halved, and case keys use one quarter of their edition’s official price.
 - **Player trades.** Start a live invitation from the blue **Trade (Curator)** entry on a player portrait. After they accept the invitation, both players can preview the cards and boosters being offered. The initiator sends the final offer, and the recipient reviews and accepts it before the transfer. Both players need alpha.23 or later for the live preview. Classic offers remain available through `/curator trade`.
 - **Vanilla interface fixes.** Startup and model API compatibility, a reorganized album header and Guide button, and corrected case artwork layering. Alerts, bank panels, and the ruby ledger have opaque backgrounds. Innkeeper actions sit in the native dialogue, with fixes for loyalty stamp animations, dates, and overlapping bet windows. Player tooltips use the game’s own content.
 
 ## Optional Mythic voices
 
-Extract the [bilingual voice ZIP](https://github.com/Toracles/Curator-OctoWoW/releases/download/v0.5.0/Curator-SoftSpoken-Mythic-Voices-EN-FR.zip) into `Interface/AddOns` with the game closed. Relaunch the game with SoftSpoken enabled, then enable **Mythic voices via SoftSpoken** in Curator options.
+Extract the [bilingual voice ZIP](https://github.com/Toracles/Curator-OctoWoW/releases/download/v0.6.0-alpha.6/Curator-SoftSpoken-Mythic-Voices-EN-FR.zip) into `Interface/AddOns` with the game closed. Relaunch the game with SoftSpoken enabled, then enable **Mythic voices via SoftSpoken** in Curator options.
 
 The pack covers 75 Mythic cards with 74 distinct lines recorded in both English and French. Curator's interface language selects the recording and captions. Curator uses its original audio when SoftSpoken cannot start the clip immediately. On the 1.12.1 client, skipping a line SoftSpoken is playing may briefly interrupt other sound effects. The pack includes credits for the two Piper voice models.
 

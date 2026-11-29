@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 local L = setmetatable({}, { __index = function(_, k) return ns.L[k] end })
 local MEDIA = ns.MEDIA
@@ -75,7 +76,10 @@ local FILTERS = {
 	-- les caisses et les clés dans "tout" vraiment je veux tout »: Everything first, where the inventory opens; what waits
 	-- to be opened before the copies, the boosters, the displays, the cases, the keys: IU:AllItems, UI/CaseInventory.lua)
 	{ key = "all", label = "Everything" },
-	-- (the boosters: their own page under the bar, 1.13.0 after its first test)
+	-- (the boosters: their own page under the bar, 1.13.0 after its first test. 1.15.1, his words of November 20: « Dans le
+	-- "Booster" onglet je veux que ça affiche juste les boosters comme pour les caisses. Comme l'inventaire. »: the
+	-- boosters, the golden ones, the displays, as items in the grid, UI/CaseInventory.lua: IU:PaintPacksPage; the page of
+	-- the boosters stays, from the booster bar and /curator boosters)
 	{ key = "packs", label = "Boosters" },
 	-- (1.14.0: the cases and their keys, Cases.lua: their own pages, UI/CaseInventory.lua; no copy of the albums in them.
 	-- The cards of the cases are among the copies: every copy, the appraised ones, the forged ones)
@@ -84,10 +88,14 @@ local FILTERS = {
 	{ key = "graded", label = "Appraised" },
 	{ key = "restored", label = "Restored" },
 	{ key = "away", label = "At an enchanter" },
-	{ key = "forged", label = "Forged" },
+	-- (1.15.1, his words of November 20: « Séparé les Forgé par les TItans et les Forgé par la foudre. »: one tab each, the
+	-- cards of the cases with them; the thunderforged copies kept, none comes any more)
+	-- (short: their word when the line is too long for the page even in small letters, IU:PaintChips)
+	{ key = "titan", label = "Titanforged", short = "Titans" },
+	{ key = "thunder", label = "Thunderforged", short = "Thunder" },
 	-- (1 November, his word: « avoir un onglet Forgé - Certifié »: the titanforged copies certified by a master of the
 	-- mages, Mages.lua; the cards of the cases with them)
-	{ key = "certified", label = "Forged - Certified" },
+	{ key = "certified", label = "Forged - Certified", short = "Certified" },
 	{ key = "corrupt", label = "The corrupted ones" },
 }
 IU.FILTERS = FILTERS
@@ -137,11 +145,15 @@ local function Want(f, rec)
 		return CP.Away(rec)
 	elseif f == "forged" then
 		return rec.f == "s" or rec.f == "h"
+	elseif f == "titan" then
+		return rec.f == "h"
+	elseif f == "thunder" then
+		return rec.f == "s"
 	elseif f == "certified" then
 		return rec.f == "h" and ns.Mages ~= nil and ns.Mages.Of(rec) ~= nil
 	elseif f == "corrupt" then
 		return rec.f == "c"
-	elseif f == "cases" or f == "keys" then
+	elseif f == "cases" or f == "keys" or f == "packs" then
 		return false
 	end
 	return true
@@ -181,6 +193,38 @@ local function Dress(c, card, rec, opts, info, sig)
 	if c.sig ~= sig then
 		c.sig = sig
 		c:SetCard(card, opts)
+		c:ShowSide("front")
+		c:SlabAlpha(1)
+		c:SetSlab(info)
+		local sl = info and c.slab
+		if sl then
+			for _, fs in ipairs({ sl.album, sl.marks, sl.cert, sl.word }) do
+				fs:SetText("")
+			end
+		end
+	end
+	return info
+end
+
+-- (1.15.4, his words of November 24, 3 h 27: « Il faut aussi qu'elle soit visible dans l'inventaire ») A card of the
+-- souvenirs drawn as a copy is (Souvenirs.lua; UI/CrateSouvenir.lua: SC.CardOpts, its wear), in its case once appraised
+-- (SV:LabelOf), its label saying its name and its grade only on a card this small.
+local function SouvInfo(w)
+	local sv = ns.Souvenirs
+	return (sv and sv.Appraised(w)) and sv:LabelOf(w) or nil
+end
+
+local function DressSouv(c, w)
+	local sv, SCm = ns.Souvenirs, ns.SouvenirCrate
+	local card = sv and sv:CardOf(w)
+	if not (card and SCm) then
+		return nil
+	end
+	local info = SouvInfo(w)
+	local sig = table.concat({ "souv", tostring(w.i), tostring(w.g), tostring(w.pt), tostring(sv.Grade(w)), info and "g" or "-" }, ":")
+	if c.sig ~= sig then
+		c.sig = sig
+		c:SetCard(card, SCm.CardOpts(w))
 		c:ShowSide("front")
 		c:SlabAlpha(1)
 		c:SetSlab(info)
@@ -248,6 +292,7 @@ end
 -- (1.14.0, a player's word) The finest copy of each card (the one that stays when its duplicates go: its finest finish,
 -- the most precious, the oldest), and how many copies of each card there are.
 local FIN_RANK = { c = 4, h = 3, s = 2 }
+-- (1.15.0, his word: a big inventory froze the game: all, the copies already listed, CP:All once a page)
 function IU:Keepers(all)
 	local keeper, count = {}, {}
 	for _, x in ipairs(all or CP:All()) do
@@ -296,10 +341,15 @@ function IU:Survey()
 	-- (1.14.0, a player's word: the duplicates only, every copy but the finest of each card; the last copy of a card,
 	-- unique: said at the reseller)
 	local dupes = self.dupes and not only or false
+	-- (1.15.0: the copies listed once; with them, how many there are and how many appraised, the head of the page)
 	local all = CP:All()
 	local keeper, count = self:Keepers(all)
+	local graded = 0
 	for _, x in ipairs(all) do
 		local card, rec = x.card, x.rec
+		if CP.Grade(rec) and rec.sl ~= false then
+			graded = graded + 1
+		end
 		x.dupe = keeper[card.key] ~= rec
 		x.unique = (count[card.key] or 0) <= 1
 		local shown = not dupes or x.dupe
@@ -331,6 +381,11 @@ function IU:Survey()
 	if self.AddCases and not series then
 		taken = taken + (self:AddCases(lines, chips, filter, rarity, only, sell, dupes) or 0)
 	end
+	-- (1.15.4, his words of November 24, 3 h 27: « Il faut aussi qu'elle soit visible dans l'inventaire »: the cards of the
+	-- souvenirs too, x = { souv = its record, rarity, grade, order, num, t, i })
+	if not series then
+		self:AddSouvenirs(lines, chips, filter, rarity, only, sell, dupes)
+	end
 	-- (1.14.0, a player's word: the cases closed and the keys he takes, UI/CaseInventory.lua)
 	if sell and self.ItemsTaken then
 		taken = taken + self:ItemsTaken()
@@ -347,26 +402,26 @@ function IU:Survey()
 		order[s] = i
 	end
 	local function Rarity(x)
-		return x.case and x.rarity or x.card.rarity
+		return (x.case or x.souv) and x.rarity or x.card.rarity
 	end
 	local function Grade(x)
-		if x.case then
+		if x.case or x.souv then
 			return x.grade or 0
 		end
 		return CP.Grade(x.rec) or 0
 	end
 	local function Order(x)
-		return x.case and x.order or (order[x.card.series] or 999)
+		return (x.case or x.souv) and x.order or (order[x.card.series] or 999)
 	end
 	local function Num(x)
-		return x.case and x.num or (x.card.num or 0)
+		return (x.case or x.souv) and x.num or (x.card.num or 0)
 	end
 	local sort = self.sort
 	table.sort(lines, function(a, b)
 		if sell and a.takes ~= b.takes then
 			return a.takes
 		end
-		local ra, rb = a.rec or a.case, b.rec or b.case
+		local ra, rb = a.rec or a.case or a.souv, b.rec or b.case or b.souv
 		if sort == "rarity" and Rarity(a) ~= Rarity(b) then
 			return Rarity(a) > Rarity(b)
 		elseif sort == "grade" then
@@ -398,13 +453,16 @@ function IU:Survey()
 		end
 		lines = items
 	end
-	return { lines = lines, chips = chips, gems = gems, taken = taken, copies = all }
+	return { lines = lines, chips = chips, gems = gems, taken = taken, copies = all, total = CuratorOctoFull.Length(all), graded = graded }
 end
 
 -- The copies shown, in the order asked (every page).
 function IU:Lines()
 	return self:Survey().lines
 end
+
+-- (1.15.0) The seconds what the inventory shows is kept between two of its pages, nothing having moved meanwhile.
+IU.KEEP = 20
 
 -- What holds a copy now (nil: nothing, it is in the album and free): a key of STATE; at an enchanter, how long it
 -- still waits there (0: ready).
@@ -559,7 +617,12 @@ function IU:TickLine(x, on)
 	if on and not x.takes then
 		return false
 	end
-	s.picked[k] = on and LineEntry(x) or nil
+	local entry = on and LineEntry(x) or nil
+	-- (1.15.0: what it brings, known as it is ticked: IU:Picked reads nothing again for it)
+	if entry and x.card and x.rec and ns.Reseller then
+		entry.offer = ns.Reseller:OfferFor(x.card, x.rec)
+	end
+	s.picked[k] = entry
 	s.armed = nil
 	return true
 end
@@ -576,13 +639,27 @@ local function Order(x)
 end
 
 -- What is ticked, still there and still taken (anything else unticked), in a fixed order; what it brings.
-function IU:Picked()
+-- (1.15.0, his word: a big sale froze the game: each tick read every copy ticked again. Now looked at again only when
+-- something moved since, ns.fired; in order only to be sold, sorted.)
+function IU:Picked(sorted)
 	local s = self.sell
 	local list, rubies = {}, 0
 	if not s then
 		return list, 0
 	end
 	local RV, CS = ns.Reseller, ns.Cases
+	if s.checked == ns.fired then
+		for _, x in pairs(s.picked) do
+			list[CuratorOctoFull.Length(list) + 1] = x
+			rubies = rubies + (x.offer or RV:ThingOffer(x))
+		end
+		if sorted then
+			table.sort(list, function(a, b)
+				return Order(a) < Order(b)
+			end)
+		end
+		return list, RV:PaysNow(rubies)
+	end
 	local open = RV:Open()
 	local gone = {}
 	for k, x in pairs(s.picked) do
@@ -590,6 +667,7 @@ function IU:Picked()
 		if x.card then
 			local rec = CP:Get(x.card.key, x.id)
 			ok = rec ~= nil and self:Takes(x.card, rec)
+			x.offer = (ok and rec) and RV:OfferFor(x.card, rec) or nil
 		elseif x.won then
 			local w = CS and CS:Card(x.won)
 			ok = open and w ~= nil and not RV:CaseHeld(w)
@@ -600,7 +678,7 @@ function IU:Picked()
 		end
 		if ok then
 			list[CuratorOctoFull.Length(list) + 1] = x
-			rubies = rubies + RV:ThingOffer(x)
+			rubies = rubies + (x.offer or RV:ThingOffer(x))
 		else
 			gone[CuratorOctoFull.Length(gone) + 1] = k
 		end
@@ -608,9 +686,12 @@ function IU:Picked()
 	for _, k in ipairs(gone) do
 		s.picked[k] = nil
 	end
-	table.sort(list, function(a, b)
-		return Order(a) < Order(b)
-	end)
+	s.checked = ns.fired
+	if sorted then
+		table.sort(list, function(a, b)
+			return Order(a) < Order(b)
+		end)
+	end
 	-- (1.13.0, after its second test: what they pay now, the guard of the week taken into account)
 	return list, RV:PaysNow(rubies)
 end
@@ -774,7 +855,7 @@ function IU:Sell()
 	if not (s and RV and RV.here and f) or (ns.Beta and ns.Beta:Blocked()) then
 		return false
 	end
-	local list = self:Picked()
+	local list = self:Picked(true)
 	local b = f.invFoot and f.invFoot.sell
 	if CuratorOctoFull.Length(list) == 0 then
 		ns.Play(ns.SND.close)
@@ -820,7 +901,11 @@ function IU:Sell()
 	ns.Play(ns.SND.coins)
 	local RUI = ns.RubiesUI
 	local glow = RUI and RUI.GLOW or { 1, 0.25, 0.32 }
-	local to = f.wallet and f.wallet.gem
+	-- (1.15.1: to the ruby of the highest part of what he pays, as the purse shows it)
+	local icon, to = ns.Rubies.ICON, f.wallet and f.wallet.gem
+	if RUI and RUI.FlyTo then
+		icon, to, glow = RUI.FlyTo(f, got)
+	end
 	if CuratorOctoFull.Length(from) == 0 and b then
 		for i = 1, math.min(n, 6) do
 			from[i] = b
@@ -828,7 +913,7 @@ function IU:Sell()
 	end
 	if to then
 		for i, c in ipairs(from) do
-			Hud.Fly(ns.Rubies.ICON, c, to, 22, 0.55, nil, glow, (i - 1) * 0.045)
+			Hud.Fly(icon, c, to, 22, 0.55, nil, glow, (i - 1) * 0.045)
 		end
 	end
 	if b then
@@ -1134,6 +1219,10 @@ function IU:PaintCell(cell, x)
 	if x.case then
 		return self:PaintCaseCell(cell, x)
 	end
+	-- (1.15.4: a card of the souvenirs)
+	if x.souv then
+		return self:PaintSouvCell(cell, x)
+	end
 	if cell.crate then
 		cell.crate:Hide()
 	end
@@ -1209,7 +1298,7 @@ end
 function IU:PaintTick(cell)
 	local x = ITEMS[cell]
 	-- (1.14.0, a player's word: a card of a case, a case, a key, ticked as a copy is: UI/CaseInventory.lua)
-	if x and (x.case or x.item) then
+	if x and (x.case or x.item or x.souv) then
 		local sell = self.sell ~= nil
 		local t = cell.tick
 		local ticked = sell and x.takes and self:LineTicked(x) or false
@@ -1351,7 +1440,11 @@ function IU:Enter(cell)
 	end
 	self.lensCell = cell
 	lens.cell = cell
-	Dress(lens, x.card, x.rec)
+	if x.souv then
+		DressSouv(lens, x.souv)
+	else
+		Dress(lens, x.card, x.rec)
+	end
 	lens:SetAlpha(cell.alpha == 1 and 1 or math.min(1, (cell.alpha or 1) + 0.25))
 	lens.yaw, lens.pitch = 0, 0
 	lens.lift = 1
@@ -1431,14 +1524,17 @@ function IU:CellTooltip(cell)
 	if x.case then
 		return self:CaseTooltip(cell, x)
 	end
+	if x.souv then
+		return self:SouvTooltip(cell, x)
+	end
 	local card, rec = x.card, x.rec
 	GameTooltip:SetOwner(cell, cell.col >= COLS - 3 and "ANCHOR_LEFT" or "ANCHOR_RIGHT")
 	GameTooltip:AddLine(C:Name(card), 1, 1, 1)
 	GameTooltip:AddLine(C:SeriesName(card.series) .. "  ·  " .. L[ns.RARITY[card.rarity].label], 0.7, 0.7, 0.72)
 	ns.CopiesUI:Tooltip(GameTooltip, card, rec, true)
-	-- (1.14.3: another player's copy: their album, a click away)
+	-- (1.14.3: another player's copy: their album, a click away. 1.15.0: inspected)
 	if x.theirs then
-		GameTooltip:AddLine(L["Click: see it in their album"], 0.4, 1, 0.4)
+		GameTooltip:AddLine(L["Click: inspect it"], 0.4, 1, 0.4)
 		GameTooltip:Show()
 		return
 	end
@@ -1512,6 +1608,9 @@ function IU:Click(cell, button)
 	if x.case then
 		return self:ClickCase(cell, x, button)
 	end
+	if x.souv then
+		return self:ClickSouv(cell, x, button)
+	end
 	ns.Play(ns.SND.cardFlip)
 	if ns.Links and ns.Links.Modified and ns.Links:Modified() then
 		-- (1 November: its certificate of the mages with it, Mages.lua)
@@ -1519,12 +1618,15 @@ function IU:Click(cell, button)
 		-- (1.14.3: the copy itself with it, its very card: UI/Links.lua)
 		return ns.Links:Insert(x.card, CP.Finish(x.rec), CP.Pattern(x.rec), MG and MG.Pack(MG.Of(x.rec)) or nil, x.rec)
 	end
-	-- (1.14.3: another player's copy: its card in their album, its page)
+	-- (1.14.3: another player's copy: its card in their album, its page. 1.15.0, his word of November 10: « quand je
+	-- clique sur une carte ou autre que ça fasse une inspection de la carte du joueur »: that very copy inspected, as their
+	-- page shows it, alone on the screen (UI/Inspect.lua, ns.Viewer), whose said; their inventory under it as it was,
+	-- their albums a button away)
 	if x.theirs then
 		local who = self:Who()
 		self:Leave(cell)
-		if who then
-			A:ShowMember(who, x.card.series, x.card)
+		if ns.Viewer and cell.card then
+			ns.Viewer:OpenFrom(cell.card, { owner = who and ns.Guild:Short(who) or nil })
 		end
 		return
 	end
@@ -1532,6 +1634,202 @@ function IU:Click(cell, button)
 	self:Leave(cell)
 	ns.CopiesUI.pending = { key = x.card.key, id = x.rec.i }
 	A:ShowDetail(x.card, C:Entry(x.card))
+end
+
+-------------------------------------------------------------------------------
+-- (1.15.4, his words of November 24, 3 h 27: « Il faut aussi qu'elle soit visible dans l'inventaire (car voir image 2
+-- elle n'y ai pas) ») The cards of the souvenirs among the copies (Souvenirs.lua): each one the card it is, its wear on it,
+-- in its case once appraised; Everything, Appraised, Titanforged and Forged - Certified (every souvenir is titanforged
+-- and certified by a master of the mages); never with a rarity of the albums, one card or an album chosen, nor at the
+-- reseller (he buys none), never a duplicate (each one its own). Under the mouse it rises, its story in its tooltip; a
+-- click shows it big (UI/SouvenirAlbum.lua: A:ShowSouvenirDetail).
+-------------------------------------------------------------------------------
+local SOUV_KEYS = { "all", "graded", "titan", "certified" }
+local function SouvWants(filter, w)
+	if filter == "all" or filter == "titan" or filter == "certified" then
+		return true
+	elseif filter == "graded" then
+		return ns.Souvenirs.Appraised(w)
+	end
+	return false
+end
+
+function IU:AddSouvenirs(lines, chips, filter, rarity, only, sell, dupes)
+	local sv = ns.Souvenirs
+	chips.__souv = true
+	-- (1.15.6 hid them from the other players' eyes; 28 November, his words: « faire comme avant »: shown again, IU:Remote)
+	if not sv or only or rarity or sell or dupes then
+		return
+	end
+	for _, w in ipairs(sv:Won()) do
+		for _, k in ipairs(SOUV_KEYS) do
+			if SouvWants(k, w) then
+				chips[k] = (chips[k] or 0) + 1
+			end
+		end
+		if SouvWants(filter, w) then
+			local g = sv.Appraised(w) and sv.Grade(w) or nil
+			lines[CuratorOctoFull.Length(lines) + 1] = { souv = w, rarity = math.max(1, math.min(6, tonumber(w.g) or 1)), grade = g and g * 100 or nil,
+				order = 3000 + CuratorOctoFull.Mod(math.floor((tonumber(w.d) or 0) / 100) , 1000), num = tonumber(w.g) or 1, t = w.t, i = w.i, dupe = false, unique = true }
+		end
+	end
+end
+
+-- (IU:Counts) The cards of the souvenirs in the counts of the bar, when the page did not count them.
+function IU:SouvCounts(chips)
+	local sv = ns.Souvenirs
+	if not sv or chips.__souv then
+		return
+	end
+	for _, w in ipairs(sv:Won()) do
+		for _, k in ipairs(SOUV_KEYS) do
+			if SouvWants(k, w) then
+				chips[k] = (chips[k] or 0) + 1
+			end
+		end
+	end
+end
+
+-- The cards of the souvenirs: how many, how many appraised.
+function IU:SouvTotals()
+	local sv = ns.Souvenirs
+	local n, g = 0, 0
+	for _, w in ipairs(sv and sv:Won() or {}) do
+		n = n + 1
+		if sv.Appraised(w) then
+			g = g + 1
+		end
+	end
+	return n, g
+end
+
+-- Its card in the cell (in its case once appraised), its plate: Souvenir, its grade once appraised, the gem of the titans.
+function IU:PaintSouvCell(cell, x)
+	local w = x.souv
+	local sv = ns.Souvenirs
+	if cell.crate then
+		cell.crate:Hide()
+	end
+	cell.card:Show()
+	local c = cell.card
+	local info = SouvInfo(w)
+	Seat(cell, info ~= nil)
+	DressSouv(c, w)
+	cell.takes, cell.why = nil, nil
+	-- (came in a trade, not free yet: its band, as a copy's)
+	local held = sv.Held and sv.Held(w)
+	cell.alpha = 1
+	if self.lensCell ~= cell then
+		c:SetAlpha(1)
+	end
+	PaintBand(cell, held == "locked" and "locked" or nil)
+	local plate = cell.plate
+	local E = ns.Expertise
+	local text = L["Souvenir"]
+	if info and E then
+		text = text .. " · " .. E.Text(sv.Grade(w))
+	end
+	local ink = info and INK_GRADED or INK.h
+	plate.why:Hide()
+	plate.label:Show()
+	plate.label:SetText(text)
+	plate.label:SetTextColor(ink[1], ink[2], ink[3])
+	if plate.tag then
+		plate.tag:Hide()
+	end
+	CuratorOctoFull.SetShown(plate.gem, true)
+	plate.gem:SetTexture(MEDIA .. FIN_GEM.h)
+	plate.gem:ClearAllPoints()
+	plate.label:ClearAllPoints()
+	S.Fit(plate.label, text, CELL_W - 8 - 13, 10, 7.5)
+	local tw = math.min(CELL_W - 8, ns.TextWidth(plate.label)) + 13
+	plate.gem:SetPoint("LEFT", plate, "CENTER", -tw / 2, 0)
+	plate.label:SetPoint("LEFT", plate, "CENTER", -tw / 2 + 13, 0)
+	local col = sv.GradeColor(w.g)
+	cell.edgeCol = { col[1] * 0.6, col[2] * 0.6, col[3] * 0.6, 0.9 }
+	CuratorOctoFull.ColorTexture(plate.edge, col[1] * 0.6, col[2] * 0.6, col[3] * 0.6, 0.9)
+	plate:SetAlpha(1)
+	self:PaintTick(cell)
+end
+
+-- Its story under the mouse: its name, its grade, its collection, its live, its expertise, its certificate, how it came.
+function IU:SouvTooltip(cell, x)
+	local w = x.souv
+	local sv = ns.Souvenirs
+	local col = sv.GradeColor(w.g)
+	GameTooltip:SetOwner(cell, cell.col >= COLS - 3 and "ANCHOR_LEFT" or "ANCHOR_RIGHT")
+	GameTooltip:AddLine(sv:Name(w), col[1], col[2], col[3])
+	GameTooltip:AddLine(sv.GradeName(w.g) .. "  ·  " .. L["Titanforged"] .. "  ·  " .. L["Souvenir"], 0.86, 0.84, 0.8)
+	GameTooltip:AddLine(string.format(L["Collection: %s"], sv.CollectionName(w.s)), 0.8, 0.8, 0.8)
+	GameTooltip:AddLine(string.format(L["Souvenir of the live of %s"], sv.DateText(w.d)), 1, 0.84, 0.42)
+	if A.SouvTipLines then
+		A.SouvTipLines(GameTooltip, w)
+	end
+	if w.o == "t" or w.o == "m" then
+		GameTooltip:AddLine(w.o == "t" and L["From a trade"] or L["Bought at the Exchange"], 0.7, 0.72, 0.78)
+	end
+	local held = sv.Held and sv.Held(w)
+	if held == "locked" then
+		GameTooltip:AddLine(string.format(L["Came in a trade: it waits %s more before it can go into a contract, the Exchange, the reseller or another trade."]
+			, ns.Duration(math.max(60, (tonumber(w.tq) or 0) - CuratorOctoFull.ServerTime()))), 1, 0.8, 0.45, true)
+	elseif held == "market" then
+		GameTooltip:AddLine(L["Bought at the Exchange not long ago: it waits for the end of its quarantine."], 1, 0.45, 0.4, true)
+	end
+	-- (28 November, as 1.15.5 had it: a click shows mine big, inspects one of another player's alone on the screen,
+	-- IU:ClickSouv; a shift-click puts it in the chat)
+	GameTooltip:AddLine(x.theirs and L["Click: inspect it"] or L["Click: show this copy"], 0.4, 1, 0.4)
+	if ns.Links and ns.Links.InsertSouv then
+		ns.Links:AddHint(GameTooltip, false)
+	end
+	GameTooltip:Show()
+end
+
+-- (November 24, his « Bug d'affichage: »: a souvenir shown big from the inventory, its copies came back over it with the
+-- next thing that painted the album again, a guild, a player, a copy, rubies) Over the page: a copy shown big of an album,
+-- or a souvenir shown big; the page waits under it, hidden, whatever paints it.
+function IU:Over()
+	if A.detail and A.detail:IsShown() then
+		return true
+	end
+	local f = A.frame
+	return (f and f.svd and f.svd:IsShown()) and true or false
+end
+
+-- A click: shown big over the inventory (UI/SouvenirAlbum.lua), the inventory again when it closes. (1.15.5, his words
+-- of November 24, 15 h 08: « partager les cartes souvenirs », « idem quand on regarde les collections des autres
+-- joueurs ») A shift-click: the card in the chat, the very card (UI/SouvenirAlbum.lua: K:InsertSouv); another player's
+-- souvenir (their inventory, Comm.lua): inspected alone on the screen, whose said, as their copies are.
+-- (1.15.6: its album gone, a click inspected it alone on the screen, never in the chat. 28 November, his words: « faire
+-- comme avant »: as 1.15.5 had it again.)
+function IU:ClickSouv(cell, x)
+	local K = ns.Links
+	if K and K.InsertSouv and K:Modified() then
+		return K:InsertSouv(x.souv)
+	end
+	ns.Play(ns.SND.cardFlip)
+	self:Leave(cell)
+	GameTooltip:Hide()
+	if x.theirs or not A.ShowSouvenirDetail then
+		local SCm = ns.SouvenirCrate
+		if not SCm then
+			return
+		end
+		local who = x.theirs and self:Who() or nil
+		SCm:View(x.souv, nil, who and ns.Guild:Short(who) or nil)
+		return
+	end
+	A:ShowSouvenirDetail(x.souv)
+	-- (the inventory waits under it, hidden, as under a copy shown big: A:ShowDetail, IU:Over; the inventory again as it
+	-- closes: A:HideDetail)
+	local f = A.frame
+	if f and f.inv and A.mode == "inventory" and f.svd and f.svd:IsShown() then
+		self.under = true
+		f.inv:Hide()
+		f.invFoot:Hide()
+		if f.invBar then
+			f.invBar:Hide()
+		end
+	end
 end
 
 -------------------------------------------------------------------------------
@@ -1778,7 +2076,7 @@ function A:ShowInventoryPage(shown)
 	end
 	-- (1.13.0, after its first test: a copy shown big over it, the page waits under it, hidden, until it closes; its
 	-- plates, its bands and its cases stood over the window of the card: A:HideDetail)
-	local under = (shown and self.detail and self.detail:IsShown()) and true or false
+	local under = (shown and IU:Over()) and true or false
 	IU.under = under or nil
 	if f.inv then
 		CuratorOctoFull.SetShown(f.inv, shown and not under)
@@ -1821,6 +2119,20 @@ function IU:Bar()
 					GameTooltip:AddLine(string.format(L["Cases to open: %d  ·  Keys: %d"], CS:Total(), CS:Keys()), 1, 1, 1)
 				end
 				GameTooltip:AddLine(L["Click: show them."], 0.6, 0.6, 0.64)
+				GameTooltip:Show()
+			end)
+			CuratorOctoFull.SetScript(b, "OnLeave", function()
+				GameTooltip:Hide()
+			end)
+		end
+		-- (1.15.1: a tab shown by its short word: its whole word under the mouse)
+		if def.short then
+			CuratorOctoFull.SetScript(b, "OnEnter", function(self)
+				if not self.shortened then
+					return
+				end
+				GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+				GameTooltip:AddLine(L[def.label], 1, 1, 1)
 				GameTooltip:Show()
 			end)
 			CuratorOctoFull.SetScript(b, "OnLeave", function()
@@ -1903,6 +2215,8 @@ function IU:Counts(chips)
 	if self.CaseCounts then
 		self:CaseCounts(chips)
 	end
+	-- (1.15.4: the cards of the souvenirs)
+	self:SouvCounts(chips)
 	return chips, displays
 end
 
@@ -1937,7 +2251,7 @@ do
 	end
 	function A:HideDetail(...)
 		local r = hideDetail(self, unpack(arg, 1, arg.n))
-		if IU.under and not (self.detail and self.detail:IsShown()) then
+		if IU.under and not IU:Over() then
 			IU.under = nil
 			local f = self.frame
 			if f and f.inv and f:IsShown() and self.mode == "inventory" then
@@ -1964,19 +2278,14 @@ function IU:SetFilter(key)
 	ns.Play(ns.SND.click)
 	self.filter, self.page = key, 1
 	-- (1.14.0, after its first test: the cases and the keys, their own pages in the inventory: UI/CaseInventory.lua)
-	if key == "cases" or key == "keys" then
+	-- (1.15.1, his words of November 20: the boosters too, as items, UI/CaseInventory.lua: IU:PaintPacksPage)
+	if key == "cases" or key == "keys" or key == "packs" then
 		self.card, self.rarity = nil, nil
+		if key == "packs" then
+			A.boosterPick, A.dispView = nil, nil
+		end
 		if A.mode ~= "inventory" then
 			return A:SetMode("inventory")
-		end
-		return A:Refresh()
-	end
-	-- (1.13.0, after its first test: Boosters, the page of the boosters under the bar; the others, the copies)
-	if key == "packs" then
-		self.card, self.rarity = nil, nil
-		A.boosterPick, A.dispView = nil, nil
-		if A.mode ~= "boosters" then
-			return A:SetMode("boosters")
 		end
 		return A:Refresh()
 	end
@@ -2023,6 +2332,9 @@ function IU:PaintChips(page, counts)
 	-- (1 November: the order of the copies at the foot of the page, the line all for the filters)
 	local room = bar.w
 	local size = 10
+	-- (1.15.1: the forged ones in two tabs; in a language of long words, the line too long even in small letters: their
+	-- short words, the whole one under the mouse)
+	local short = false
 	while true do
 		-- (smaller, closer: a count one space from its word, the chips nearer each other)
 		local tight = size < 10
@@ -2034,8 +2346,11 @@ function IU:PaintChips(page, counts)
 			if show then
 				ns.SetFont(b.text, size)
 				local n = counts[key] or 0
-				local on = (boosters and key == "packs") or (not boosters and self.filter == key)
-				ns.CopiesUI.PaintChip(b, L[b.def.label] .. (tight and " " or "  ") .. "|cff" .. COUNT_HEX .. ns.Num(n) .. "|r", nil, on,
+				-- (1.15.1: the page of the boosters, from the booster bar: none lit, Boosters shows them as items)
+				local on = not boosters and self.filter == key
+				local word = (short and b.def.short) and L[b.def.short] or L[b.def.label]
+				b.shortened = (short and b.def.short) and true or nil
+				ns.CopiesUI.PaintChip(b, word .. (tight and " " or "  ") .. "|cff" .. COUNT_HEX .. ns.Num(n) .. "|r", nil, on,
 					n == 0 and not on)
 				if tight then
 					b:SetWidth(math.max(30, math.ceil(ns.TextWidth(b.text)) + 10))
@@ -2047,10 +2362,16 @@ function IU:PaintChips(page, counts)
 				b:Hide()
 			end
 		end
-		if x - gap <= room or size <= 7 then
+		if x - gap <= room then
 			break
 		end
-		size = size - 0.5
+		if size <= 7 and not short then
+			short, size = true, 10
+		elseif size <= 7 then
+			break
+		else
+			size = size - 0.5
+		end
 	end
 	bar.size = size
 end
@@ -2087,7 +2408,8 @@ function IU:PaintSell()
 	if who then
 		s = nil
 	end
-	CuratorOctoFull.SetShown(ft, A.mode == "inventory")
+	-- (November 24: never over a copy or a souvenir shown big, IU:Over)
+	CuratorOctoFull.SetShown(ft, A.mode == "inventory" and not self:Over())
 	CuratorOctoFull.SetShown(ft.seller, not who and not s and RV ~= nil and RV.here and true or false)
 	Width(ft.seller)
 	if ft.theirs then
@@ -2159,6 +2481,8 @@ function IU:PaintSell()
 	local room = (ft:GetWidth() or 762) - 12 - ft.sell:GetWidth() - ft.untick:GetWidth() - ft.all:GetWidth() - ft.pageTick:GetWidth() - ft.back:GetWidth() - 36
 	if room > 40 then
 		ft.total:SetWidth(room)
+		-- (1.15.0: the rubies ten times what they were, a longer line: made smaller until it fits)
+		S.Fit(ft.total, ft.total:GetText() or "", room, 12, 9)
 	end
 	-- the head: how many are ticked, of those he takes
 	A:SetBar(n, math.max(1, self.taken or 0), string.format(L["Ticked: %d / %d"], n, self.taken or 0))
@@ -2200,12 +2524,23 @@ function A:RefreshInventory()
 	IU:Mine()
 	IU.takes = nil
 	local sell = IU.sell ~= nil
-	-- (the boosters: the page of the boosters, never here)
-	if IU.filter == "packs" then
+	-- (the boosters: at the reseller, never here; 1.15.1: else as items, IU:PaintPacksPage)
+	if IU.filter == "packs" and sell then
 		IU.filter = "all"
 	end
 	Portrait(f, sell)
-	local sv = IU:Survey()
+	-- (1.15.0, his word: a big inventory froze the game as its pages turned: what it shows kept while nothing moved, the
+	-- same filter, order, rarity, card, album, duplicates, sale; never longer than IU.KEEP seconds)
+	local key = table.concat({ IU.filter or "", IU.sort or "", IU.rarity or 0, IU.card and IU.card.key or "", IU.series and IU.series.key or "",
+		IU.dupes and 1 or 0, sell and 1 or 0 }, ":")
+	local kept = IU.kept
+	local sv
+	if kept and kept.key == key and kept.fired == ns.fired and GetTime() - kept.at < IU.KEEP then
+		sv = kept.sv
+	else
+		sv = IU:Survey()
+		IU.kept = { key = key, fired = ns.fired, at = GetTime(), sv = sv }
+	end
 	IU.lines, IU.taken = sv.lines, sv.taken
 	-- the boosters, the displays: their count
 	local _, displays = IU:Counts(sv.chips)
@@ -2213,29 +2548,27 @@ function A:RefreshInventory()
 	if sell then
 		self:SetTitle(L["Sell to the reseller"], L["He takes them for next to nothing, as many as you want."])
 	else
-		local all = sv.copies
-		local graded = 0
-		for _, x in ipairs(all) do
-			if CP.Grade(x.rec) and x.rec.sl ~= false then
-				graded = graded + 1
-			end
-		end
+		local graded = sv.graded or 0
 		-- (1.14.0, after its first test: the cards of the cases, copies too)
-		local n = CuratorOctoFull.Length(all)
+		local n = sv.total or 0
 		if IU.CaseTotals then
 			local cn, cg = IU:CaseTotals()
 			n, graded = n + cn, graded + cg
 		end
+		-- (1.15.4: the cards of the souvenirs, copies too)
+		local sn, sg = IU:SouvTotals()
+		n, graded = n + sn, graded + sg
 		-- (1.14.2: the golden boosters with the boosters)
 		self:SetTitle(L["Inventory"], string.format(L["%s copies · %s boosters · %s displays"], ns.Num(n), ns.Num(ns.TotalPacks() + IU.GoldenCount()), ns.Num(displays)))
 		self:SetBar(graded, math.max(1, n), string.format(L["Appraised: %d / %d"], graded, n))
 	end
-	CuratorOctoFull.SetShown(page.sort, IU.filter ~= "cases" and IU.filter ~= "keys")
+	local itemPage = IU.filter == "cases" or IU.filter == "keys" or IU.filter == "packs"
+	CuratorOctoFull.SetShown(page.sort, not itemPage)
 	IU:PaintChips(page, sv.chips)
 	IU:PaintGems(f, sv.gems, true)
 	CuratorOctoFull.SetShown(page.only, IU.card ~= nil)
-	CuratorOctoFull.SetShown(page.album, IU.card == nil and IU.filter ~= "cases" and IU.filter ~= "keys")
-	local items = IU.filter == "cases" or IU.filter == "keys"
+	CuratorOctoFull.SetShown(page.album, IU.card == nil and not itemPage)
+	local items = itemPage
 	CuratorOctoFull.SetShown(page.dupes, not items and IU.card == nil)
 	if not items and IU.card == nil then
 		ns.CopiesUI.PaintChip(page.dupes, L["Duplicates only"], nil, IU.dupes and true or false)
@@ -2256,6 +2589,10 @@ function A:RefreshInventory()
 		ns.CopiesUI.PaintChip(page.only, string.format(L["Only: %s (all)"], C:Name(IU.card)), nil, true)
 	end
 	IU:PaintSell()
+	-- (1.15.1: the boosters, as items, UI/CaseInventory.lua)
+	if IU.filter == "packs" and IU.PaintPacksPage then
+		return IU:PaintPacksPage(page)
+	end
 	-- (1.14.0, after its first test: the cases, the keys: their own page, UI/CaseInventory.lua)
 	if IU.filter == "cases" or IU.filter == "keys" then
 		return IU:PaintCasesPage(page, IU.filter)
@@ -2369,6 +2706,7 @@ function IU:Remote(p)
 	local keep = { self.filter, self.sort, self.rarity, self.card, self.series, self.dupes, self.sell }
 	self.filter, self.sort, self.rarity, self.card, self.series, self.dupes, self.sell = p.filter or "all", p.sort or "new", p.rarity, nil, p.series,
 		p.dupes or nil, nil
+	-- (1.15.6 kept my souvenirs and their packages off the page another player sees; 28 November: on it again)
 	local ok, sv = pcall(self.Survey, self)
 	local displays = 0
 	if ok and type(sv) == "table" then
@@ -2389,6 +2727,12 @@ function IU:Remote(p)
 	if self.CaseTotals then
 		local cn, cg = self:CaseTotals()
 		copies, graded = copies + cn, graded + cg
+	end
+	-- (1.15.5: the cards of the souvenirs counted here too; 1.15.6: never shown to another player, nor counted; 28 November:
+	-- counted again)
+	if self.SouvTotals then
+		local sn, sg = self:SouvTotals()
+		copies, graded = copies + sn, graded + sg
 	end
 	local lines = sv.lines
 	local pages = math.max(1, math.ceil(CuratorOctoFull.Length(lines) / PER))
@@ -2462,7 +2806,7 @@ function A:RefreshTheirInventory(who)
 			IU.busyWake = true
 			ns.Delay(G.INV_BUSY + 0.1, function()
 				IU.busyWake = nil
-				if A.frame:IsShown() and IU:Who() == who and not (A.detail and A.detail:IsShown()) then
+				if A.frame:IsShown() and IU:Who() == who and not IU:Over() then
 					A:Refresh()
 				end
 			end, A)
@@ -2479,7 +2823,7 @@ end
 -- (their page came, or no answer: shown)
 ns.On("INVENTORY", function(name)
 	local who = IU:Who()
-	if who and A.frame and A.frame:IsShown() and ns.Guild.Fold(who) == ns.Guild.Fold(name) and not (A.detail and A.detail:IsShown()) then
+	if who and A.frame and A.frame:IsShown() and ns.Guild.Fold(who) == ns.Guild.Fold(name) and not IU:Over() then
 		A:Refresh()
 	end
 end)
@@ -2521,10 +2865,9 @@ function IU:Open(filter)
 			ok = true
 		end
 	end
-	-- (the boosters: not in the sale; the page of the boosters, under the bar)
-	if filter == "packs" then
-		self:Home()
-		return IU.ShowPage("boosters")
+	-- (the boosters: not in the sale; 1.15.1, as items, as the other filters)
+	if filter == "packs" and self.sell then
+		self:EndSell(true)
 	end
 	self:Forget()
 	self.card, self.filter, self.page, self.rarity = nil, ok and filter or "all", 1, nil
@@ -2579,7 +2922,7 @@ do
 	function A:TabClick(mode, ...)
 		if mode == "inventory" and not self.member then
 			if self.mode == "inventory" and IU.filter == "all" and not IU.card and not IU.rarity and (IU.page or 1) == 1 and not IU.sell
-				and not (self.detail and self.detail:IsShown()) then
+				and not IU:Over() then
 				return
 			end
 			IU:Home()
@@ -2593,8 +2936,11 @@ do
 	end
 end
 
+-- (1.15.0, his word: selling many copies froze the game: each copy that left painted the whole inventory again; now
+-- once, the next frame, however many went)
+local pending = false
 local function Changed()
-	if A.frame and A.frame:IsShown() and A.mode == "inventory" and not (A.detail and A.detail:IsShown()) then
+	if A.frame and A.frame:IsShown() and A.mode == "inventory" and not IU:Over() then
 		A:RequestRefresh()
 	end
 end
@@ -2602,8 +2948,20 @@ ns.On("COPIES_CHANGED", Changed)
 ns.On("DISPLAYS_CHANGED", Changed)
 -- (1.14.0, after its first test: a case found, opened, a key bought, a card of a case appraised or exchanged)
 ns.On("CASES_CHANGED", Changed)
+-- (1.15.1: a pallet of the cases bought, unpacked, Pallets.lua)
+ns.On("PALLETS_CHANGED", Changed)
+-- (1.15.1: a potion of experience bought, drunk, Gifts.lua: ns.Potions; its level reached)
+ns.On("POTIONS_CHANGED", Changed)
+ns.On("LEVEL_UP", Changed)
+-- (1.15.1, his words of November 20, 11 h 58: the rewards to choose, an item of Everything: one more, one chosen,
+-- Level.lua: LV:Offers)
+ns.On("OFFERS_CHANGED", Changed)
 -- (1.14.2: a golden booster given or opened, Golden.lua: in Everything)
 ns.On("GOLDEN_CHANGED", Changed)
+-- (1.15.3: a buff of the Winter Veil come in a gift, or used, Discovery.lua: V:Bag)
+ns.On("VEIL_BAG_CHANGED", Changed)
+-- (1.15.4: a souvenir package come in a gift, opened, Souvenirs.lua)
+ns.On("SOUVENIRS_CHANGED", Changed)
 
 -- (the reseller there, or gone: the way to the sale, or its end)
 ns.On("RESELLER", function(here)
@@ -2636,13 +2994,13 @@ function IU:Survey()
     -- Header code adds object/case counts: keep cached counts immutable.
     for k, v in pairs(value.chips) do chips[k] = v end
     for k, v in pairs(value.gems) do gems[k] = v end
-    return { lines = value.lines, copies = value.copies, chips = chips, gems = gems, taken = value.taken }
+    return { lines = value.lines, copies = value.copies, chips = chips, gems = gems, taken = value.taken, total = value.total, graded = value.graded }
 end
 for _, event in ipairs({ "LOADED", "CHANGED", "COPIES_CHANGED", "CASES_CHANGED", "DISPLAYS_CHANGED",
     "GOLDEN_CHANGED", "TRADES_CHANGED", "LIVE_TRADE_CHANGED", "SHOWCASE_CHANGED", "TALENTS_CHANGED",
     "MAIN_CHANGED", "FOREVER_RESET", "COPY_CERTIFIED", "COPY_RESTORED", "COPY_RESTORING",
     "CASE_RESTORED", "CASE_RESTORING", "CARD_APPRAISED", "CARD_PURIFIED", "CARD_SEALED",
-    "BANK_CHANGED", "ENCHANTER_CHANGED", "MASTER_CHANGED", "CHEST_CHANGED" }) do
+    "BANK_CHANGED", "ENCHANTER_CHANGED", "MASTER_CHANGED", "CHEST_CHANGED", "PALLETS_CHANGED", "SOUVENIRS_CHANGED", "VEIL_BAG_CHANGED", "VEIL_CHANGED", "GIFT_BUFF_CHANGED", "POTIONS_CHANGED" }) do
     ns.On(event, function() IU:InvalidateSurvey() end)
 end
 -- Direct grants/removals invalidate even before their caller fires CHANGED.

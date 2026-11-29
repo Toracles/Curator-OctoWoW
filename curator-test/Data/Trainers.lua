@@ -116,3 +116,102 @@ ns.MAGE_MASTER_NAMES = {
 	[7311] = { "Uthel'nay", ruRU = "Утель'най", koKR = "우텔나이", zhCN = "尤塞尔奈", zhTW = "尤塞爾奈" },
 	[7312] = { "Dink", ruRU = "Динк", koKR = "딩크", zhCN = "丁克", zhTW = "丁克" },
 }
+
+-- (1.15.1, his words of November 18: « le maitre des voleurs vend les caisses de paladin à 100 000 rubis ») The masters of
+-- the rogues who sell cases (Cases.lua: CS:MasterSells; UI/Gossip.lua: the role "rogue"), from QuestieDB (Forever): the
+-- rogue trainers. [npc] = its faction (A, H; AH: both).
+ns.ROGUE_MASTERS = {
+	[915] = "A", -- Jorik Kerridan
+	[916] = "A", -- Solm Hargrin
+	[917] = "A", -- Keryn Sylvius
+	[918] = "A", -- Osborne the Night Man
+	[1234] = "A", -- Hogral Bakkan
+	[1411] = "AH", -- Ian Strom
+	[2122] = "H", -- David Trias
+	[2130] = "H", -- Marion Call
+	[3155] = "H", -- Rwag
+	[3170] = "H", -- Kaplak
+	[3327] = "H", -- Gest
+	[3328] = "H", -- Ormok
+	[3401] = "H", -- Shenthul
+	[3594] = "A", -- Frahun Shadewhisper
+	[3599] = "A", -- Jannok Breezesong
+	[4163] = "A", -- Syurna
+	[4214] = "A", -- Erion Shadewhisper
+	[4215] = "A", -- Anishar
+	[4582] = "H", -- Carolyn Ward
+	[4583] = "H", -- Miles Dexter
+	[4584] = "H", -- Gregory Charles
+	[5165] = "A", -- Hulfdan Blackbeard
+	[5166] = "A", -- Ormyr Flinteye
+	[5167] = "A", -- Fenthwick
+	[13283] = "A", -- Lord Tony Romano
+}
+
+-- (1.15.1, his words of November 20: « quand quelqu'un va voir un maitre des shaman, il faudrait un truc genre "Je ne
+-- trouve plus de Forgé par la Foudre, pourquoi?" et la il raconte qu'il y a des choses bizarre avec les élémentaires »;
+-- 3 h 02: « sur forever y'a des shaman ») Those who tell why the thunderforged cards come no more (UI/Gossip.lua: the
+-- role "storm"): the shaman trainers, from QuestieDB (Forever): those of its base, and those of its generated part
+-- (src/corrections/Forever/generated, November 20: the shamans of the Alliance in Dun Morogh and Ironforge, those of
+-- Zephras Isle). [npc] = its faction (A, H; AH: both, or not in the data).
+ns.STORM_MASTERS = {
+	[986] = "H", -- Haromm
+	[3030] = "H", -- Siln Skychaser
+	[3031] = "H", -- Tigor Skychaser
+	[3032] = "H", -- Beram Skychaser
+	[3062] = "H", -- Meela Dawnstrider
+	[3066] = "H", -- Narm Skychaser
+	[3157] = "H", -- Shikrik
+	[3173] = "H", -- Swart
+	[3344] = "H", -- Kardris Dreamseeker
+	[3403] = "H", -- Sian'tsu
+	[13417] = "H", -- Sagorne Creststrider
+	[251374] = "H", -- Windshaper Boro
+	[252382] = "H", -- Sessaria Skystride
+	[254082] = "H", -- Aarnor Galestrike
+	[257446] = "A", -- Teo Hammerstorm
+	[258088] = "AH", -- Irna Kindlevein
+	[258098] = "A", -- Eldrun Stormbreaker
+	[258113] = "A", -- Ingrid Dunwald
+	[262558] = "H", -- Palah Thunderhoof
+	[270263] = "AH", -- Farseer Maret Firetend
+}
+
+-- (1.15.1, his words of November 20, 1 h 54: « je veux que le maitre des alchimistes vendent des potions (qui sera dans
+-- l'inventaire et avec clique droit l'utiliser) ») The masters of the alchemists who sell the potions of experience
+-- (Gifts.lua: ns.Potions; UI/Gossip.lua: the role "alchemist"; UI/Merchant.lua: their window of a merchant), from
+-- QuestieDB (Forever): the alchemy trainers, those of its base and those of its generated part (November 20: Alterac
+-- Mountains, Zephras Isle). [npc] = its faction (A, H; AH: both, or not in the data).
+ns.ALCHEMY_MASTERS = {
+	[1215] = "A", -- Alchemist Mallory
+	[1246] = "A", -- Vosur Brakthel
+	[1386] = "H", -- Rogvar
+	[1470] = "A", -- Ghak Healtouch
+	[2132] = "H", -- Carolai Anise
+	[2391] = "H", -- Serge Hinott
+	[2837] = "AH", -- Jaxin Chong
+	[3009] = "H", -- Bena Winterhoof
+	[3184] = "H", -- Miao'zan
+	[3347] = "H", -- Yelmak
+	[3603] = "A", -- Cyndra Kindwhisper
+	[3964] = "A", -- Kylanna
+	[4160] = "A", -- Ainethil
+	[4609] = "H", -- Doctor Marsh
+	[4611] = "H", -- Doctor Herbert Halsey
+	[4900] = "A", -- Alchemist Narett
+	[5177] = "A", -- Tally Berryfizz
+	[5499] = "A", -- Lilyssia Nightbreeze
+	[5500] = "A", -- Tel'Athir
+	[7948] = "A", -- Kylanna Windwhisper
+	[11041] = "A", -- Milla Fairancora
+	[11042] = "A", -- Sylvanna Forestmoon
+	[11044] = "H", -- Doctor Martin Felben
+	[11046] = "H", -- Whuut
+	[11047] = "H", -- Kray
+	[246795] = "A", -- Linzy Blackbolt
+	[247215] = "AH", -- Alfred the Alchemist
+	[253004] = "A", -- Iaadaria Bitterwind
+	[257005] = "AH", -- Valiena Swiftgale
+	[257019] = "AH", -- Nyassa Swiftdraught
+	[275322] = "A", -- Patricia Egan
+}

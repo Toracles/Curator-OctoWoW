@@ -53,6 +53,14 @@ ns.INNKEEPERS = {
 	[11118] = { "K", "N", 1452, 61.36, 38.83 }, -- Innkeeper Vizzie (Winterspring)
 	[254089] = { "Z", "N", 2521, 43.05, 43.3 }, -- Coriella Calmbreeze (Zephras Isle)
 	[255940] = { "Z", "N", 2521, 62.18, 72.7 }, -- Donaal Downbreeze (Zephras Isle)
+	-- (1.15.0) those of the lands of Forever after Zephras Isle (their albums: Data/Zephras.lua)
+	[257595] = { "EK", "A", 2548, 62.9, 82.47 }, -- Barracks Master Harlan (Riverglades)
+	[256675] = { "EK", "H", 2548, 58.6, 45.5 }, -- Innkeeper Toka (Riverglades)
+	[255894] = { "EK", "N", 2548, 78.77, 53.98 }, -- Innkeeper Zizplink (Riverglades)
+	[258380] = { "K", "A", 2482, 15.4, 51.16 }, -- Caitir Flinthew (Mount Hyjal)
+	[244512] = { "K", "H", 2482, 12.93, 52.85 }, -- Ortak Lomgok (Mount Hyjal)
+	[243815] = { "K", "N", 2482, 70.87, 51.55 }, -- Sebelia (Mount Hyjal)
+	[252691] = { "K", "N", 2652, 44.09, 72.45 }, -- Adarien (Shen'dralas)
 }
 ns.BATTLEMASTERS = {
 	[857] = { "EK", "A", 1455, 69.92, 88.95, "ab" }, -- Donal Osgood (Ironforge)

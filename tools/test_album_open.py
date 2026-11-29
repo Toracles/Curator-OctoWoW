@@ -52,6 +52,7 @@ assert(a.frame:IsShown())
 a:ToggleFromMinimap()
 a:ResumeBuild()
 SlashCmdList.CURATOR("quests")
+stepFrames(1) -- Official commands run on the next frame since upstream 1.15.
 assert(not a.buildJob and a.frame:IsShown() and a.mode == "quests")
 assert(not a.buildNotice:IsShown())
 ''',

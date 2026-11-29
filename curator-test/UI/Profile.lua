@@ -1,4 +1,5 @@
 local octoConstants = {}
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 local L = setmetatable({}, { __index = function(_, k) return ns.L[k] end })
 octoConstants.MEDIA = ns.MEDIA
@@ -291,7 +292,7 @@ local function NewStand(st, i)
 		GameTooltip:Hide()
 	end)
 	CuratorOctoFull.SetScript(c, "OnClick", function(self)
-		A:ProfileCardClick(self.shown, self.finish, self.pattern)
+		A:ProfileCardClick(self.shown, self.finish, self.pattern, self)
 	end)
 	return c
 end
@@ -312,7 +313,7 @@ local function NewPull(parent, w, level)
 		GameTooltip:Hide()
 	end)
 	CuratorOctoFull.SetScript(card, "OnClick", function()
-		A:ProfileCardClick(r.shown, r.finish, r.card.pattern)
+		A:ProfileCardClick(r.shown, r.finish, r.card.pattern, r.card)
 	end)
 	r.card = card
 	r.howText = S.Text(r, "GameFontHighlightSmall")
@@ -1542,7 +1543,9 @@ function A:ClaimTrack(levels)
 	local f = self.frame
 	if (rubies or 0) > 0 and f.wallet and f.wallet:IsVisible() and tr.nodes[done[1]] then
 		ns.Delay(0.1, function()
-			Hud.Fly(ns.Rubies.ICON, tr.nodes[done[1]].icon, f.wallet.gem, 24, 0.55, nil, ns.RubiesUI.GLOW)
+			-- (1.15.1: to the ruby of their highest part, as the purse shows it)
+			local icon, to, glow = ns.RubiesUI.FlyTo(f, rubies)
+			Hud.Fly(icon, tr.nodes[done[1]].icon, to, 24, 0.55, nil, glow)
 		end, octoConstants.ANIM)
 	end
 	if CuratorOctoFull.Length(LV:Unclaimed()) == 0 and LV:OfferCount() == 0 then
@@ -1766,14 +1769,20 @@ function A:ProfileRowEnter(r)
 end
 
 -- A click on one: in the chat (shift), else the card big (mine: its page in my album, with the
--- showcase; another player's: on its own).
-function A:ProfileCardClick(card, finish, pattern)
+-- showcase; another player's: on its own). (1.15.0, his word of November 10: another player's, inspected as their page
+-- shows it, whose said: UI/Inspect.lua, ns.Viewer; shown: the card that shows it.)
+function A:ProfileCardClick(card, finish, pattern, shown)
 	if not card then
 		return
 	end
 	if ns.Links:Modified() then
 		-- (1.14.3: mine, the copy my showcase shows, its very card: UI/Links.lua)
 		ns.Links:Insert(card, finish, pattern, nil, not self.member and ns.CopiesUI and ns.CopiesUI:Default(card, finish) or nil)
+		return
+	end
+	if self.member and ns.Viewer and shown and shown.card == card then
+		GameTooltip:Hide()
+		ns.Viewer:OpenFrom(shown, { owner = ns.Guild:Short(self.member) })
 		return
 	end
 	local e = not self.member and C:Entry(card)

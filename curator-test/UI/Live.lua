@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 local L = setmetatable({}, { __index = function(_, k) return ns.L[k] end })
 local MEDIA = ns.MEDIA
@@ -222,6 +223,11 @@ function V:Free()
 	if InCombatLockdown and InCombatLockdown() then
 		return false
 	end
+	-- (1.15.3: as the pop-ups of Curator, never over a dialog or a window of the game, UI/Toast.lua: T:Blocked)
+	local T = ns.Toast
+	if T and T.Blocked and T:Blocked() then
+		return false
+	end
 	local scene = _G.CuratorBoosterScene
 	if (scene and scene:IsShown()) or (ns.Cinematic and ns.Cinematic:IsPlaying()) then
 		return false
@@ -339,8 +345,10 @@ function V:Play(e)
 		box:SetPoint("CENTER", f, "TOPLEFT", 48, -50)
 		box:Show()
 		box:SetIdle(true)
-		self.top, self.first = math.max(1, math.min(5, tonumber(e.rec.r) or 1)), 1
-		self.step, self.color = 1, RankOf(1).color
+		-- (1.16.0: from the lowest rank of its case, the industrial one, 0, of a case that has it)
+		local low = (ns.Cases and ns.Cases.LowOf) and ns.Cases.LowOf(e.rec.c) or 1
+		self.top, self.first = math.max(low, math.min(5, tonumber(e.rec.r) or 1)), low
+		self.step, self.color = low, RankOf(low).color
 		self.run = busy and CASE_BUSY or CASE_RUN
 		self.revealAt = self.run
 		Fit(f.label, string.format(L["%s is opening a case..."], who), f.textW + 8, 12, 8)
@@ -423,12 +431,15 @@ end
 -- (1.14.2) What came out of the case: its lid springs open, its light pours out, the case goes and its card comes in its
 -- place; the sound of its rank, as the window of the cases plays it (the first ones).
 local CASE_SOUNDS = { { "reveal", 3 }, { "reveal", 4 }, { "reveal", 5 }, { "reveal", 6, "impact", 5 }, { "gong", nil, "impact", 6 } }
+-- (the patch list, bug 1: ticket #145 of Exl, a weapon Industrial of a neighbour, rank 0, had no sound here: an error of
+-- Lua) its sound as the window of the cases plays it (UI/Crate.lua)
+CASE_SOUNDS[0] = { "reveal", 2 }
 function V:RevealCase()
 	local f = self.frame
 	local e = self.cur
 	local v = e.rec
 	local CR, CM = ns.CrateUI, ns.CaseCards
-	local tier = math.max(1, math.min(5, tonumber(v.r) or 1))
+	local tier = math.max(0, math.min(5, tonumber(v.r) or 1))
 	local rank = RankOf(tier)
 	self.state, self.clock = "shown", 0
 	self.color = rank.color
@@ -463,8 +474,9 @@ function V:RevealCase()
 	Fit(f.name, CM.Name(v), f.textW, 14, 10)
 	local ink = rank.text or col
 	f.name:SetTextColor(ink[1], ink[2], ink[3])
-	local fin = v.f and CR and CR.FINISH_NAME and CR.FINISH_NAME[v.f]
-	local line = L[rank.label] .. (fin and (" · " .. L[fin]) or "") .. "  ·  " .. L[(def and (def.short or def.title)) or "Case"]
+	-- (1.15.0: frosted by Jaina, its share, first)
+	local fin = CR and CR.FinishWords and CR:FinishWords(v.f, ns.Cases.Frost and ns.Cases.Frost(v), false, " · ")
+	local line = L[rank.label] .. (fin and (" · " .. fin) or "") .. "  ·  " .. L[(def and (def.short or def.title)) or "Case"]
 	Fit(f.line, line, f.textW, 10, 8.5)
 	f.line:SetTextColor(0.8, 0.8, 0.8)
 	f.flash:SetAlpha(1)
@@ -474,7 +486,7 @@ function V:RevealCase()
 		f.rays:SetAlpha(0.8 - 0.5 * raw)
 	end, nil, Ease.linear, self, 0.35)
 	lastSound = GetTime()
-	local snd = CASE_SOUNDS[tier]
+	local snd = CASE_SOUNDS[tier] or CASE_SOUNDS[1]
 	local S_ = ns.SND
 	ns.Play(snd[2] and S_[snd[1]][snd[2]] or S_[snd[1]])
 	if snd[3] then
@@ -580,8 +592,8 @@ function V:Step(elapsed)
 	if self.state == "wait" and e and e.case then
 		-- (1.14.2) the case: its light climbs a rank at a time toward the end of its run, a jolt at each; its card then
 		local k = self.run / CASE_RUN
-		local step = 1
-		for r = 2, self.top do
+		local step = self.first or 1
+		for r = step + 1, self.top do
 			if self.clock >= (CASE_RUN - CASE_LAST - CASE_STEP * (self.top - r)) * k then
 				step = r
 			end
@@ -705,8 +717,13 @@ function V:Place()
 	local x, y = self:AlertsAt()
 	local T = ns.Toast
 	if T and T.frame then
-		T.frame:ClearAllPoints()
-		T.frame:SetPoint("TOP", UIParent, "TOP", x, y)
+		-- (1.15.3: at their size, the options, UI/Toast.lua: T:Place)
+		if T.Place then
+			T:Place()
+		else
+			T.frame:ClearAllPoints()
+			T.frame:SetPoint("TOP", UIParent, "TOP", x, y)
+		end
 	end
 	if self.frame then
 		self.frame:ClearAllPoints()
@@ -715,6 +732,36 @@ function V:Place()
 	if self.mover then
 		self.mover:ClearAllPoints()
 		self.mover:SetPoint("TOP", UIParent, "TOP", x, y)
+		self:PlaceControls()
+	end
+end
+
+-- (the patch list, bug 18, ticket #162: the alerts dragged to the bottom of the screen, Done and Reset under their frame
+-- went out of it) The help and the buttons of the frame that moves them: under it, or above it when the bottom of the
+-- screen leaves them no room.
+function V:PlaceControls()
+	local m = self.mover
+	if not (m and m.hint and m.done and m.reset) then
+		return
+	end
+	local bottom = m:GetBottom()
+	local need = 6 + (CuratorOctoFull.GetStringHeight(m.hint) or 14) + 6 + 24 + 4
+	local above = bottom ~= nil and bottom < need
+	if m.above == above then
+		return
+	end
+	m.above = above
+	m.hint:ClearAllPoints()
+	m.done:ClearAllPoints()
+	m.reset:ClearAllPoints()
+	if above then
+		m.hint:SetPoint("BOTTOM", m, "TOP", 0, 6)
+		m.done:SetPoint("BOTTOMRIGHT", m.hint, "TOP", -4, 6)
+		m.reset:SetPoint("BOTTOMLEFT", m.hint, "TOP", 4, 6)
+	else
+		m.hint:SetPoint("TOP", m, "BOTTOM", 0, -6)
+		m.done:SetPoint("TOPRIGHT", m.hint, "BOTTOM", -4, -6)
+		m.reset:SetPoint("TOPLEFT", m.hint, "BOTTOM", 4, -6)
 	end
 end
 
@@ -779,8 +826,13 @@ function V:Mover()
 		m:RegisterForDrag("LeftButton")
 		CuratorOctoFull.SetScript(m, "OnDragStart", function(self)
 			self:StartMoving()
+			-- (bug 18: its help and its buttons follow it, above it near the bottom of the screen)
+			CuratorOctoFull.SetScript(self, "OnUpdate", function()
+				V:PlaceControls()
+			end)
 		end)
 		CuratorOctoFull.SetScript(m, "OnDragStop", function(self)
+			CuratorOctoFull.SetScript(self, "OnUpdate", nil)
 			self:StopMovingOrSizing()
 			if self.SetUserPlaced then
 				self:SetUserPlaced(false)
@@ -801,7 +853,8 @@ function V:Mover()
 		ns.SetFont(m.hint, 12, "OUTLINE")
 		m.hint:SetPoint("TOP", m, "BOTTOM", 0, -6)
 		m.hint:SetTextColor(1, 1, 1)
-		m.hint:SetText(L["Drag to move them, then Done."])
+		-- (bug 18: a right click on the frame closes it too, said)
+		m.hint:SetText(L["Drag to move them, then Done (or a right click on them)."])
 		m.done = S.Button(m, L["Done"], 110, 24)
 		m.done:SetPoint("TOPRIGHT", m.hint, "BOTTOM", -4, -6)
 		CuratorOctoFull.SetScript(m.done, "OnClick", function()
@@ -819,6 +872,7 @@ function V:Mover()
 	self:Place()
 	m:Show()
 	m:Raise()
+	self:PlaceControls()
 end
 
 ns.On("GUILD_OPEN", function(sender, s, best, finish, star, starFinish)

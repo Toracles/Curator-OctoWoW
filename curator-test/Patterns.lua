@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 
 -- (1.14.0, his idea: "pimenter les Titanforged") The pattern of a titanforged copy, as the patterns of the skins of CS2:
@@ -129,6 +130,22 @@ function P.Number(n)
 		return nil
 	end
 	return n
+end
+
+-- (1.15.0, his word of November 12: « choisir le type de titanforged » in a gift code, Gifts.lua) The family of a number
+-- (1 to 12, P.LOOKS: the numbers go round them), and a number of a family, drawn (nil: not a family).
+function P.Family(n)
+	n = P.Number(n)
+	return n and CuratorOctoFull.Mod((n - 1) , CuratorOctoFull.Length(P.LOOKS)) + 1 or nil
+end
+
+function P.DrawInFamily(k)
+	local count = CuratorOctoFull.Length(P.LOOKS)
+	k = tonumber(k)
+	if not (k and k == math.floor(k) and k >= 1 and k <= count) then
+		return nil
+	end
+	return k + count * math.random(0, math.floor((P.MAX - k) / count))
 end
 
 -- (a number from 0 to 1 of a pattern and a salt: the same each time)

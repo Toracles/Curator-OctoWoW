@@ -1,4 +1,5 @@
 local octoConstants = {}
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 local L = setmetatable({}, { __index = function(_, k) return ns.L[k] end })
 octoConstants.MEDIA = ns.MEDIA
@@ -19,6 +20,8 @@ octoConstants.SET_X = 52 / 366
 -- left), clear of the number (a long one: smaller)
 octoConstants.PATTERN_X = 70 / 366
 octoConstants.GEM_Y, octoConstants.GEM_S = 486 / 512, 34 / 366
+-- (1.15.4) a souvenir: the date of its live on its ribbon (SouvRibbon: the top right of the window)
+octoConstants.SOUV_X, octoConstants.SOUV_Y = 285 / 366, 84 / 512
 octoConstants.COUNT_Y = 300 / 512                 -- just above the ribbon
 -- (1.12.0) the skull on the crest of a mythic card of Hallow's End: its size (a share of the width of the card) and
 -- the height of its middle; its spikes (width, height, middle); the pumpkin of the game in the medallion of the crest
@@ -1108,6 +1111,19 @@ function ns.NewCard(parent, size)
 	CuratorOctoFull.SetSize(o.edition, W * (small and octoConstants.PLATE_W_S or octoConstants.PLATE_W), H * (small and octoConstants.PLATE_H_S or octoConstants.PLATE_H))
 	o.edition:SetPoint("CENTER", c, "TOP", px, -H * octoConstants.NUM_Y)
 	o.edition:Hide()
+	-- (1.15.4) a card of a souvenir package (Souvenirs.lua): its gold ribbon SOUVENIR, over the frame, the date of its live
+	-- under the word (Card:PaintSouvenir)
+	o.souvRibbon = o:CreateTexture(nil, "ARTWORK", nil, 2)
+	o.souvRibbon:SetAllPoints()
+	o.souvRibbon:SetTexture(octoConstants.MEDIA .. "SouvRibbon" .. sfx)
+	o.souvRibbon:SetTexCoord(0, octoConstants.TEX_R, 0, 1)
+	o.souvRibbon:Hide()
+	o.souvDate = o:CreateFontString(nil, "OVERLAY")
+	ns.SetFont(o.souvDate, math.max(5.5, 9.5 * fs))
+	o.souvDate:SetPoint("CENTER", c, "TOPLEFT", W * octoConstants.SOUV_X, -H * octoConstants.SOUV_Y)
+	o.souvDate:SetTextColor(0.23, 0.13, 0.02)
+	o.souvDate:SetShadowOffset(0, 0)
+	o.souvDate:Hide()
 	o.edName = o:CreateFontString(nil, "OVERLAY")
 	ns.SetFont(o.edName, math.max(6.5, 7.5 * fs))
 	o.edName:SetPoint("CENTER", c, "TOP", 0, -H * octoConstants.NUM_Y + H * 0.0135)
@@ -1407,6 +1423,10 @@ end
 -------------------------------------------------------------------------------
 
 local function LevelShort(card)
+	-- (1.15.4: the card of the streamer, a picture, his level of his own)
+	if card.showLevel then
+		return tostring(card.showLevel)
+	end
 	-- (1.13.0: a participant of the Hardcup Saison 3, a picture: no level)
 	if card.art and card.art.fill then
 		return ""
@@ -1512,6 +1532,8 @@ function Card:SetCard(card, opts)
 	CuratorOctoFull.SetShown(o.dim, not owned)
 	-- (1.12.0, later) a card of an album of an event, a limited edition: its plate (the year of the edition)
 	self:PaintEdition(card, missing)
+	-- (1.15.4) a card of a souvenir package: its grade, its ribbon and its date, the medal and the mark of the streamer
+	self:PaintSouvenir(opts.souvenir, missing)
 	-- (1.8.0) a card signed for the collector by its innkeeper (opts.signed)
 	local sign = owned and opts.signed and ns.Inns and ns.Inns:Signature(card.npc) or nil
 	if sign then
@@ -1530,12 +1552,18 @@ function Card:SetCard(card, opts)
 		local aw, ah = self.W * octoConstants.ART_W, self.H * octoConstants.ART_H
 		pic:SetTexture(card.art.file)
 		local ratio = aw / ah
-		if ratio >= 1 then
-			local v = 1 / ratio
+		-- (1.15.4, his word of November 24: « les illustrations sont écrasé! ») a picture of another shape than a square (the
+		-- picture of a card of a case on a card of the souvenirs, Souvenirs.lua: art.aspect, its width over its height),
+		-- its shape kept: cut as the tiles of its case cut it (art.cut), else its middle, a little more of its top
+		local pa = card.art.aspect or 1
+		if card.art.cut then
+			pic:SetTexCoord(card.art.cut(aw, ah))
+		elseif ratio >= pa then
+			local v = pa / ratio
 			local top = (1 - v) * 0.35
 			pic:SetTexCoord(0, 1, top, top + v)
 		else
-			local u = ratio
+			local u = ratio / pa
 			pic:SetTexCoord((1 - u) / 2, (1 + u) / 2, 0, 1)
 		end
 		pic:ClearAllPoints()
@@ -1814,9 +1842,21 @@ function Card:SetFinish()
 	end
 	-- (1.11.0) a titanforged card wears the frame of the titans, of the colour of its rarity; its creature stands
 	-- over a foil of its own, in the light of the prism (1.14.0: the contraband, its own: Frame7, TitanFrame7)
+	-- (1.15.4) a souvenir (Card:PaintSouvenir): its own frame, black lacquer and gold, the line of its grade round its
+	-- window (SouvFrame); the foil and the dust over it toned down (Card:Holo), its gold its own (no metal of a pattern)
+	local sv = (self.opts or {}).souvenir
+	local souv = self.card ~= nil and type(sv) == "table" and tonumber(sv.g) ~= nil
+	sh.souv = souv or nil
 	if self.card then
 		local frame = (hallow and "HallowFrame") or ((look == "titan") and "TitanFrame") or "Frame"
-		self.over.border:SetTexture(octoConstants.MEDIA .. frame .. ((self.card.smuggle and not hallow) and 7 or self.card.rarity) .. self.sfx)
+		if souv then
+			-- (28 November, his words: « La carte hudson il faut qu'elle soit EXCEPTIONNELLEMENT BEAU ET UNIQUE »: the new card
+			-- of the streamer, his own frame, SouvHudsonFrame; the others, the frame of the titans in the colour of their grade)
+			local tex = (self.card.secret and "SouvHudsonFrame") or ("SouvFrame" .. math.max(1, math.min(6, math.floor(tonumber(sv.g)))))
+			self.over.border:SetTexture(octoConstants.MEDIA .. tex .. self.sfx)
+		else
+			self.over.border:SetTexture(octoConstants.MEDIA .. frame .. ((self.card.smuggle and not hallow) and 7 or self.card.rarity) .. self.sfx)
+		end
 	end
 	self:SetCrest()
 	self:TitanWindow(look == "titan")
@@ -1824,8 +1864,9 @@ function Card:SetFinish()
 	local pat = (look == "titan" and ns.Patterns and ns.Patterns:Look((self.opts or {}).pattern)) or nil
 	if pat or self.pat then
 		self.pat = pat
-		-- (the metal: on the frame of the titans only, not on the one of Hallow's End nor on the iron of the contraband)
-		self:PaintPattern(pat, not hallow and not (self.card and self.card.smuggle))
+		-- (the metal: on the frame of the titans only, not on the one of Hallow's End nor on the iron of the contraband,
+		-- nor on the gold of a souvenir)
+		self:PaintPattern(pat, not hallow and not (self.card and self.card.smuggle) and not souv)
 	end
 	if self.facing == "back" or not sh.kind then
 		sh:Hide()
@@ -2286,6 +2327,39 @@ end
 
 -- (1.12.0, later) The plate of a limited edition: on the cards of an album of an event (its year: the series', or
 -- that of Hallow's End), dim on a card not found yet.
+-- (1.15.4, his words of November 23: « chaque carte sera notée "Souvenir" avec la date du stream », « je veux un truc
+-- comme pour les boosters ») A card of a souvenir package (sv: { g its grade, d the day of its live }; Souvenirs.lua): the
+-- frame of the titans in the enamel of its grade (Card:SetFinish: SouvFrame), the word of its grade in its colour where
+-- the rarity is written, its gold ribbon SOUVENIR and the date of its live under the word, the gold medal of the
+-- streamer in the place of the gem, the mark of the souvenirs in the place of the mark of its album. Nil: none of it.
+function Card:PaintSouvenir(sv, missing)
+	local o = self.over
+	local on = type(sv) == "table" and tonumber(sv.g) ~= nil
+	CuratorOctoFull.SetShown(o.souvRibbon, on)
+	CuratorOctoFull.SetShown(o.souvDate, on)
+	if not on then
+		return
+	end
+	local SV = ns.Souvenirs
+	local g = math.max(1, math.min(6, math.floor(tonumber(sv.g))))
+	local col = SV and SV.GradeColor(g) or { 1, 1, 1 }
+	o.rar:SetText(SV and SV.GradeName(g) or "")
+	if missing then
+		o.rar:SetTextColor(0.16, 0.16, 0.16)
+	else
+		-- (its colour a little darker on the parchment, as the words of the rarities)
+		o.rar:SetTextColor(col[1] * 0.78, col[2] * 0.78, col[3] * 0.78)
+	end
+	o.souvDate:SetText(SV and tonumber(sv.d) and SV.DateText(sv.d) or "")
+	-- (November 24, his word: « unique et démarquable des autres cartes d'album (mais sans trop en faire) »: its frame of
+	-- black lacquer and gold, as its case, the line of its grade round its window, SouvFrame; its name in gold)
+	if not missing then
+		o.name:SetTextColor(1, 0.84, 0.42)
+	end
+	o.gem:SetTexture(octoConstants.MEDIA .. "SouvMedal")
+	o.set:SetTexture(octoConstants.MEDIA .. "SetSouvenir")
+end
+
 function Card:PaintEdition(card, missing)
 	local o = self.over
 	local s = card and card.series
@@ -2469,6 +2543,15 @@ end
 -- behind the creature; the creature in the light of the prism, stars and motes of light over it.
 octoConstants.TAU = math.pi * 2
 octoConstants.WINDOW = 1.9        -- (how bright the foil of the window is, beside the foil of the frame)
+-- (1.15.4, 24 November, his wish: the cards of the souvenirs « unique et démarquable des autres cartes d'album (mais
+-- sans trop en faire) ») a souvenir: the foil and the dust over its frame toned down, its black lacquer seen under
+-- them (its window as the one of any titanforged card)
+octoConstants.SOUV_FOIL, octoConstants.SOUV_DUST = 0.3, 0.55
+-- (28 November, his words: « La carte hudson il faut qu'elle soit EXCEPTIONNELLEMENT BEAU ET UNIQUE »: the new card of the
+-- streamer, Souvenirs.lua: SV:CardOf, card.secret: his foil bright, in crimson and gold; his stars gold, more of them; the
+-- light along his edge a gold that breathes; the light behind him gold and crimson)
+octoConstants.SECRET_FOIL, octoConstants.SECRET_DUST = 0.85, 1.05
+octoConstants.SECRET_TINT = { { 1, 0.78, 0.36 }, { 1, 0.34, 0.38 }, { 1, 0.93, 0.64 } }
 
 -- A colour of the rainbow (hue from 0 to 1).
 local function Rainbow(h)
@@ -2531,7 +2614,8 @@ function Card:Holo(sh, t)
 		w[i] = (sharp == 2) and c * c or c ^ sharp
 		sum = sum + w[i]
 	end
-	local strength = (1.15 + 0.5 * lean + boost) * (pat and pat.power or 1)
+	local secret = sh.souv and self.card ~= nil and self.card.secret == true
+	local strength = (1.15 + 0.5 * lean + boost) * (pat and pat.power or 1) * (sh.souv and (secret and octoConstants.SECRET_FOIL or octoConstants.SOUV_FOIL) or 1)
 	-- (1.14.0, his idea) a pattern of colours of its own: each light of the foil, without its colours, in the colour of the pattern
 	-- at its place in the round
 	local tint = pat and pat.tint and ns.Patterns.Color
@@ -2539,6 +2623,11 @@ function Card:Holo(sh, t)
 		f:SetAlpha(math.min(1, strength * w[i] / sum))
 		if tint then
 			f:SetVertexColor(tint(pat, phi / octoConstants.TAU + (i - 1) / 3))
+		elseif secret then
+			local c = octoConstants.SECRET_TINT[i]
+			f:SetVertexColor(c[1], c[2], c[3])
+		elseif sh.secretTint then
+			f:SetVertexColor(1, 1, 1)
 		end
 	end
 	-- the light along its edge: gold, through the colours (a pattern: through its own)
@@ -2548,15 +2637,24 @@ function Card:Holo(sh, t)
 	else
 		r, g, b = Rainbow(phi / octoConstants.TAU)
 	end
-	sh.rim:SetVertexColor(0.62 + 0.38 * r, 0.52 + 0.4 * g, 0.3 + 0.5 * b)
+	if secret then
+		local p = 0.5 + 0.5 * math.sin(t * 2.2 + ph * 3)
+		sh.rim:SetVertexColor(1, 0.6 + 0.32 * p, 0.24 + 0.22 * p)
+	else
+		sh.rim:SetVertexColor(0.62 + 0.38 * r, 0.52 + 0.4 * g, 0.3 + 0.5 * b)
+	end
 	-- the dust: two veils, each its own part of the stars, that glitter in turn
 	local dust, dustSpeed = pat and pat.dust or 1, pat and pat.dustSpeed or 1
 	for i, d in ipairs(sh.glitter) do
 		local pulse = 0.5 + 0.5 * math.sin(t * (1.7 + 0.4 * i) * dustSpeed + ph * 5 + i * math.pi)
-		d:SetAlpha(math.min(1, (0.2 + 0.7 * pulse * pulse) * (0.75 + 0.25 * lean) * dust))
-		-- (a pattern of colours of its own: its stars in them)
+		d:SetAlpha(math.min(1, (0.2 + 0.7 * pulse * pulse) * (0.75 + 0.25 * lean) * dust * (sh.souv and (secret and octoConstants.SECRET_DUST or octoConstants.SOUV_DUST) or 1)))
+		-- (a pattern of colours of its own: its stars in them; the new card of the streamer, gold)
 		if tint then
 			d:SetVertexColor(tint(pat, phi / octoConstants.TAU + 0.5 + i * 0.25))
+		elseif secret then
+			d:SetVertexColor(1, 0.86, 0.5)
+		elseif sh.secretTint then
+			d:SetVertexColor(1, 1, 1)
 		end
 	end
 	-- its window: the foil under the creature, by the same weights; behind the creature, the light of the prism
@@ -2576,8 +2674,16 @@ function Card:Holo(sh, t)
 		art.glory:SetAlpha(math.min(1, (0.34 + 0.06 * breath + 0.5 * boost) * ga))
 		CuratorOctoFull.SetRotation(art.glory2, t * (pat and pat.gs2 or -0.17) + ph * 5)
 		art.glory2:SetAlpha(math.min(1, (0.24 - 0.05 * breath + 0.4 * boost) * ga))
+		if secret then
+			art.glory:SetVertexColor(1, 0.74, 0.42)
+			art.glory2:SetVertexColor(1, 0.46, 0.4)
+		elseif sh.secretTint then
+			art.glory:SetVertexColor(1, 1, 1)
+			art.glory2:SetVertexColor(1, 1, 1)
+		end
 		self:PrismLight(phi, lean, boost)
 	end
+	sh.secretTint = secret or nil
 end
 
 -- (where the stars of its dust are: the two veils over its frame, each the right way round or mirrored by the
@@ -4047,7 +4153,8 @@ function SlabLabel(sl, info)
 			sl.album:SetTextColor(octoConstants.LABEL_INK[1], octoConstants.LABEL_INK[2], octoConstants.LABEL_INK[3])
 		end
 		if m then
-			sl.marks:SetText(string.format(("%s %d · %s %d · %s %d · %s %d"), L["CEN"], m[1], L["COR"], m[2], L["EDG"], m[3], L["SUR"], m[4]))
+			-- (1.15.1, his word of November 17: three marks, its corners, its edges, its surface; Expertise.lua: E.MARK_AT)
+			sl.marks:SetText(string.format(("%s %d · %s %d · %s %d"), L["COR"], m[2], L["EDG"], m[3], L["SUR"], m[4]))
 		else
 			sl.marks:SetText("")
 		end
@@ -4264,6 +4371,12 @@ local function BuildHeld(c)
 	L(c.art.shade, "win", h.low, "BACKGROUND", 2, { alpha = 1 })
 	-- (31 October, his idea: the creatures in 2D) its portrait, over the photo and its foil, turning with the card
 	L(c.art.portrait, "win", h.low, "ARTWORK", 5, { wrap = "CLAMP" })
+	-- (1.15.0, his word: the picture of a card of the Hardcup Saison 3 stood flat over the card held, as a sprite: now
+	-- glued to it, turning with it as the rest; a picture that fills its window, on its cells. The other pictures, a
+	-- combatant standing at its foot, an icon in its middle: one cell of their own, below)
+	L(c.art.pic, "win", h.low, "ARTWORK", 6, { wrap = "CLAMP", when = function()
+		return c.card ~= nil and c.card.art ~= nil and c.card.art.fill == true
+	end })
 	-- (1.11.0) the foil of the window of a titanforged card: on the photo, under the creature (1.14.0, his idea: live, its colour
 	-- follows the one of a pattern, Card:Holo)
 	for i, f in ipairs(c.art.foil) do
@@ -4272,6 +4385,10 @@ local function BuildHeld(c)
 	L(o.border, "card", h.high, "ARTWORK", 0)
 	-- (1.14.0, his idea) the metal of the frame in the colour of a pattern
 	L(o.metal, "card", h.high, "ARTWORK", 1)
+	-- (1.15.4) the ribbon of a souvenir, over the frame
+	L(o.souvRibbon, "card", h.high, "ARTWORK", 2, { when = function()
+		return o.souvRibbon:IsShown()
+	end })
 	-- (the foil of the frame and its dust: how much of them shows where is in their textures)
 	for _, f in ipairs(sh.prism) do
 		L(f, "holo", h.fin, "ARTWORK", 1, { live = true })
@@ -4321,6 +4438,24 @@ local function BuildHeld(c)
 			return cx - w / 2, cy - hh / 2, cx + w / 2, cy + hh / 2
 		end
 	end
+	-- (1.15.0) a picture of its own that does not fill its window (a combatant standing at its foot, an icon in its middle):
+	-- where it is on the card at rest, turning with it
+	Q(c.art.pic, h.low, "ARTWORK", 6, function()
+		local card = c.card
+		if not (card and card.art) or card.art.fill then
+			return nil
+		end
+		local pw, ph = CuratorOctoFull.GetSize(c.art.pic)
+		if not (pw and ph and pw > 0 and ph > 0) then
+			return nil
+		end
+		local mx = (wx1 + wx2) / 2
+		if card.art.icon then
+			local my = (wy1 + wy2) / 2
+			return mx - pw / 2, my - ph / 2, mx + pw / 2, my + ph / 2
+		end
+		return mx - pw / 2, wy1, mx + pw / 2, wy1 + ph
+	end)
 	local gs = W * octoConstants.GEM_S
 	Q(o.gem, h.high, "OVERLAY", 0, Box(0, H / 2 - H * octoConstants.GEM_Y, gs, gs))
 	-- (1.12.0) the skull on the crest of a mythic card of Hallow's End, its spikes behind it
@@ -4530,8 +4665,9 @@ function Card:Hold(on)
 	local o, f, art, m = self.over, self.front, self.art, self.model
 	-- (31 October, his test: the rays behind the creature of the best cards, held, were cut to the flat rectangle of the
 	-- creature, a square of light on the card turned: hidden while it is held)
-	local hidden = { f.base, art.bg, art.shade, art.foilF, art.rays:GetParent(), art.portraitF, o, self.shine, self.back,
-		self.hot:GetParent(), self.badge, self.wearF }
+	-- (1.15.0: its picture of its own too, drawn on the card held: UI/Card.lua, BuildHeld)
+	local hidden = { f.base, art.bg, art.shade, art.foilF, art.rays:GetParent(), art.portraitF, art.pic:GetParent(), o, self.shine,
+		self.back, self.hot:GetParent(), self.badge, self.wearF }
 	if on then
 		self.held = true
 		for _, x in ipairs(hidden) do
@@ -4546,7 +4682,7 @@ function Card:Hold(on)
 		-- the words: on a frame of their own, placed by the card
 		local rects = { [self] = { -W / 2, -H / 2, W / 2, H / 2 }, [self.badge] = h.badgeRect }
 		CuratorOctoFull.Wipe(h.words)
-		for _, fs in ipairs({ o.level, o.name, o.sub, o.rar, o.num, o.pattern, o.count, o.corrupt, o.edName, o.edYear, self.badge.text }) do
+		for _, fs in ipairs({ o.level, o.name, o.sub, o.rar, o.num, o.pattern, o.count, o.corrupt, o.edName, o.edYear, o.souvDate, self.badge.text }) do
 			local w = { fs = fs, parent = fs:GetParent(), points = {}, a = fs:GetAlpha(), shown = fs:IsShown() }
 			for i = 1, fs:GetNumPoints() do
 				w.points[i] = { fs:GetPoint(i) }
@@ -4827,6 +4963,10 @@ function Card:HeldPaint()
 		local src = L.src
 		local a = L.alpha or src:GetAlpha()
 		local on = src:IsVisible() and a > 0.002
+		-- (1.15.0: a layer that stands for its piece only so: the picture that fills its window)
+		if on and L.when and not L.when() then
+			on = false
+		end
 		if on and L.live then
 			Recoord(L)
 		end

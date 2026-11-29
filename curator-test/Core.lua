@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local ADDON, ns = "Curator", CuratorOctoFull
 -- (1.7.0) Nothing of the addon in the globals of the game: what a /run typed in the chat could reach
 -- (the collection, what adds to it) stays out of its way. The save itself is hidden while the game
@@ -5,6 +6,17 @@ local ADDON, ns = "Curator", CuratorOctoFull
 
 ns.name = ADDON
 ns.version = (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(ADDON, "Version")) or "1.6.0"
+-- (1.15.1, November 19) What the other players are told of the version played, with the profile and the hello on the
+-- channel of the collectors (Comm.lua, Presence.lua; Beta.lua tells them when a newer one is out): this one. The build
+-- of the author tells the last one out, never one still to come (UI/Admin.lua).
+function ns.ShownVersion()
+	return ns.version
+end
+-- (1.15.1, his words of November 19, 18 h 33: « Hmmm retirons de la 1.15.1 les diamants, on va le faire pour une
+-- prochaine maj ») The diamonds of this morning kept for a later version (Diamonds.lua): false, none is won nor spent,
+-- nor shown; the displays of the reseller and the cases of the masters of the rogues in rubies, as before them; the
+-- talent Diamond Hunter out of the tree of the Bounty Hunter. true: all of it back as it was made.
+ns.DIAMONDS = false
 ns.MEDIA = "Interface\\AddOns\\" .. ADDON .. "\\Media\\"
 
 -- (1.14.0, his word: the words of the case in each language) A texture of the addon with words on it (a case of the
@@ -126,6 +138,10 @@ ns.SND = {
 	-- N'Zoth
 	corruptLoot = { 147833, 3085 },
 	nzothEye = { 146824 },
+	-- (1.15.1, his words of November 20: the potions of experience of the masters of the alchemists, Gifts.lua) a potion
+	-- drunk: the drinking of the game (cut short, ns.PlayFor), then the chime of a reputation gained
+	potion = { 3373 },
+	potionChime = { 8473 },
 }
 
 local function playOne(id)
@@ -675,7 +691,11 @@ function ns.On(event, fn)
 	callbacks[event] = callbacks[event] or {}
 	CuratorOctoFull.Insert(callbacks[event], fn)
 end
+-- (1.15.0) ns.fired: how many events so far; what a window keeps of what it shows is good while it has not moved (the
+-- inventory between two of its pages, UI/Inventory.lua).
+ns.fired = 0
 function ns.Fire(event, ...)
+	ns.fired = ns.fired + 1
 	for _, fn in ipairs(callbacks[event] or {}) do
 		fn(unpack(arg, 1, arg.n))
 	end
@@ -1006,6 +1026,8 @@ local function Help()
 	ns.Print(L["/curator quests: your quests"])
 	ns.Print(L["/curator inventory: every copy of your cards, your boosters and your displays"])
 	ns.Print(L["/curator cases: your cases, their keys and the cards they gave"])
+	-- (1.15.4: the words of Locale1154.lua, in the 9 languages; no contract of the souvenirs any more)
+	ns.Print(L["/curator packages: open your souvenir packages"])
 	ns.Print(L["/curator golden: your golden quest of the week"])
 	ns.Print(L["/curator search name: find a card by its name"])
 	ns.Print(L["/curator markers: the markers of the golden quests, on or off"])
@@ -1023,6 +1045,7 @@ local function Help()
 	ns.Print(L["/curator cinematic: the entrance of the legendary and mythic cards, on or off"])
 	ns.Print(L["/curator live: the boosters your guild opens, live, on or off"])
 	ns.Print(L["/curator presence: share your presence with the author of Curator, or not"])
+	ns.Print(L["/curator chat: the lounge of Curator, a chat channel of the collectors (/curator chat off to leave it)"])
 	ns.Print(L["/curator rubies: your rubies, what they come from and what they buy"])
 	ns.Print(L["/curator counter: the ruby counter (the ledger)"])
 	ns.Print(L["/curator save: save your collection by logging out"])
@@ -1116,6 +1139,8 @@ local TEST_REROLL = {
 	sortie = "release", release = "release", forever = "release",
 }
 local TEST_CRATE_RANK = {
+	-- (1.16.0: the industrial rank, 0, of the Weapon Case Classic)
+	industriel = 0, industrial = 0, industrie = 0, ciel = 0, sky = 0,
 	rare = 1, bleu = 1, blue = 1,
 	restreint = 2, restricted = 2, violet = 2, purple = 2,
 	classifie = 3, classified = 3, rose = 3, pink = 3,
@@ -1126,6 +1151,9 @@ local TEST_CRATE_FINISH = {
 	thunderforged = "thunder", thunder = "thunder", tonnerre = "thunder", foudre = "thunder",
 	titanforged = "titan", titan = "titan", titans = "titan", holo = "titan",
 }
+-- (1.15.0, his word: « Givrée par Jaina ») frosted, its share after it when said (« givree 37 »); « sansgivre »: never
+local TEST_CRATE_FROST = { givree = true, givre = true, givrage = true, frosted = true, givrees = true }
+local TEST_CRATE_NOFROST = { sansgivre = true, nofrost = true }
 
 -- The letters with an accent, plain (to find an album by its name however it is typed).
 local PLAIN = {
@@ -1203,21 +1231,109 @@ local function Test(arg)
 	end
 	-- (1.14.0) the sounds of a titanforged card and those that could replace them, each by its number (UI/Admin.lua)
 	if (first == "son" or first == "sons" or first == "sound" or first == "sounds") and ns.Admin and ns.Admin.TestSounds then
-		ns.Admin:TestSounds(CuratorOctoFull.Match(arg, "^%S+%s+(%S+)"))
+		ns.Admin:TestSounds(CuratorOctoFull.Match(arg, "^%S+%s+(%S+)"), CuratorOctoFull.Match(arg, "^%S+%s+%S+%s+(%S+)"))
+		return
+	end
+	-- (1.15.0, his words of November 12) the Winter Veil on a copy of the collection, five million rubies in it, the website
+	-- played here (Discovery.lua: ns.Veil): its page; again, back to the true one. /curator test cadeau [n]: gifts of friends
+	-- made up under the tree; /curator test noel: as if it were December 25 (again: no more).
+	-- (1.15.0, his words of November 12, 4 h 32: « tous les objets doivent être en 3D ») the Winter Veil in 3D, its demo: the
+	-- models of the game in a scene, a parcel opened with the effects of the spells of the game (UI/DiscoveryPage.lua)
+	if first == "3d" and ns.Album and ns.Album.VeilDemo3D then
+		ns.Album:VeilDemo3D()
+		return
+	end
+	-- (1.15.1, his words of November 18) the discovery of the Weapon Case Classic on a copy of the collection, five million
+	-- rubies in it (Discovery.lua: ns.ArmsDiscovery): its page; again, back to the true one
+	local W = ns.ArmsDiscovery
+	if W and (first == "armes" or first == "arme" or first == "arms" or first == "weapons" or first == "armurerie"
+		or first == "armory") then
+		if W.test then
+			W:TestEnd()
+			ns.Print(ns.L["(Test over: your own collection is back.)"])
+			if ns.Album and ns.Album.frame and ns.Album.frame:IsShown() then
+				ns.Album:Hide()
+			end
+			return
+		end
+		local ok, why = W:TestBegin()
+		if not ok then
+			ns.Print(why == "busy" and ns.L["(Another test runs already: end it first.)"] or ns.L["The test of the discovery needs the build of the author."])
+			return
+		end
+		ns.Print(ns.L["(Test: the discovery of the Weapon Case Classic on a copy of your collection, five million rubies in it; nothing is kept. /curator test armes again: back to your collection.)"])
+		if ns.Album and ns.Album.ShowDiscovery then
+			ns.Album:ShowDiscovery()
+		end
+		return
+	end
+	local V = ns.Veil
+	if V and (first == "voile" or first == "veil" or first == "hiver" or first == "winter") then
+		if V.test then
+			V:TestEnd()
+			ns.Print(ns.L["(Test over: your own collection is back.)"])
+			if ns.Album and ns.Album.frame and ns.Album.frame:IsShown() then
+				ns.Album:Hide()
+			end
+			return
+		end
+		local ok, why = V:TestBegin()
+		if not ok then
+			ns.Print(why == "busy" and ns.L["(Another test runs already: end it first.)"] or ns.L["The test of the Winter Veil needs the build of the author."])
+			return
+		end
+		ns.Print(ns.L["(Test: the Winter Veil on a copy of your collection, five million rubies in it, nothing is kept. A gift sealed comes under your own tree a moment later. /curator test cadeau: gifts of friends; /curator test noel: as if it were December 25; /curator test voile again: back to your collection.)"])
+		if ns.Album and ns.Album.ShowVeil then
+			ns.Album:ShowVeil("home")
+		end
+		return
+	end
+	if V and (first == "cadeau" or first == "cadeaux" or first == "gift" or first == "gifts") then
+		if not V.test and not V:TestBegin() then
+			ns.Print(ns.L["The test of the Winter Veil needs the build of the author."])
+			return
+		end
+		local n = math.min(8, math.max(1, tonumber(CuratorOctoFull.Match(arg, "^%S+%s+(%d+)")) or 1))
+		V:TestGift(n)
+		ns.Print(string.format(ns.L["(Test: %d gifts of friends under your tree.)"], n))
+		if ns.Album and ns.Album.ShowVeil then
+			ns.Album:ShowVeil("tree")
+		end
+		return
+	end
+	if V and (first == "noel" or first == "christmas" or first == "xmas") then
+		if not V.test and not V:TestBegin() then
+			ns.Print(ns.L["The test of the Winter Veil needs the build of the author."])
+			return
+		end
+		V:TestChristmas(not V.test.christmas)
+		ns.Print(V.test.christmas and ns.L["(Test: December 25, the gifts open.)"] or ns.L["(Test: before December 25 again.)"])
+		if ns.Album and ns.Album.ShowVeil then
+			ns.Album:ShowVeil("tree")
+		end
 		return
 	end
 	-- (1.14.0) the opening of a case, as in CS2: the case of the month (the Paladin Collection Case No. 1), nothing kept
 	-- (UI/Crate.lua)
 	if TEST_CRATE[first] and ns.CrateUI then
-		local tier, finish, line, class
+		local tier, finish, line, class, frost
 		local words = {}
 		local n = 0
+		local after
 		for word in CuratorOctoFull.Gmatch(arg, "%S+") do
 			n = n + 1
 			local w = Plain(word)
 			local l, c = ns.CrateUI:WeaponWord(w)
+			local share = after == "frost" and tonumber(CuratorOctoFull.Match(w, "^(%d+)$") or "")
+			after = nil
 			if n == 1 then
 				-- (the word of the test itself)
+			elseif share and share >= 1 and share <= 100 then
+				frost = math.floor(share)
+			elseif TEST_CRATE_FROST[w] then
+				frost, after = true, "frost"
+			elseif TEST_CRATE_NOFROST[w] then
+				frost = false
 			elseif TEST_CRATE_RANK[w] then
 				tier = TEST_CRATE_RANK[w]
 			elseif TEST_CRATE_FINISH[w] then
@@ -1231,7 +1347,7 @@ local function Test(arg)
 				end
 			end
 		end
-		ns.CrateUI:Test(tier, finish, line, class, CuratorOctoFull.Length(words) > 0 and table.concat(words, " ") or nil)
+		ns.CrateUI:Test(tier, finish, line, class, CuratorOctoFull.Length(words) > 0 and table.concat(words, " ") or nil, frost)
 		return
 	end
 	-- (1.14.0) the rerolls and the release of OctoWoW (UI/Reroll.lua): this character as a reroll under level 15,
@@ -1239,6 +1355,30 @@ local function Test(arg)
 	-- on a copy. Nothing kept: again, back to the true one.
 	if TEST_REROLL[first] and ns.RerollUI then
 		ns.RerollUI:Test(TEST_REROLL[first])
+		return
+	end
+	-- (1.15.4) /curator test souvenir [grade] [hudson] [bonus]: a souvenir package of the collections of the month opened
+	-- (UI/CrateSouvenir.lua), nothing kept: its card of that grade (commun, industriel, rare, restreint, classifie, secret),
+	-- the card of the streamer, its bonus roll of that kind (rubis, buff, chance); the others drawn. (1.15.6 gave rolls
+	-- instead of a card; 28 November, his words: « Je veux que l'ouverture soit comme avant avec le défilement! »: as
+	-- before again)
+	if (first == "souvenir" or first == "souvenirs" or first == "paquet") and ns.CrateUI and ns.CrateUI.TestSouvenir then
+		local GRADE = { commun = 1, consumer = 1, basique = 1, basic = 1, industriel = 2, industrial = 2, rare = 3, restreint = 4,
+			restricted = 4, classifie = 5, ["classifié"] = 5, classified = 5, secret = 6, covert = 6 }
+		local BONUS = { rubis = "rubies", rubies = "rubies", buff = "ruby", buffrubis = "ruby", ruby = "ruby", chance = "luck",
+			luck = "luck" }
+		local grade, streamer, bonus
+		for word in CuratorOctoFull.Gmatch(arg, "%S+") do
+			local w = Plain(word)
+			if w == "hudson" or w == "streameur" or w == "streamer" then
+				streamer = true
+			elseif GRADE[w] then
+				grade = GRADE[w]
+			elseif BONUS[w] then
+				bonus = BONUS[w]
+			end
+		end
+		ns.CrateUI:TestSouvenir(grade, streamer, bonus)
 		return
 	end
 	-- (1.14.0, his idea) /curator test pattern [number] [rarity]: twelve titanforged copies of a card side by side, each with its
@@ -1363,7 +1503,7 @@ end
 ns.PreviewBooster = Test
 
 SLASH_CURATOR1 = "/curator"
-SlashCmdList.CURATOR = function(msg)
+local function Command(msg)
 	msg = string.gsub(string.gsub((msg or ""), "^%s+", ""), "%s+$", "")
 	local cmd, arg = CuratorOctoFull.Match(msg, "^(%S*)%s*(.-)$")
 	cmd = string.lower(cmd)
@@ -1388,6 +1528,11 @@ SlashCmdList.CURATOR = function(msg)
 		end
 	elseif cmd == "talents" or cmd == "talent" or cmd == "spec" or cmd == "specialization" or cmd == "specialisation" or cmd == "spé" then
 		ns.Album:Open("talents")
+	elseif cmd == "scratch" or cmd == "grattage" or cmd == "gratter" or cmd == "rubbellos" or cmd == "rasca" or cmd == "raspadinha" then
+		-- (1.15.1, his words of November 19: « UNE vrai carte a gratter ») the scratch cards waiting (UI/Scratch.lua)
+		if ns.ScratchUI and not ns.ScratchUI:Open() then
+			ns.Print(ns.L["No scratch card waiting."])
+		end
 	elseif cmd == "inns" or cmd == "inn" or cmd == "auberges" or cmd == "auberge" or cmd == "passport" or cmd == "passeport" or cmd == "carnet" then
 		-- (1.8.0) the inns: the loyalty card, the travel passport (1.14.0: the rest, the dish of the day, the leads)
 		ns.Album:ShowInns()
@@ -1497,8 +1642,19 @@ SlashCmdList.CURATOR = function(msg)
 			ns.Album:ShowRates()
 		end
 	elseif cmd == "admin" and ns.Admin then
-		-- (31 October, his word: the console of the author, every command in it; its players: /curator admin joueurs)
-		if ns.Admin.Console and not (rest == "joueurs" or rest == "players" or rest == "liste" or rest == "list") then
+		-- (31 October, his word: the console of the author, every command in it; its players: /curator admin joueurs.
+		-- 1.15.0: the gift codes to send, /curator admin cadeau)
+		if ns.Admin.Codes and (rest == "cadeau" or rest == "cadeaux" or rest == "code" or rest == "codes" or rest == "gift" or rest == "gifts") then
+			ns.Admin.Codes:Show()
+		elseif ns.Admin.Console and (rest == "bonus" or rest == "bonuses" or rest == "buff" or rest == "buffs") then
+			-- (1.15.1, his words of November 19, 20 h 30: « que je puisse me retirer les buff de bonus exp/rubis etc ») his
+			-- bonuses under way, each with its button
+			ns.Admin.Console:Show("bonus")
+		elseif ns.Admin.Badge and (rest == "badge" or rest == "tag" or rest == "titre") then
+			-- (1.15.1, his words of November 19, 21 h 53: « que les joueurs me voit en Admin ») what the players see of him on
+			-- this character (UI/Admin.lua, Channel.lua)
+			ns.Admin.Badge:Status()
+		elseif ns.Admin.Console and not (rest == "joueurs" or rest == "players" or rest == "liste" or rest == "list") then
 			ns.Admin.Console:Toggle()
 		else
 			ns.Admin:Toggle()
@@ -1524,6 +1680,10 @@ SlashCmdList.CURATOR = function(msg)
 	elseif (cmd == "give" or cmd == "donner" or cmd == "donne") and ns.Admin and ns.Admin.Give then
 		-- (1.12.0) the author's gifts to himself, to test everything (his build: UI/Admin.lua)
 		ns.Admin:Give(arg)
+	elseif (cmd == "retirer" or cmd == "retire" or cmd == "enlever" or cmd == "remove" or cmd == "unbuff") and ns.Admin and ns.Admin.Unbuff then
+		-- (1.15.1, his words of November 19, 20 h 30: « que je puisse me retirer les buff de bonus exp/rubis etc ») his bonuses
+		-- under way taken off himself (his build: UI/Admin.lua)
+		ns.Admin:Unbuff(arg)
 	elseif (cmd == "verrou" or cmd == "verrous" or cmd == "lock" or cmd == "locks") and ns.Admin and ns.Admin.Locks then
 		-- (1.14.0) the albums unlocked of his collection, locked again to test (his build: UI/Admin.lua)
 		ns.Admin:Locks(arg)
@@ -1532,6 +1692,20 @@ SlashCmdList.CURATOR = function(msg)
 		-- (1.14.0) the cases (UI/Crate.lua): the case of the month, its keys, the cards it gave
 		if ns.CrateUI and ns.CrateUI.Show then
 			ns.CrateUI:Show()
+		end
+	elseif cmd == "souvenir" or cmd == "souvenirs" then
+		-- (1.15.4) the souvenirs in the album (UI/SouvenirAlbum.lua); 1.15.6, their album gone, the Inventory; 28 November,
+		-- his words: « la collection devient visible qu'à partir qu'on a une carte dans l'inventaire! »: their album once
+		-- one is mine, else the Inventory, where their packages are
+		if ns.Souvenirs and ns.Souvenirs:WonCount() > 0 and ns.Album.ShowSouvenirs then
+			ns.Album:ShowSouvenirs()
+		else
+			ns.Album:Open("inventory")
+		end
+	elseif cmd == "paquet" or cmd == "paquets" or cmd == "package" or cmd == "packages" then
+		-- (1.15.4) the souvenir packages, opened as the cases are (UI/CrateSouvenir.lua)
+		if ns.CrateUI and ns.CrateUI.ShowSouvenir then
+			ns.CrateUI:ShowSouvenir()
 		end
 	elseif cmd == "contract" or cmd == "contrat" then
 		ns.Album:Open("contract")
@@ -1545,11 +1719,19 @@ SlashCmdList.CURATOR = function(msg)
 	elseif cmd == "duel" or cmd == "duels" then
 		-- (1.8.0) a duel with a stake (1.14.0, his word: gone with the PvP until its rework)
 		ns.Print(ns.L["The PvP of Curator is being reworked: it comes back in a later version. Its quests stay."])
+	elseif cmd == "voile" or cmd == "veil" or cmd == "sapin" or cmd == "tree" or cmd == "noel" or cmd == "noël" or cmd == "winterveil" then
+		-- (1.15.0, his words of November 12) the Winter Veil (UI/DiscoveryPage.lua), while it lasts
+		if ns.Veil and ns.Veil:Tab() and ns.Album.ShowVeil then
+			ns.Album:ShowVeil((cmd == "sapin" or cmd == "tree") and "tree" or "home")
+		else
+			ns.Print(ns.L["The Winter Veil of Curator begins on December 1."])
+		end
 	elseif cmd == "discovery" or cmd == "decouverte" or cmd == "découverte" or cmd == "entdeckung" or cmd == "descubrimiento"
 		or cmd == "descoberta" then
-		-- (1.14.0, his word) the discovery of the Paladin Collection Case No. 1 (UI/DiscoveryPage.lua), while it lasts
+		-- (1.14.0, his word) the discovery of the Paladin Collection Case No. 1 (UI/DiscoveryPage.lua), while it lasts;
+		-- (1.15.1) that of the Weapon Case Classic, until January 2
 		local Q = ns.Quests
-		if Q and Q.EventOn and Q:EventOn("paladin") and ns.Album.ShowDiscovery then
+		if Q and Q.EventOn and Q:EventOn("discovery") and ns.Album.ShowDiscovery then
 			ns.Album:ShowDiscovery()
 		else
 			ns.Print(ns.L["The discovery is over."])
@@ -1578,7 +1760,8 @@ SlashCmdList.CURATOR = function(msg)
 		ns.Fire("CHANGED")
 	elseif cmd == "chat" or cmd == "canal" or cmd == "tchat" or cmd == "kanal" or cmd == "channel" then
 		-- (1.12.1) the chat channel of the collectors of the faction (Channel.lua): the chat opened on it, or a
-		-- message said there
+		-- message said there. (1.15.0: there is none any more, and the command says so. 26 November: the lounge of
+		-- Curator, joined, the chat opened on it; /curator chat off: left)
 		if ns.Channel then
 			ns.Channel:Open(arg)
 		end
@@ -1617,6 +1800,22 @@ SlashCmdList.CURATOR = function(msg)
 	else
 		Help()
 	end
+end
+
+-- (the patch list, bug 23, ticket #175: Curator opened by a macro of an action bar, its window built inside the click of
+-- a secure button of the game, where a script gets little time: « script ran too long », the window half built, at each
+-- opening) The command run a moment later (the next frame), out of that click; the lounge alone joined in the click
+-- itself (the game may want a key or a click to join a channel). ns.RunCommand: at once (the console of the author).
+local NOW = { chat = true, canal = true, tchat = true, kanal = true, channel = true }
+ns.RunCommand = Command
+SlashCmdList.CURATOR = function(msg)
+	local cmd = string.lower((CuratorOctoFull.Match(tostring(msg or ""), "^%s*(%S*)") or ""))
+	if NOW[cmd] or not (CuratorOctoFull.Timer and CuratorOctoFull.Timer.After) then
+		return Command(msg)
+	end
+	CuratorOctoFull.Timer.After(0, function()
+		Command(msg)
+	end)
 end
 
 -- (1.8.0) The tuning of the models of the cards is the author's (his build): what an older version left of

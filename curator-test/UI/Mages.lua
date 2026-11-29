@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 local L = setmetatable({}, { __index = function(_, k) return ns.L[k] end })
 local MEDIA = ns.MEDIA
@@ -410,7 +411,7 @@ function MU:Tooltip(b)
 		else
 			GameTooltip:AddLine(L["Click, then click again to confirm."], 0.3, 1, 0.3)
 		end
-		GameTooltip:AddLine(string.format(L["Your rubies: %s"], RB.Text(RB:Balance(), 13)), 1, 0.64, 0.68)
+		GameTooltip:AddLine(string.format(L["Your rubies: %s"], RB.Purse(13)), 1, 0.64, 0.68)
 	end
 	GameTooltip:Show()
 end
@@ -1692,7 +1693,8 @@ function MU:Titans()
 		if IU.sell and IU.EndSell then
 			IU:EndSell(true)
 		end
-		IU:Open("forged")
+		-- (1.15.1: the forged ones in two tabs, the titanforged ones here)
+		IU:Open("titan")
 	else
 		any = self:OpenTitans() and any
 	end

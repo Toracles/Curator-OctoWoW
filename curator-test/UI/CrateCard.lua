@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 local L = setmetatable({}, { __index = function(_, k) return ns.L[k] end })
 local MEDIA = ns.MEDIA
@@ -89,6 +90,8 @@ CC.ART = {
 		{ "sun", 0, 720, 240, 910, false, false, 136, -128 },
 	} },
 }
+-- (1.16.0: the industrial rank, 0, the parts of the rare one, its frame its own: CrateRank0)
+CC.ART[0] = { glow = CC.ART[1].glow, tone = 1, parts = CC.ART[1].parts }
 local MAX_OVER, MAX_UNDER = 6, 7
 -- (its sparks: where its gems and its gold catch the light, in points of its texture; how often; their size, colour)
 local SPARKS = {
@@ -147,6 +150,61 @@ CC.STYLES = {
 				{ 282, 40 }, { 29, 29 }, { 483, 29 }, { 29, 688 }, { 483, 688 }, { 256, 605 }, { 106, 604 }, { 406, 604 },
 				{ 24, 200 }, { 488, 200 }, { 24, 450 }, { 488, 450 }, { 150, 24 }, { 362, 24 } } },
 		},
+	},
+	-- (1.15.0, his word of November 11: the case of the Winter Veil Collection, « le thème de Noël ») The frames of the
+	-- frost (make_veil_frames.py): frosted silver, the snow of the night on its top, icicles hanging from it; the
+	-- sapphire of a snowflake (rare), holly and an amethyst (restricted), a garland of pine, its lights and a star of gold
+	-- (classified), a ribbon of crimson and its bow, rubies (secret: Jaina), the star of the Winter Veil and diamonds
+	-- (priceless: Frostmourne). The same shape as the frames of the Silver Hand; snow falling over the picture of each
+	-- (snow: by rank, CC: Flake).
+	veil = {
+		frames = "CrateVeil", foil = "CrateVeilFoil", glint = { [5] = "CrateVeilGlint5" }, glow = { 0, 720, 140, 911 },
+		nameY = 641, rankY = 677, nameY2 = 636, rankY2 = 682, nameW = 420,
+		snow = { [1] = true, [2] = true, [3] = true, [4] = true, [5] = true },
+		sparks = {
+			-- (the sapphire of the snowflake at its top, the one of the band, the snowflakes of its corners)
+			{ every = { 2.4, 1.4 }, size = 36, colour = { 0.66, 0.84, 1 }, spots = { { 256, 22 }, { 256, 22 }, { 256, 605 },
+				{ 15, 15 }, { 497, 15 }, { 15, 702 }, { 497, 702 } } },
+			-- (the amethyst between the leaves of holly, the berries of its corners)
+			{ every = { 1.3, 1.0 }, size = 40, colour = { 0.88, 0.74, 1 }, spots = { { 256, 22 }, { 256, 22 }, { 256, 605 },
+				{ 29, 29 }, { 483, 29 }, { 29, 688 }, { 483, 688 } } },
+			-- (the rose gem in its star of gold, the lights of the garland, the gems of its corners)
+			{ every = { 0.9, 0.8 }, size = 42, colour = { 1, 0.76, 0.92 }, spots = { { 256, 19 }, { 256, 19 }, { 256, 605 },
+				{ 29, 29 }, { 483, 29 }, { 29, 688 }, { 483, 688 }, { 104, 15 }, { 154, 9 }, { 205, 15 }, { 307, 15 },
+				{ 358, 9 }, { 409, 15 } } },
+			-- (the ruby of the bow of the ribbon, those of its corners)
+			{ every = { 0.9, 0.8 }, size = 44, colour = { 1, 0.6, 0.6 }, spots = { { 256, 15 }, { 256, 15 }, { 256, 605 },
+				{ 29, 29 }, { 483, 29 }, { 29, 688 }, { 483, 688 } } },
+			-- (Frostmourne: the diamond of the star of the Winter Veil, those of the band and of its corners, the runes of its
+			-- sides)
+			{ every = { 0.3, 0.4 }, size = 46, colour = { 0.9, 0.96, 1 }, spots = { { 256, 25 }, { 256, 25 }, { 256, 605 },
+				{ 106, 604 }, { 406, 604 }, { 29, 29 }, { 483, 29 }, { 29, 688 }, { 483, 688 }, { 24, 200 }, { 488, 200 },
+				{ 24, 450 }, { 488, 450 } } },
+		},
+	},
+}
+
+-- (1.16.0, the Weapon Case Classic) The frames of the armoury (make_arms_frames.py): the steel of an armoury, the
+-- geometry of the Silver Hand; plain iron and a pale sapphire (industrial, its rank 0), steel and a sapphire (rare),
+-- bronze and amethysts (restricted), engraved steel, gold and rose gems (classified), blackened steel, dark bronze and
+-- rubies, embers rising (covert), gold and diamonds (priceless).
+CC.STYLES.arms = {
+	frames = "CrateArms", foil = "CrateArmsFoil", glint = { [5] = "CrateArmsGlint5" }, glow = { 0, 720, 140, 911 },
+	nameY = 641, rankY = 677, nameY2 = 636, rankY2 = 682, nameW = 420,
+	embers = { [4] = true },
+	sparks = {
+		[0] = { every = { 3.2, 1.8 }, size = 34, colour = { 0.72, 0.88, 1 }, spots = { { 256, 20 }, { 256, 20 }, { 256, 605 } } },
+		{ every = { 2.6, 1.5 }, size = 38, colour = { 0.72, 0.86, 1 }, spots = { { 256, 20 }, { 256, 20 }, { 256, 605 },
+			{ 26, 26 }, { 486, 26 }, { 26, 691 }, { 486, 691 } } },
+		{ every = { 1.3, 1.0 }, size = 42, colour = { 0.9, 0.76, 1 }, spots = { { 256, 22 }, { 256, 22 }, { 256, 605 },
+			{ 29, 29 }, { 483, 29 }, { 29, 688 }, { 483, 688 } } },
+		{ every = { 1.0, 0.9 }, size = 44, colour = { 1, 0.72, 0.92 }, spots = { { 256, 22 }, { 256, 22 }, { 256, 605 },
+			{ 29, 29 }, { 483, 29 }, { 29, 688 }, { 483, 688 } } },
+		{ every = { 1.0, 0.9 }, size = 44, colour = { 1, 0.5, 0.42 }, spots = { { 256, 22 }, { 256, 22 }, { 256, 605 },
+			{ 29, 29 }, { 483, 29 }, { 29, 688 }, { 483, 688 } } },
+		{ every = { 0.3, 0.4 }, size = 46, colour = { 1, 0.92, 0.7 }, spots = { { 256, 24 }, { 256, 24 }, { 230, 40 },
+			{ 282, 40 }, { 29, 29 }, { 483, 29 }, { 29, 688 }, { 483, 688 }, { 256, 605 }, { 106, 604 }, { 406, 604 },
+			{ 24, 200 }, { 488, 200 }, { 24, 450 }, { 488, 450 }, { 150, 24 }, { 362, 24 } } },
 	},
 }
 
@@ -268,6 +326,9 @@ local function Relevel(f)
 	if f.wearF then
 		f.wearF:SetFrameLevel(base + 9)
 	end
+	if f.frostTop then
+		f.frostTop:SetFrameLevel(base + 9)
+	end
 	f.backF:SetFrameLevel(base + 10)
 	local h = f.held3
 	if h then
@@ -333,27 +394,58 @@ local function Known(id)
 	end
 	return GetItemInfo and GetItemInfo(id) ~= nil or false
 end
+-- (asked of the server once in a while, never at each frame of a card that waits for it)
+local asked = {}
 local function Ask(id)
+	local now = GetTime and GetTime() or 0
+	if asked[id] and now - asked[id] < 5 then
+		return
+	end
+	asked[id] = now
 	if C_Item and C_Item.RequestLoadItemDataByID then
 		pcall(C_Item.RequestLoadItemDataByID, id)
 	end
 end
 CC.Ask = Ask
 
--- The name of a weapon in the language of the game (nil: not known yet, asked for).
+-- (1.15.0, the Winter Veil Collection) A weapon of legend of a case of its own the game has no item of (Frostmourne): its
+-- line of the case (Data/Crate*.lua: names, its name in each language; icon, its icon), else nil.
+local function OwnWeapon(id)
+	local x = CC.WeaponArt(id)
+	return (x and type(x.names) == "table") and x or nil
+end
+
+-- The name of a weapon in the language of the game (nil: not known yet, asked for). (1.15.3, a player's ticket of November
+-- 23: « just pulled this, shouldn't it say Corrupted Ashbringer? », and his word: « J'ai déjà eu ce bug, il faut VRAIMENT
+-- régler ce bug ») A weapon of legend never named « Priceless card »: its name in each language when its line has them
+-- (nm: one the game of WoW Forever does not know), else the game's, else the one in English its line keeps, and a second
+-- value true (the game's may come yet: a card that shows it asks again, CC:Dress).
 function CC.WeaponName(w)
 	local id = w and w.id
 	if not id then
 		return nil
 	end
+	local own = OwnWeapon(id)
+	if own then
+		return own.names[ns.locale or "enUS"] or own.names.enUS
+	end
+	local x = CC.WeaponArt(id)
+	local nm = type(x) == "table" and type(x.nm) == "table" and (x.nm[ns.locale or "enUS"] or x.nm.enUS) or nil
+	if type(nm) == "string" and nm ~= "" then
+		return nm
+	end
 	local name = C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(id)
 	if not name and GetItemInfo then
 		name = GetItemInfo(id)
 	end
-	if not name then
-		Ask(id)
+	if type(name) == "string" and name ~= "" then
+		return name
 	end
-	return name
+	Ask(id)
+	if type(x) == "table" and type(x.en) == "string" and x.en ~= "" then
+		return x.en, true
+	end
+	return nil
 end
 
 -- What it is, under its name (nil: nothing): the class of its version (Atiesh), its side (the weapons of rank 14).
@@ -376,9 +468,25 @@ function CC.WeaponIcon(w)
 	if not id then
 		return nil
 	end
+	local own = OwnWeapon(id)
+	if own then
+		local icon = own.icon
+		return icon and (string.find(icon, "\\", 1, true) and icon or (MEDIA .. icon)) or nil
+	end
 	local icon = C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(id)
 	if not icon and GetItemIcon then
 		icon = GetItemIcon(id)
+	end
+	-- (1.15.3: a number the game does not know, the icon of the item of the game that is it: its line, item)
+	if not icon then
+		local x = CC.WeaponArt(id)
+		local alt = type(x) == "table" and tonumber(x.item) or nil
+		if alt then
+			icon = C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(alt)
+			if not icon and GetItemIcon then
+				icon = GetItemIcon(alt)
+			end
+		end
 	end
 	return icon
 end
@@ -1330,11 +1438,310 @@ local function BuildForge(f)
 		fin.arcs[i] = FxCells(f, ff, fin.rimGrid, "ARTWORK", 5)
 		CellsTexture(fin.arcs[i], MEDIA .. "ThunderArcs" .. i, RIM_R)
 	end
+	-- (1.15.0: under the frost of Jaina, over the rest: BuildFrost)
 	for i = 1, TWINKLES do
-		local tw = Tex(ff, "OVERLAY", 6, "Twinkle", "ADD")
+		local tw = Tex(ff, "OVERLAY", -2, "Twinkle", "ADD")
 		tw:Hide()
 		fin.tw[i] = { tex = tw, cycle = -1 }
 	end
+end
+
+-------------------------------------------------------------------------------
+-- (1.15.0, his word of November 11: « une finition spéciale qui drop à 10 % des cas, "Givrée par Jaina", où on voit en
+-- fonction du pourcentage la carte qui est givrée, avec des effets stylés holographiques ») The frost of Jaina over a
+-- card of the Winter Veil: as much of it as its share (1 to 100 %), from its corners, along its edges, then inward, its
+-- ferns of ice ahead of it, its middle (its figure) last and less thick (Media\\VeilFrost<k>: the frost of a stage,
+-- whole; VeilFrostB<k>: what a stage adds to the one before it: the stage before whole, this one over it as far as the
+-- frost went between them; make_veil_frost.py). Over it the same frost brighter in bands of white and of the blue of ice
+-- (ADD), sliding over it as the light comes (the mouse round it; held in the hand, its turn): holographic, and frost
+-- (his word of November 11, 20 h 55: « le côté holographique, je veux qu'il soit givré et pas multicolore »); glints on
+-- its ferns as the light catches them; its share in the top of its window. Always over its forged finish (his word: « le
+-- givre se cumule, mais il faut toujours qu'elle soit au premier plan »): on the frame of its forge, over all of it. Its
+-- figure over its frost (his word of November 11, 20 h 54: « le but, c'est de voir les personnages au premier plan aussi,
+-- sinon on ne voit pas le personnage à 100 % »): the picture of its card where its figure is (Media\\VeilFig<name>,
+-- make_veil_figs.py), on the window of its picture, over its frost and its glints; Frostmourne, its blade and its
+-- reflections over its blade only (VeilFigShineFrostmourne<i>). Made the first time a card is frosted (most never are).
+-------------------------------------------------------------------------------
+CC.FROST_STAGES = { 3, 8, 18, 32, 50, 70, 85, 100 }
+CC.FROST_INK = { 0.72, 0.9, 1 }
+-- (its glints at most; the seconds it takes to spread over the card as it comes out; its share, where it is written)
+local FROST_GLINTS = 10
+local FROST_SPREAD = 1.6
+-- (his word of November 11, 22 h 03: « le % sur la carte, il faut que ça soit dans la DA ») its share on its badge, as
+-- the plate of its name: Media\\VeilBadge (make_veil_fx.py), its middle and its size in points of the card; its words
+-- in the middle of its plate
+local FROST_BADGE = { 92, 80, 146, 73 }
+local FROST_TEXT = { 107, 84 }
+-- (where its glints may shine, on its ferns: x, y in points of its texture, the share of frost they need, the angle the
+-- light must come from to catch them; make_veil_frost.py, in the order of the frost)
+local FROST_SPOTS = {
+	{ 497, 511, 5, 1.44 }, { 391, 25, 5, 2.15 }, { 207, 702, 5, 2.77 }, { 470, 536, 5, 1.89 }, { 51, 493, 5, 5.24 },
+	{ 489, 617, 5, 0.62 }, { 18, 43, 5, 2.67 }, { 463, 497, 5, 2.44 }, { 350, 38, 5, 0.35 }, { 494, 438, 5, 4.04 },
+	{ 453, 30, 5, 4.11 }, { 492, 378, 6, 2.10 }, { 56, 31, 6, 5.29 }, { 27, 677, 6, 0.46 }, { 16, 650, 6, 0.69 },
+	{ 462, 576, 7, 1.22 }, { 163, 24, 7, 0.54 }, { 441, 703, 7, 5.49 }, { 458, 463, 8, 2.02 }, { 458, 62, 8, 0.60 },
+	{ 488, 659, 8, 5.67 }, { 406, 51, 9, 6.18 }, { 53, 522, 10, 5.32 }, { 72, 548, 12, 2.18 }, { 26, 589, 12, 1.09 },
+	{ 26, 616, 13, 1.99 }, { 93, 44, 16, 2.68 }, { 297, 41, 16, 0.36 }, { 402, 87, 16, 3.80 }, { 250, 23, 17, 0.16 },
+	{ 435, 440, 17, 4.81 }, { 418, 491, 18, 1.92 }, { 81, 517, 19, 2.17 }, { 462, 96, 20, 0.77 }, { 80, 475, 21, 4.56 },
+	{ 73, 609, 25, 2.70 }, { 103, 602, 27, 5.00 }, { 67, 443, 28, 3.91 }, { 246, 74, 28, 4.26 }, { 409, 436, 28, 4.65 },
+	{ 117, 558, 31, 1.58 }, { 142, 60, 31, 3.38 }, { 293, 79, 33, 3.07 }, { 440, 329, 35, 1.75 }, { 89, 116, 37, 2.25 },
+	{ 50, 189, 37, 5.07 }, { 202, 589, 39, 0.43 }, { 77, 419, 39, 4.51 }, { 97, 90, 39, 5.81 }, { 103, 493, 39, 1.68 },
+	{ 226, 103, 40, 3.74 }, { 396, 113, 42, 3.52 }, { 112, 458, 45, 1.01 }, { 394, 591, 46, 4.29 },
+	{ 208, 546, 47, 3.23 }, { 390, 554, 47, 4.51 }, { 131, 520, 47, 4.73 }, { 282, 581, 48, 0.74 },
+	{ 114, 417, 49, 1.12 }, { 116, 125, 51, 5.30 }, { 379, 481, 53, 4.87 }, { 363, 116, 53, 0.33 },
+	{ 150, 542, 55, 3.89 }, { 369, 430, 58, 1.81 }, { 264, 544, 58, 0.25 }, { 141, 103, 60, 5.98 },
+	{ 400, 312, 62, 2.03 }, { 167, 152, 66, 5.65 }, { 147, 488, 67, 4.40 }, { 367, 247, 73, 4.31 },
+	{ 268, 490, 85, 6.20 }, { 267, 457, 93, 0.16 },
+}
+
+-- Its frost, made once: two layers of it (the stage reached, whole; the next as far as the frost went), their sheen of
+-- ice over them on finer cells (each from its colour on its left to the one on its right), its glints; its figure over
+-- them, on the window of its picture (its cells, and four more for the reflections of a weapon of legend); over its
+-- forge.
+local function BuildFrost(f)
+	local D = ns.Card3D
+	local fin, ff = f.fin, f.forge
+	local fr = { glints = {}, files = {}, alpha = { 0, 0 } }
+	f.frostFx = fr
+	fr.body = { FxCells(f, ff, fin.rimGrid, "OVERLAY", 0), FxCells(f, ff, fin.rimGrid, "OVERLAY", 1) }
+	fr.grid = D.Grid(-f.W / 2, -f.H / 2, f.W / 2, f.H / 2, 4, 10)
+	fr.holo = { FxCells(f, ff, fr.grid, "OVERLAY", 2), FxCells(f, ff, fr.grid, "OVERLAY", 3) }
+	local k = f.k
+	fr.figGrid = D.Grid(ART[1] * k - f.W / 2, f.H / 2 - ART[4] * k, ART[3] * k - f.W / 2, f.H / 2 - ART[2] * k, 3, 4)
+	fr.fig = FxCells(f, ff, fr.figGrid, "OVERLAY", 5)
+	for _, t in ipairs(fr.fig) do
+		t:SetBlendMode("BLEND")
+		t:Hide()
+	end
+	-- (the reflections of a blade: made the first time a weapon of legend is frosted, FrostFig)
+	fr.figShine = nil
+	for _, m in ipairs(fr.body) do
+		for _, t in ipairs(m) do
+			t:SetBlendMode("BLEND")
+			t:Hide()
+		end
+	end
+	for _, m in ipairs(fr.holo) do
+		for _, t in ipairs(m) do
+			t:Hide()
+			if CreateColor then
+				t.c1, t.c2 = CreateColor(1, 1, 1, 1), CreateColor(1, 1, 1, 1)
+			end
+		end
+	end
+	for i = 1, FROST_GLINTS do
+		local g = Tex(ff, "OVERLAY", 4, "Twinkle", "ADD")
+		g:Hide()
+		fr.glints[i] = { tex = g, cycle = -1 }
+	end
+	-- (held in the hand already: its cells where the card puts them at its next pose)
+	f.heldPose = nil
+	return fr
+end
+
+-- (a layer of its frost given its texture, or hidden: n, 1 the stage reached, 2 the next)
+local function FrostFile(fr, n, file)
+	if fr.files[n] == file then
+		return
+	end
+	fr.files[n] = file
+	for _, m in ipairs({ fr.body[n], fr.holo[n] }) do
+		if file then
+			CellsTexture(m, MEDIA .. file)
+		end
+		for _, t in ipairs(m) do
+			CuratorOctoFull.SetShown(t, file ~= nil)
+		end
+	end
+	fr.at = nil
+end
+
+-- The frost of a share p (1 to 100): the texture of the stage reached, whole (nil: none yet), the one of what the next
+-- adds, and how far the frost went between them (0 to 1). (Also the small cards of the grids: UI/CaseCards.lua.)
+function CC.FrostFiles(p)
+	local S = CC.FROST_STAGES
+	local i = 0
+	while i < CuratorOctoFull.Length(S) and S[i + 1] <= p do
+		i = i + 1
+	end
+	local t = 0
+	if i < CuratorOctoFull.Length(S) then
+		local lo = i > 0 and S[i] or 0
+		t = math.max(0, math.min(1, (p - lo) / (S[i + 1] - lo)))
+	end
+	return i > 0 and ("VeilFrost" .. i) or nil, (i < CuratorOctoFull.Length(S) and t > 0.002) and (i == 0 and "VeilFrost1" or ("VeilFrostB" .. (i + 1))) or nil, t
+end
+
+-- (its figure over its frost: the one of its card (Data/Crate*.lua: fig), of its weapon of legend (fig, figShine: its
+-- reflections over its blade); none when it is not frosted, or has none)
+local function FrostFig(self, fr, p)
+	local pick = self.pick
+	local fig, shine
+	if p and pick and not pick.secret then
+		if pick.weapon then
+			local x = CC.WeaponArt(pick.weapon)
+			fig, shine = x and x.fig, x and x.fig and x.figShine
+		elseif pick.entry then
+			fig = pick.entry.fig
+		end
+	end
+	local changed = false
+	if fr.figFile ~= fig then
+		fr.figFile, changed = fig, true
+		if fig then
+			CellsTexture(fr.fig, MEDIA .. fig)
+		end
+		for _, t in ipairs(fr.fig) do
+			CuratorOctoFull.SetShown(t, fig ~= nil)
+		end
+	end
+	if fr.shineFile ~= shine then
+		fr.shineFile, changed = shine, true
+		if shine and not fr.figShine then
+			fr.figShine = {}
+			for i = 1, 4 do
+				fr.figShine[i] = FxCells(self, self.forge, fr.figGrid, "OVERLAY", 6)
+			end
+		end
+		for i, m in ipairs(fr.figShine or {}) do
+			if shine then
+				CellsTexture(m, MEDIA .. shine .. i)
+			end
+			m.a = nil
+			for _, t in ipairs(m) do
+				t:SetAlpha(0)
+				CuratorOctoFull.SetShown(t, shine ~= nil)
+			end
+		end
+	end
+	-- (held in the hand: its new cells where the card puts them, at its next pose)
+	if changed and self.held then
+		self.heldPose = nil
+	end
+end
+
+-------------------------------------------------------------------------------
+-- (1.16.0, his word of November 18, 20 h 35: « pour les titanforged, il faut que TOUTES les armes de la caisse il soit
+-- au premier plan du titanforged (avec un effet de lumière autour ou quand on passe la souris) ») A titanforged card of
+-- a case that puts its weapons over its foil (Data/Crate*.lua: titanFig; each weapon its fig, its figGlow:
+-- make_arms_figs.py): its weapon, cut out of its picture, over the foil of its window (on the frame of its forge, as
+-- the figures over the frost of Jaina); under it, round it, its light (its halo, ADD) in the colours of the titans (of
+-- its pattern), brighter as the mouse comes to it (CC.TitanGlow, from Prism); its cells warped with the card held in
+-- the hand. Made the first time a card needs it.
+-------------------------------------------------------------------------------
+local function TitanFigOf(pick)
+	if not pick or pick.secret then
+		return nil
+	end
+	local def = CC.DefOf(pick)
+	if not (def and def.titanFig) then
+		return nil
+	end
+	if pick.weapon then
+		local x = CC.WeaponArt(pick.weapon)
+		return x and x.fig, x and x.figGlow
+	elseif pick.entry then
+		return pick.entry.fig, pick.entry.figGlow
+	end
+end
+
+local function BuildTitanFig(f)
+	local D = ns.Card3D
+	local k = f.k
+	local tf = {}
+	tf.grid = D.Grid(ART[1] * k - f.W / 2, f.H / 2 - ART[4] * k, ART[3] * k - f.W / 2, f.H / 2 - ART[2] * k, 3, 4)
+	tf.glow = FxCells(f, f.forge, tf.grid, "OVERLAY", 4)
+	tf.fig = FxCells(f, f.forge, tf.grid, "OVERLAY", 5)
+	for _, t in ipairs(tf.fig) do
+		t:SetBlendMode("BLEND")
+		t:Hide()
+	end
+	for _, t in ipairs(tf.glow) do
+		t:Hide()
+	end
+	f.titanFx = tf
+	return tf
+end
+
+-- (its weapon over its foil when it is titanforged and has its figure; none frosted: the frost has its own)
+local function TitanFig(self)
+	local fig, glow
+	if self.finish == "titan" and not self.frost then
+		fig, glow = TitanFigOf(self.pick)
+	end
+	local tf = self.titanFx
+	if not (fig or tf) then
+		return
+	end
+	tf = tf or BuildTitanFig(self)
+	if tf.file == fig then
+		return
+	end
+	tf.file = fig
+	if fig then
+		CellsTexture(tf.fig, MEDIA .. fig)
+		CellsTexture(tf.glow, MEDIA .. (glow or fig))
+	end
+	for _, t in ipairs(tf.fig) do
+		CuratorOctoFull.SetShown(t, fig ~= nil)
+	end
+	for _, t in ipairs(tf.glow) do
+		CuratorOctoFull.SetShown(t, fig ~= nil and glow ~= nil)
+		t:SetAlpha(0)
+	end
+	-- (held in the hand: its new cells where the card puts them, at its next pose)
+	if self.held then
+		self.heldPose = nil
+	end
+end
+
+CC.TitanFig = TitanFig
+
+-- (how near the mouse is to it: 1 on it and close round it, 0 far)
+local function Near(self)
+	local left, top = self:GetLeft(), self:GetTop()
+	if not (GetCursorPosition and left and top) then
+		return 0
+	end
+	local cx, cy = GetCursorPosition()
+	local scale = CuratorOctoFull.GetEffectiveScale(self)
+	if not (scale and scale > 0) then
+		return 0
+	end
+	cx, cy = cx / scale, cy / scale
+	local dx, dy = (cx - (left + self.W / 2)) / (self.W / 2), (cy - (top - self.H / 2)) / (self.H / 2)
+	local d = math.sqrt(dx * dx + dy * dy)
+	return math.max(0, math.min(1, (3 - d) / 1.8))
+end
+
+-- (its light round its weapon, each frame: in the colours r, g, b of its prism; faint, brighter as the mouse comes,
+-- breathing; its flourish brightening it)
+function CC.TitanGlow(self, t, r, g, b, boost)
+	local tf = self.titanFx
+	if not (tf and tf.file) then
+		return
+	end
+	local near = Near(self)
+	tf.near = tf.near and (tf.near + (near - tf.near) * 0.18) or near
+	local a = math.min(1, 0.3 + 0.6 * tf.near + 0.07 * math.sin(t * 1.7 + (self.phase or 0) * 2) + (boost or 0) * 0.4)
+	for _, c in ipairs(tf.glow) do
+		c:SetVertexColor(0.45 + 0.55 * r, 0.42 + 0.58 * g, 0.4 + 0.6 * b)
+		c:SetAlpha(a)
+	end
+	tf.alpha = a
+end
+
+-- (its frost as far as p: the stage reached, whole; what the next adds, as far as it went between them)
+local function FrostLayers(fr, p)
+	local f1, f2, t = CC.FrostFiles(p)
+	FrostFile(fr, 1, f1)
+	FrostFile(fr, 2, f2)
+	if fr.alpha[2] ~= t then
+		for _, c in ipairs(fr.body[2]) do
+			c:SetAlpha(t)
+		end
+	end
+	fr.alpha[1], fr.alpha[2] = 1, t
+	fr.p = p
 end
 
 -- CC.New(parent, w): a card of a case w wide (its height after it: 717 / 512). card:Set(pick, ranks) (pick: tier,
@@ -1594,6 +2001,17 @@ function CC.New(parent, w)
 	wf:Hide()
 	f.wearF = wf
 	f.wearFlip, f.wearTurn = {}, {}
+	-- (1.15.0: frosted by Jaina, its share in the top of its window, over its frost: card:SetFrost)
+	local ft = CreateFrame("Frame", nil, f)
+	ft:SetAllPoints()
+	ft:SetFrameLevel(base + 9)
+	ft:Hide()
+	f.frostTop = ft
+	f.frostIcon = Tex(ft, "OVERLAY", 0, "VeilBadge")
+	At(f.frostIcon, f, FROST_BADGE[1], FROST_BADGE[2], FROST_BADGE[3], FROST_BADGE[4])
+	f.frostLabel = Text(ft, math.max(7, 25 * k), "OUTLINE")
+	f.frostLabel:SetPoint("CENTER", f, "TOPLEFT", FROST_TEXT[1] * k, -FROST_TEXT[2] * k)
+	f.frostLabel:SetTextColor(0.88, 0.97, 1)
 	-- (1.14.0) its back, seen when it is turned in the hand (UI/Inspect.lua): the one of its case (card:SetBack)
 	local bk = CreateFrame("Frame", nil, f)
 	bk:SetAllPoints()
@@ -1630,7 +2048,8 @@ CC.methods = M
 
 -- Its rank (1 to 5): its frame, its ground, its glow, the steel of its frame, the parts of its rank, what moves on it.
 function M:SetRank(tier)
-	tier = math.max(1, math.min(CuratorOctoFull.Length(CC.ART), tier or 1))
+	-- (1.16.0: the industrial rank, 0)
+	tier = math.max(0, math.min(CuratorOctoFull.Length(CC.ART), tier or 1))
 	-- (1.14.0, the Paladin collection redone: the frames of its style, nothing round it)
 	local st = self.style
 	local look = (st and st.frames or "CrateRank") .. tier
@@ -1771,6 +2190,10 @@ function M:Set(pick, ranks, opening3D)
 	self.t = 0
 	self.pat = (not secret) and pick.finish == "titan" and ns.Patterns and ns.Patterns:Look(pick.pt) or nil
 	self:SetFinish((not secret) and pick.finish or nil)
+	-- (1.15.0: frosted by Jaina, over it)
+	self:SetFrost((not secret) and pick.frost or nil)
+	-- (1.16.0: titanforged, its weapon over its foil)
+	TitanFig(self)
 	-- its wear (none on the golden card of the secret): UI/Wear.lua, from what Cases.lua tells of it (CS.WearOf)
 	if ns.WearUI then
 		ns.WearUI.Set(self, (not secret) and pick.wear or nil, true)
@@ -1785,9 +2208,10 @@ function M:Set(pick, ranks, opening3D)
 		self.rank:SetText("")
 	else
 		if weapon then
-			local name = CC.WeaponName(weapon)
+			-- (1.15.3: its name in English while the game's may come yet, asked again, CC.WeaponName)
+			local name, later = CC.WeaponName(weapon)
 			self.name:SetText(name or L["Priceless card"])
-			self.namePending = (name == nil) or nil
+			self.namePending = (name == nil or later) or nil
 		elseif entry then
 			self.name:SetText(ns.CrateItems:Name(entry))
 		else
@@ -1980,7 +2404,11 @@ end
 function M:SetFinish(kind)
 	local fin = self.fin
 	self.finish = kind
-	CuratorOctoFull.SetShown(self.forge, kind ~= nil and self.facing ~= "back" and not self.flatBack)
+	CuratorOctoFull.SetShown(self.forge, (kind ~= nil or self.frost ~= nil) and self.facing ~= "back" and not self.flatBack)
+	-- (1.15.0: its forge shown for its frost alone: its edge only when forged)
+	for _, c in ipairs(fin.rim) do
+		CuratorOctoFull.SetShown(c, kind ~= nil)
+	end
 	for _, tw in ipairs(fin.tw) do
 		tw.tex:Hide()
 		tw.cycle = -1
@@ -2088,6 +2516,36 @@ function M:Flourish()
 	end
 end
 
+-- (1.15.0) Frosted by Jaina (p: its share, 1 to 100; nil: not frosted): its frost over it (spread: from nothing to its
+-- share, as it comes out of a case), its share written in its corner.
+function M:SetFrost(p, spread)
+	p = tonumber(p)
+	p = (p and p >= 1) and math.min(100, math.floor(p)) or nil
+	self.frost = p
+	local fr = self.frostFx
+	if p and not fr then
+		fr = BuildFrost(self)
+	end
+	if fr then
+		for _, g in ipairs(fr.glints) do
+			g.tex:Hide()
+			g.on, g.cycle = false, -1
+		end
+		self.frostAnim = (p and spread) and 0 or nil
+		FrostLayers(fr, (p and not spread) and p or 0)
+		FrostFig(self, fr, p)
+		fr.at = nil
+	end
+	local small = self.k < SMALL_K
+	self.frostLabel:SetText(p and string.format(("%d %%"), p) or "")
+	ns.SetFont(self.frostLabel, math.max(7, (small and 31 or 29) * self.k), "OUTLINE")
+	CuratorOctoFull.SetShown(self.frostTop, p ~= nil and not self.flatBack)
+	CuratorOctoFull.SetShown(self.forge, (self.finish ~= nil or p ~= nil) and self.facing ~= "back" and not self.flatBack)
+	if p then
+		CC.Frosted(self, self.t or 0, 0)
+	end
+end
+
 -- Its creature alive and turning (on), or still.
 function M:SetLive(on)
 	self.live = on and true or false
@@ -2096,6 +2554,8 @@ end
 -- The back of its cards (art: a texture of the art of its case, Media/<art>, the card in its 512 x 717 of 512 x 1024; nil:
 -- the back of the boosters of the zones).
 function M:SetBack(art)
+	-- (1.15.0: kept, for the card looked at closely, UI/Inspect.lua: V:OpenFrom)
+	self.backArt = art
 	if art then
 		-- (1.14.0: its words in the language of the game, Core.lua: ns.CaseTexture)
 		self.backT:SetTexture(MEDIA .. ns.CaseTexture(art))
@@ -2377,7 +2837,11 @@ local function BuildHeld(f)
 		t:SetBlendMode("ADD")
 	end
 	-- its words, letter by letter (M:LayGlyphs; wrap: the width of the lines of what a spell does)
-	h.wordList = { { fs = f.name }, { fs = f.rank }, { fs = sp.tree }, { fs = sp.desc, wrap = DESC_W }, { fs = f.secret.q } }
+	h.wordList = { { fs = f.name }, { fs = f.rank }, { fs = sp.tree }, { fs = sp.desc, wrap = DESC_W }, { fs = f.secret.q },
+		{ fs = f.frostLabel } }
+	-- (1.15.0: frosted by Jaina, the plate of its share; his word of November 11, 23 h 44: « le nombre disparaît, je veux
+	-- qu'il fasse partie de la carte elle-même »: under the letters of its share (theirs: -2 to 0), never over them)
+	Q(f.frostIcon, h.texts, "OVERLAY", -3)
 	h.glyphs, h.nGlyphs = {}, 0
 	h.measure = h.texts:CreateFontString(nil, "OVERLAY")
 	h.measure:Hide()
@@ -2597,6 +3061,7 @@ function M:Hold(on)
 	local h = self.held3 or BuildHeld(self)
 	local flat = { self.low, self.winTex, self.spell, self.front, self.secret, self.over, self.sheenBox, self.wearF }
 	local win = self.win
+	self.frostTop:SetAlpha(on and 0 or 1)
 	if on then
 		self.held = true
 		for _, x in ipairs(flat) do
@@ -2647,14 +3112,27 @@ function M:Hold(on)
 		if self.slab then
 			self:SlabHold(false)
 		end
-		-- its forge flat again, shown
+		-- its forge flat again, shown (1.15.0: its frost too)
+		local fr = self.frostFx
 		for _, m in ipairs({ self.fin.foil, self.fin.rim, self.fin.arcs[1], self.fin.arcs[2], self.fin.facets[1],
-			self.fin.facets[2], self.fin.facets[3] }) do
+			self.fin.facets[2], self.fin.facets[3], fr and fr.body[1] or false, fr and fr.body[2] or false, fr and fr.holo[1] or false,
+			fr and fr.holo[2] or false, fr and fr.fig or false }) do
+			for _, t in ipairs(m or {}) do
+				Unwarp(t)
+			end
+		end
+		for _, m in ipairs(fr and fr.figShine or {}) do
 			for _, t in ipairs(m) do
 				Unwarp(t)
 			end
 		end
-		CuratorOctoFull.SetShown(self.forge, self.finish ~= nil)
+		local tfx = self.titanFx
+		for _, m in ipairs({ tfx and tfx.glow or false, tfx and tfx.fig or false }) do
+			for _, t in ipairs(m or {}) do
+				Unwarp(t)
+			end
+		end
+		CuratorOctoFull.SetShown(self.forge, self.finish ~= nil or self.frost ~= nil)
 		-- its window, its creature and its camera, its armour as they were
 		CuratorOctoFull.SetClipsChildren(win, false)
 		Place(win, self, unpack(WIN))
@@ -2702,7 +3180,8 @@ function M:SetTurn(yaw)
 		CuratorOctoFull.SetShown(self.wearF, not back and self.wearOn == true)
 	end
 	CuratorOctoFull.SetShown(self.secret, not back and self.pick ~= nil and self.pick.secret == true)
-	CuratorOctoFull.SetShown(self.forge, not back and self.finish ~= nil)
+	CuratorOctoFull.SetShown(self.forge, not back and (self.finish ~= nil or self.frost ~= nil))
+	CuratorOctoFull.SetShown(self.frostTop, not back and self.frost ~= nil)
 	CuratorOctoFull.SetShown(self.backF, back)
 end
 
@@ -2730,7 +3209,7 @@ function M:SetPose(yaw, pitch)
 		self.facing = side
 		CuratorOctoFull.SetShown(self.win, side == "front")
 		CuratorOctoFull.SetShown(h.texts, side == "front")
-		CuratorOctoFull.SetShown(self.forge, side == "front" and self.finish ~= nil)
+		CuratorOctoFull.SetShown(self.forge, side == "front" and (self.finish ~= nil or self.frost ~= nil))
 		self:SlabSide(side == "front")
 	end
 	self.heldPose = { yaw, pitch }
@@ -2768,6 +3247,32 @@ function M:SetPose(yaw, pitch)
 	D.Warp(fin.arcs[2])
 	for i = 1, 3 do
 		D.Warp(fin.facets[i])
+	end
+	-- (1.15.0: its frost, its sheen of ice; its figure over them)
+	local fr = self.frostFx
+	if fr then
+		D.Warp(fr.body[1])
+		D.Warp(fr.body[2])
+		D.ProjectGrid(self, fr.grid)
+		D.Warp(fr.holo[1])
+		D.Warp(fr.holo[2])
+		if fr.figFile then
+			D.ProjectGrid(self, fr.figGrid)
+			D.Warp(fr.fig)
+			if fr.shineFile then
+				for i = 1, 4 do
+					D.Warp(fr.figShine[i])
+				end
+			end
+		end
+		fr.at = nil
+	end
+	-- (1.16.0: titanforged, its weapon over its foil, its light round it)
+	local tfx = self.titanFx
+	if tfx and tfx.file then
+		D.ProjectGrid(self, tfx.grid)
+		D.Warp(tfx.glow)
+		D.Warp(tfx.fig)
 	end
 	-- its window: what the card shows of it (the largest rectangle in it) clips its creature, as large as the card is near
 	-- there, its camera round it
@@ -3245,6 +3750,33 @@ local function Ember(self, e, elapsed)
 	e.tex:SetAlpha(math.min(1, p * 6) * (1 - p) ^ 0.7)
 end
 
+-- (1.15.0, a card of the Winter Veil Collection: a flake of snow, from the top of its picture, down, swaying, melting
+-- before the band of its name)
+local function Flake(self, e, elapsed)
+	local box = VIEW
+	if not e.age then
+		e.age = 0
+		e.x = box[1] + 12 + math.random() * (box[3] - box[1] - 24)
+		e.y = box[2] + 2
+		e.vy = 30 + math.random() * 42
+		e.size = 6 + math.random() * 9
+		e.phase = math.random() * 6.3
+		e.tex:SetVertexColor(0.84, 0.92, 1)
+		e.tex:Show()
+	end
+	e.age = e.age + elapsed
+	e.y = e.y + e.vy * elapsed
+	local foot = box[4] - 12
+	if e.y >= foot then
+		e.age = nil
+		e.tex:Hide()
+		return
+	end
+	local x = e.x + math.sin(e.age * 1.5 + e.phase) * 9
+	At(e.tex, self, x, e.y, e.size)
+	e.tex:SetAlpha(math.min(1, e.age * 3) * math.min(1, (foot - e.y) / 60) * 0.85)
+end
+
 -- (a spark on a gem or on the gold: it grows, turns a little, goes)
 local function Spark(self, s, elapsed)
 	s.age = s.age + elapsed
@@ -3325,6 +3857,19 @@ function CC.Shine(self)
 	L[2]:SetAlpha(b * k)
 	L[3]:SetAlpha(c * k)
 	L[4]:SetAlpha(d * k)
+	-- (1.15.0: frosted, its blade over its frost, its reflections over its blade the same)
+	local fr = self.frostFx
+	if fr and fr.shineFile and self.frost then
+		for i, m in ipairs(fr.figShine) do
+			local w = ((i == 1) and a or (i == 2) and b or (i == 3) and c or d) * k
+			if m.a ~= w then
+				m.a = w
+				for _, t in ipairs(m) do
+					t:SetAlpha(w)
+				end
+			end
+		end
+	end
 end
 
 -- (its gems, still, as the light comes to them: each where the light comes from, the nearer its side the brighter; none
@@ -3507,6 +4052,8 @@ local function Prism(self, fin, t, elapsed)
 	local phi = t * 0.11 * (pat and pat.speed * pat.dir or 1) + ph * 2.1 + (pat and pat.phase or 0) + tx * 0.9 + ty * 0.6 + spin
 	PrismLight(fin, phi, math.min(1, CC.PRISM_A * (pat and pat.tint and pat.power or 1) + boost * 0.3), pat)
 	local r, g, b = Hue(pat, phi * 1.3)
+	-- (1.16.0: its weapon over its foil, its light round it in these colours)
+	CC.TitanGlow(self, t, r, g, b, boost)
 	-- (31 October: its edge brighter, 0.36 before)
 	local ra = math.min(1, 0.62 + 0.14 * math.sin(t * 1.5 + ph * 5) + boost * 0.5)
 	for _, c in ipairs(fin.rim) do
@@ -3548,6 +4095,141 @@ local function Prism(self, fin, t, elapsed)
 	self.glory[2]:SetAlpha(math.min(1, 0.34 + 0.1 * breath + boost * 0.4) * (self.style and 0.45 or 1))
 end
 
+-- (1.15.0) Its frost: its sheen of ice over it as the light comes (its two colours on each of its cells, in bands of
+-- white over the blue of ice: where they fall by where the cells are and where the light comes from, or how it is turned
+-- in the hand; brighter on the side of the light), never the colours of a rainbow (his word of November 11, 20 h 55);
+-- boost: brighter (spreading).
+local FROST_DEEP = { 0.5, 0.76, 1 }
+local function Icy(h)
+	local c = 0.5 + 0.5 * math.cos(6.2832 * h)
+	local d = FROST_DEEP
+	return d[1] + (1 - d[1]) * c, d[2] + (1 - d[2]) * c, d[3] + (1 - d[3]) * c, 0.35 + 0.65 * c * c
+end
+CC.Icy = Icy
+
+local function FrostHolo(self, fr, t, boost)
+	local lx, ly, power = self.lightX or REST_X, self.lightY or REST_Y, self.lightPower or 0.7
+	local R = self.held and self.R
+	local tx, ty
+	if R then
+		tx, ty = R[3] or 0, -(R[6] or 0)
+	else
+		tx, ty = lx * 0.35, ly * 0.35
+	end
+	local lean = R and math.min(1, math.sqrt(tx * tx + ty * ty)) or 0
+	local phi = t * 0.045 + (self.phase or 0) * 1.7 + tx * 1.25 + ty * 0.85
+	local base = math.min(1, 0.42 + 0.34 * power + 0.4 * lean + boost)
+	for n = 1, 2 do
+		local m = fr.holo[n]
+		if fr.files[n] then
+			local a = base * fr.alpha[n]
+			local grad = m[1] and m[1].SetGradient and m[1].c1
+			for k = 1, CuratorOctoFull.Length(m) do
+				local c, part = m[k], m.part[k]
+				local v = (part[3] + part[4]) / 2
+				local cy = 1 - 2 * v
+				-- (its rows a little apart in where their bands fall only: no seam between them)
+				local r1, g1, b1, w1 = Icy(part[1] * 1.05 + v * 0.6 + phi)
+				local r2, g2, b2, w2 = Icy(part[2] * 1.05 + v * 0.6 + phi)
+				local s1 = (0.6 + 0.4 * math.max(0, (2 * part[1] - 1) * lx + cy * ly * 0.6)) * w1
+				local s2 = (0.6 + 0.4 * math.max(0, (2 * part[2] - 1) * lx + cy * ly * 0.6)) * w2
+				if grad then
+					c.c1:SetRGBA(r1, g1, b1, math.min(1, a * s1))
+					c.c2:SetRGBA(r2, g2, b2, math.min(1, a * s2))
+					c:SetGradient("HORIZONTAL", c.c1, c.c2)
+				else
+					c:SetVertexColor((r1 + r2) / 2, (g1 + g2) / 2, (b1 + b2) / 2, math.min(1, a * (s1 + s2) / 2))
+				end
+			end
+		end
+	end
+end
+
+-- (its glints, each its own cycle, on the ferns its frost has reached: brighter when the light comes from their side)
+local function FrostGlints(self, fr, t)
+	local reach = 0
+	local p = fr.p or 0
+	for i, sp in ipairs(FROST_SPOTS) do
+		if sp[3] > p then
+			break
+		end
+		reach = i
+	end
+	local n = (self.k < SMALL_K) and 3 or FROST_GLINTS
+	local lx, ly, power = self.lightX or REST_X, self.lightY or REST_Y, self.lightPower or 0.7
+	local la = math.atan2(ly, lx)
+	local ph = self.phase or 0
+	for i, g in ipairs(fr.glints) do
+		if i > n or reach == 0 then
+			if g.on then
+				g.tex:Hide()
+				g.on = false
+			end
+			g.cycle = -1
+		else
+			local period = 1.5 + i * 0.29
+			local x = (t + i * 0.61 + ph * 3) / period
+			local cycle = math.floor(x)
+			local u = x - cycle
+			if cycle ~= g.cycle or not g.spot then
+				g.cycle = cycle
+				g.spot = FROST_SPOTS[1 + CuratorOctoFull.Mod(math.floor(Hash(cycle * 7 + i * 13 + ph * 50) * reach) , reach)]
+				g.size = 28 + 28 * Hash(cycle + i * 3)
+				-- (white, or the blue of ice: never a colour of its own)
+				local w = Hash(cycle * 3 + i * 5)
+				g.tex:SetVertexColor(0.74 + 0.26 * w, 0.9 + 0.1 * w, 1)
+			end
+			if u < 0.32 then
+				local sp = g.spot
+				local lit = 0.4 + 0.6 * math.max(0, math.cos(sp[4] - la)) ^ 3 * power
+				local a = math.sin(u / 0.32 * math.pi) * lit
+				local size = g.size * (0.5 + 0.5 * a)
+				size = math.min(size, 2 * math.min(sp[1], TW - sp[1], sp[2], TH - sp[2]))
+				PlaceFx(self, g.tex, sp[1], sp[2], size)
+				g.tex:SetAlpha(math.min(1, a * 1.15))
+				CuratorOctoFull.SetRotation(g.tex, u * 1.4)
+				if not g.on then
+					g.tex:Show()
+					g.on = true
+				end
+			elseif g.on then
+				g.tex:Hide()
+				g.on = false
+			end
+		end
+	end
+end
+
+-- Its frost, each frame: spreading over it as it comes out (card:SetFrost(p, true)), its sheen of ice (as often as its
+-- size deserves: held in the hand, each frame), its glints.
+function CC.Frosted(self, t, elapsed)
+	local fr = self.frostFx
+	local p = self.frost
+	if not (fr and p) then
+		return
+	end
+	local boost = 0
+	if self.frostAnim then
+		self.frostAnim = self.frostAnim + elapsed
+		local e = math.min(1, self.frostAnim / FROST_SPREAD)
+		FrostLayers(fr, e >= 1 and p or p * (1 - (1 - e) ^ 2.2))
+		boost = 0.55 * (1 - e)
+		if e >= 1 then
+			self.frostAnim = nil
+		end
+		fr.at = nil
+	end
+	local every = self.held and 0 or ((self.k < SMALL_K) and 0.12 or 0.05)
+	if not fr.at or t - fr.at >= every or t < fr.at then
+		fr.at = t
+		if not (self.glint or self.layered) then
+			CC.Light(self, t)
+		end
+		FrostHolo(self, fr, t, boost)
+	end
+	FrostGlints(self, fr, t)
+end
+
 -- Its forged finish, each frame (thunderforged: Crackle; titanforged: Prism), its twinkles.
 function CC.Forged(self, t, elapsed)
 	local fin, kind = self.fin, self.finish
@@ -3580,8 +4262,8 @@ function CC.Update(self, elapsed)
 	DressStep(self, elapsed)
 	if self.namePending and self.weapon and t >= (self.nameAt or 0) then
 		self.nameAt = t + 0.25
-		local name = CC.WeaponName(self.weapon)
-		if name then
+		local name, later = CC.WeaponName(self.weapon)
+		if name and not later then
 			self.namePending = nil
 			self.name:SetText(name)
 			self:FitName()
@@ -3596,8 +4278,24 @@ function CC.Update(self, elapsed)
 		CC.Shine(self)
 	end
 	if st then
-		-- (a card of a style: nothing turns round it; its embers when its style has them)
-		if st.embers and st.embers[tier] then
+		-- (a card of a style: nothing turns round it; its embers when its style has them; 1.15.0, the snow of the Winter
+		-- Veil over the picture of the cards of its style)
+		if st.snow and st.snow[tier] then
+			if t >= (self.nextEmber or 0) then
+				self.nextEmber = t + 0.22 + math.random() * 0.3
+				for _, e in ipairs(self.embers) do
+					if not e.age then
+						Flake(self, e, 0)
+						break
+					end
+				end
+			end
+			for _, e in ipairs(self.embers) do
+				if e.age then
+					Flake(self, e, elapsed)
+				end
+			end
+		elseif st.embers and st.embers[tier] then
 			if t >= (self.nextEmber or 0) then
 				self.nextEmber = t + 0.12 + math.random() * 0.16
 				for _, e in ipairs(self.embers) do
@@ -3652,6 +4350,10 @@ function CC.Update(self, elapsed)
 	if self.finish then
 		CC.Forged(self, t, elapsed)
 	end
+	-- (1.15.0: frosted by Jaina, over its forged finish)
+	if self.frost then
+		CC.Frosted(self, t, elapsed)
+	end
 	-- (its parts that move: the crystals floating, the flames)
 	for _, p in ipairs(tier == 4 and self.under or self.parts) do
 		local key = p.key
@@ -3695,7 +4397,7 @@ function CC.Update(self, elapsed)
 	end
 	local pick = self.pick
 	local forged = self.finish ~= nil
-	local shiny = pick and (forged or (tier == 5 and not self.layered))
+	local shiny = pick and (forged or self.frost ~= nil or (tier == 5 and not self.layered))
 	if shiny and t >= (self.nextSheen or 1.2) and not self.sweepT then
 		self.nextSheen = t + 3.2
 		self:Sweep(1.1)
@@ -3703,7 +4405,7 @@ function CC.Update(self, elapsed)
 	if self.sweepT then
 		self.sweepT = self.sweepT + elapsed
 		local raw = math.min(1, self.sweepT / self.sweepDur)
-		local col = forged and CC.FIN_TINT[self.finish] or { 1, 0.84, 0.45 }
+		local col = (self.frost and CC.FROST_INK) or (forged and CC.FIN_TINT[self.finish]) or { 1, 0.84, 0.45 }
 		self.sheen:SetVertexColor(col[1], col[2], col[3])
 		self.sheen:ClearAllPoints()
 		self.sheen:SetPoint("CENTER", self, "CENTER", (raw * 2 - 1) * self.W * 1.1, 0)

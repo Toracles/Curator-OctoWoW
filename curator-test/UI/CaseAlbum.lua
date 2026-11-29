@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 local L = setmetatable({}, { __index = function(_, k) return ns.L[k] end })
 local MEDIA = ns.MEDIA
@@ -27,7 +28,11 @@ local CW, CH = unpack(ns.CARD_SIZES.small)
 local GAP_X, GAP_Y, PAD, GRID_TOP = 12, 14, 18, 14
 -- the gems of the ranks (UI/CaseDetail.lua: the same), of the finishes
 local GEM = { { "Gem3" }, { "Gem4" }, { "Gem4", { 1, 0.6, 0.86 } }, { "Gem6" }, { "Gem5" } }
+-- (1.16.0: the industrial rank, its sapphire paler)
+GEM[0] = { "Gem3", { 0.62, 0.88, 1 } }
 local FINS = {
+	-- (1.15.0, his word: frosted by Jaina, first; a collection whose cards have it only)
+	{ key = "frost", gem = "VeilFlake", label = "Frosted by Jaina", colour = { 0.72, 0.9, 1 }, frost = true },
 	{ key = "thunder", gem = "Gem7", label = "Thunderforged", colour = { 0.55, 0.8, 1 } },
 	{ key = "titan", gem = "Gem8", label = "Titanforged", colour = { 1, 0.84, 0.46 } },
 }
@@ -60,6 +65,11 @@ local function Finer(a, b)
 	if fa ~= fb then
 		return fa > fb
 	end
+	-- (1.15.0: frosted by Jaina, the more the finer)
+	local za, zb = ns.Cases.Frost(a) or 0, ns.Cases.Frost(b) or 0
+	if za ~= zb then
+		return za > zb
+	end
 	return (a.i or 0) > (b.i or 0)
 end
 A.CaseFiner = Finer
@@ -72,6 +82,12 @@ local function Said(w)
 	if w.f and CR.FINISH_NAME[w.f] then
 		local fin = "|cff" .. Hex(FIN_INK[w.f]) .. L[CR.FINISH_NAME[w.f]] .. (ns.Mages and ns.Mages.Tag(w, true, true) and ("  ·  " .. ns.Mages.Tag(w, true, true)) or "") .. "|r"
 		text = text and (fin .. "  ·  " .. text) or fin
+	end
+	-- (1.15.0: frosted by Jaina, its share, first)
+	local fz = ns.Cases.Frost and ns.Cases.Frost(w)
+	if fz then
+		local frost = "|cff" .. Hex(CR.FROST_INK) .. string.format(L["Frosted by Jaina: %d %%"], fz) .. "|r"
+		text = text and (frost .. "  ·  " .. text) or frost
 	end
 	return text
 end
@@ -112,12 +128,16 @@ function A:CaseTiles(case)
 				if w.f then
 					x.fins[w.f] = true
 				end
+				if ns.Cases.Frost(w) then
+					x.fins.frost = true
+				end
 			end
 		end
 		return x
 	end
 	local out = {}
-	for r = 1, CR.TOP - 1 do
+	-- (1.16.0: the industrial rank, 0, of a case that has it, first)
+	for r = 0, CR.TOP - 1 do
 		for _, e in ipairs(own and own[r] or {}) do
 			out[CuratorOctoFull.Length(out) + 1] = Of(e.key, { tier = r, entry = e })
 		end
@@ -290,6 +310,21 @@ function A:BuildCases()
 		end)
 		page.ranks[r] = b
 	end
+	-- (1.16.0: the gem of the industrial rank, left of the rare one, shown for a case that has it)
+	do
+		local g = GEM[0]
+		local b = NewChip(f, g[1], g[2], CR.RANKS[0].color)
+		b.rank = 0
+		b:SetPoint("RIGHT", page.ranks[1], "LEFT", -8, 0)
+		CuratorOctoFull.SetScript(b, "OnClick", function()
+			A:SetCaseRank(0)
+		end)
+		CuratorOctoFull.SetScript(b, "OnEnter", function(self)
+			A:CaseRankTip(self)
+		end)
+		b:Hide()
+		page.ranks[0] = b
+	end
 	page.rule = f:CreateTexture(nil, "ARTWORK")
 	CuratorOctoFull.SetSize(page.rule, 1, 14)
 	CuratorOctoFull.ColorTexture(page.rule, GOLD[1], GOLD[2], GOLD[3], 0.35)
@@ -327,7 +362,7 @@ function A:BuildCases()
 		local CS = ns.Cases
 		GameTooltip:SetOwner(self, "ANCHOR_TOP")
 		GameTooltip:AddLine(string.format(L["Cases to open: %d  ·  Keys: %d"], CS:Count(A.caseEdition), CS:Keys(A.caseEdition)), 1, 1, 1)
-		GameTooltip:AddLine(L["The cases come from the creatures that give experience (1 in 100) and the quests turned in (4 in 100)."], 0.8, 0.8, 0.8, true)
+		GameTooltip:AddLine(CS.WhereFrom and CS:WhereFrom(A.caseEdition) or "", 0.8, 0.8, 0.8, true)
 		GameTooltip:Show()
 	end)
 	CuratorOctoFull.SetScript(foot.open, "OnLeave", function()
@@ -410,6 +445,9 @@ function A:ShowCasesPage(shown)
 	if not shown then
 		for _, b in ipairs(page.ranks) do
 			b:Hide()
+		end
+		if page.ranks[0] then
+			page.ranks[0]:Hide()
 		end
 		for _, b in ipairs(page.fins) do
 			b:Hide()
@@ -547,7 +585,7 @@ end
 local function Sig(x)
 	local b = x.best
 	return table.concat({ x.tier, tostring(x.entry and x.entry.key or x.weapon or "?"), b and tostring(b.i) or "-", b and tostring(b.f) or "",
-		b and ns.Cases.WearKey(b) or "", x.n or 0 }, ":")
+		b and ns.Cases.WearKey(b) or "", x.n or 0, b and tostring(b.fz) or "" }, ":")
 end
 
 local function PaintSlot(c, x, case)
@@ -616,10 +654,10 @@ function A:RefreshCases()
 	self:SetTitle(coll, L[(def and def.title) or "Test case"])
 	self:SetBar(owned, total, string.format(L["%d / %d cards"], owned, total))
 	local found, of = {}, {}
-	for r = 1, CR.TOP do
+	for r = 0, CR.TOP do
 		found[r], of[r] = 0, 0
 	end
-	local fins = { thunder = 0, titan = 0 }
+	local fins = { thunder = 0, titan = 0, frost = 0 }
 	for _, x in ipairs(all) do
 		if not x.secret then
 			if not x.weapon then
@@ -633,7 +671,16 @@ function A:RefreshCases()
 			end
 		end
 	end
-	for r, b in ipairs(page.ranks) do
+	-- (1.16.0: the gem of the industrial rank, a case that has it; the rule of the finishes left of the leftmost gem)
+	local low = CS.LowOf and CS.LowOf(case) or 1
+	local b0 = page.ranks[0]
+	if b0 then
+		CuratorOctoFull.SetShown(b0, low == 0)
+		page.rule:ClearAllPoints()
+		page.rule:SetPoint("RIGHT", (low == 0) and b0 or page.ranks[1], "LEFT", -9, 0)
+	end
+	for r = low, CR.TOP do
+		local b = page.ranks[r]
 		b.found, b.total = found[r], of[r]
 		b.text:SetText(r == CR.TOP and tostring(nw) or string.format(("%d/%d"), found[r], of[r]))
 		b:SetWidth(17 + math.ceil(ns.TextWidth(b.text, 30)))
@@ -652,10 +699,10 @@ function A:RefreshCases()
 		CuratorOctoFull.SetShown(b.mark, on)
 		CuratorOctoFull.SetShown(b.line, on)
 		b:SetAlpha((self.caseFin and not on) and 0.5 or 1)
-		b:Show()
+		CuratorOctoFull.SetShown(b, not b.fin.frost or (CS.FrostChance and CS:FrostChance(case)) ~= nil)
 	end
 	-- its cards: those of the page come in one after the other (from the side the page turns from)
-	local view = table.concat({ case, self.casePage, self.caseRank or 0, self.caseFin or "", self.caseFound and 1 or 0 }, ":")
+	local view = table.concat({ case, self.casePage, self.caseRank or "-", self.caseFin or "", self.caseFound and 1 or 0 }, ":")
 	local turned = view ~= self.caseView
 	self.caseView = view
 	local asked = false

@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 local L = setmetatable({}, { __index = function(_, k) return ns.L[k] end })
 
@@ -29,6 +30,11 @@ end
 -- Distance from the centre of the minimap, past its edge: on a square minimap the button follows
 -- the square (its corners are a little farther).
 local function Place(b, angle)
+    -- A button collector owns both the parent and the anchor. Some collectors
+    -- replace SetPoint with a no-op but leave ClearAllPoints active.
+    if b:GetParent() ~= Minimap
+        or (type(b.originalSetPoint) == "function" and b.SetPoint ~= b.originalSetPoint)
+        or (type(b.osetpoint) == "function" and b.SetPoint ~= b.osetpoint) then return end
 	local a = math.rad(angle)
 	local w, h = Minimap:GetWidth() / 2 + 10, Minimap:GetHeight() / 2 + 10
 	local x, y = math.cos(a), math.sin(a)
@@ -121,7 +127,7 @@ function M:Build()
 		end
 		-- (1.11.0) the rubies
 		if ns.Rubies then
-			GameTooltip:AddLine(string.format(L["Rubies: %s"], ns.Rubies.Text(ns.Rubies:Balance(), 14)), 1, 0.64, 0.68)
+			GameTooltip:AddLine(string.format(L["Rubies: %s"], ns.Rubies.Purse(14)), 1, 0.64, 0.68)
 		end
 		-- the level of the collector (the emblem of its rank), the rewards to claim, the boosters to
 		-- choose
@@ -218,9 +224,48 @@ function M:Update()
 	b:Show()
 end
 
+-- (the patch list, bug 12: DAIDAI#21257, a square minimap of another addon, FlareUI: the button back at its place on a
+-- round one at each loading, a login, a /reload, a dungeon; dragged, in its place) The shape of the minimap told by that
+-- addon only after Curator placed the button: placed again a moment after the login, and whenever the minimap changes
+-- its size.
+function M:Replace()
+	local b = self.button
+	local mm = ns.db and ns.db.minimap
+	if b and b:IsShown() and type(mm) == "table" and not mm.hide then
+		Place(b, mm.angle or 200)
+	end
+end
+
 ns.On("LOGIN", function()
 	M:Update()
+	if ns.Delay then
+		ns.Delay(2, function()
+			M:Replace()
+		end, M)
+		ns.Delay(8, function()
+			M:Replace()
+		end, M)
+	end
+	if Minimap and CuratorOctoFull.HookScript and not M.sizeHooked then
+		M.sizeHooked = true
+		CuratorOctoFull.HookScript(Minimap, "OnSizeChanged", function()
+			M:Replace()
+		end)
+	end
 end)
+
+-- (bug 12: a dungeon entered, a loading screen: again a moment after it)
+do
+	local ev = CreateFrame("Frame")
+	ev:RegisterEvent("PLAYER_ENTERING_WORLD")
+	CuratorOctoFull.SetScript(ev, "OnEvent", function()
+		if ns.Delay and M.button then
+			ns.Delay(2, function()
+				M:Replace()
+			end, M)
+		end
+	end)
+end
 ns.On("CLAIMS_CHANGED", function()
 	if M.button and M.button:IsShown() then
 		M.button.badge:SetCount(Waiting())
@@ -232,3 +277,39 @@ ns.On("CHANGED", function()
 		M.button.count:SetText(packs > 0 and tostring(packs) or "")
 	end
 end)
+
+
+-- Accept explicit callback arguments as well as Vanilla globals. Button bags
+-- may call the original script without arguments; keep their wrapper intact.
+function M:Click(button)
+    self.lastClick = button
+    GameTooltip:Hide()
+    if button == "RightButton" then
+        return ns.OpenBooster()
+    elseif button == "LeftButton" then
+        return ns.Album:ToggleFromMinimap()
+    end
+end
+
+function M:BindClick(b)
+    if not self.clickHandler then
+        self.clickHandler = function(frame, button)
+            if type(frame) == "string" and button == nil then button = frame end
+            M:Click(button or arg1 or "LeftButton")
+        end
+    end
+    if b.EnableMouse then b:EnableMouse(true) end
+    if b.Enable then b:Enable() end
+    if type(b.oclick) == "function" then
+        b.oclick = self.clickHandler
+    else
+        b:SetScript("OnClick", self.clickHandler)
+    end
+end
+
+local buildButton = M.Build
+function M:Build()
+    local b = buildButton(self)
+    if b then self:BindClick(b) end
+    return b
+end

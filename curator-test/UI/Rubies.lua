@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 local L = setmetatable({}, { __index = function(_, k) return ns.L[k] end })
 local S = ns.Skin
@@ -18,26 +19,42 @@ ns.RubiesUI = RUI
 
 RUI.TEXT = { 1, 0.64, 0.68 }  -- the colour of their numbers
 RUI.GLOW = { 1, 0.25, 0.32 }  -- the colour of their light
+-- (1.15.1, his words of November 19: « Rubis rouge, Rubis argenté et Rubis en Or ») the light of the gold rubies, of the
+-- silver ones (the red ones: RUI.GLOW)
+RUI.GOLD_GLOW = { 1, 0.78, 0.22 }
+RUI.SILVER_GLOW = { 0.78, 0.88, 1 }
 local GOLD = S.GOLD
 local DIM = { 0.75, 0.75, 0.78 }
 
--- A tag of rubies: the gem, a number after it ("+60"). tag:SetAmount(n, sign) sets it and its width.
+-- A tag of rubies: "+60" and its gem. tag:SetAmount(n, sign) sets it and its width. (1.15.1: as the game writes its coins,
+-- each count followed by its ruby, the gold ones, the silver ones, the red ones: "+6|T..|t", "+1|T..|t 200|T..|t".)
 function RUI.Tag(parent, size, fontSize, layer)
 	local t = CreateFrame("Frame", nil, parent)
 	CuratorOctoFull.SetSize(t, size, size)
 	t.size = size
-	t.gem = t:CreateTexture(nil, layer or "ARTWORK")
-	t.gem:SetTexture(RB.ICON)
-	CuratorOctoFull.SetSize(t.gem, size, size)
-	t.gem:SetPoint("LEFT")
 	t.text = Hud.Text(t, fontSize or 12, "OUTLINE")
-	t.text:SetPoint("LEFT", t.gem, "RIGHT", 1, 0)
+	t.text:SetPoint("LEFT")
 	t.text:SetTextColor(RUI.TEXT[1], RUI.TEXT[2], RUI.TEXT[3])
 	function t:SetAmount(n, sign)
-		self.text:SetText((sign and "+" or "") .. ns.Num(n))
-		self:SetWidth(self.size + 1 + ns.TextWidth(self.text))
+		-- (1.15.2: the whole count again, followed by its ruby: "+6 000|T..|t")
+		self.text:SetText((sign and "+" or "") .. ns.Num(math.floor(tonumber(n) or 0)) .. string.format(("|T%s:%d:%d:2:0:64:64:2:62:2:62|t"), RB.ICON, self.size, self.size))
+		self:SetWidth(ns.TextWidth(self.text) + 2)
 	end
 	return t
+end
+
+-- (1.15.1) Where rubies flying to the purse of an album land (n: how many): the ruby of their highest part, as the purse
+-- shows it (the highest it shows else). Their gem, the gem they land on, their light.
+local LIGHT = { gold = "GOLD_GLOW", silver = "SILVER_GLOW", red = "GLOW" }
+function RUI.FlyTo(f, n)
+	local parts = RB.Parts(math.max(0, math.floor(tonumber(n) or 0)))
+	local which, icon = parts[1][3], parts[1][2]
+	local w = f and f.wallet
+	local seg = w and w.seg and w.seg[which]
+	if not (seg and seg.gem:IsShown()) then
+		seg = w and w.top
+	end
+	return icon, seg and seg.gem or (w and w.gem), RUI[LIGHT[which]]
 end
 
 -------------------------------------------------------------------------------
@@ -75,16 +92,25 @@ function A:BuildWallet(f)
 	w.glow:SetVertexColor(RUI.GLOW[1], RUI.GLOW[2], RUI.GLOW[3])
 	CuratorOctoFull.SetSize(w.glow, 46, 46)
 	w.glow:SetAlpha(0)
-	w.text = Hud.Text(w, 14, "OUTLINE")
-	w.text:SetPoint("RIGHT", w, "RIGHT", -7, 0)
-	w.text:SetTextColor(1, 0.92, 0.92)
-	w.gem = w:CreateTexture(nil, "ARTWORK")
-	w.gem:SetTexture(RB.ICON)
-	CuratorOctoFull.SetSize(w.gem, 18, 18)
-	w.gem:SetPoint("RIGHT", w.text, "LEFT", -4, 0)
+	-- (1.15.1, his words of November 19: as the bags of the game show their money) its gold rubies, its silver ones, its red
+	-- ones: each count followed by its ruby, the red ones on the right
+	w.seg = {}
+	for _, which in ipairs({ "gold", "silver", "red" }) do
+		local seg = {}
+		seg.text = Hud.Text(w, 13, "OUTLINE")
+		seg.text:SetTextColor(1, 0.92, 0.92)
+		seg.gem = w:CreateTexture(nil, "ARTWORK")
+		seg.gem:SetTexture((which == "gold" and RB.GOLD_ICON) or (which == "silver" and RB.SILVER_ICON) or RB.ICON)
+		CuratorOctoFull.SetSize(seg.gem, 16, 16)
+		seg.which = which
+		w.seg[which] = seg
+	end
+	-- (the red ruby: where the rubies land when nothing else is shown; the glow follows the gem that lights up)
+	w.gem = w.seg.red.gem
+	w.top = w.seg.red
 	w.glow:SetPoint("CENTER", w.gem, "CENTER")
 	-- (what came or went, rising from it)
-	w.float = Hud.Text(w, 13, "OUTLINE")
+	w.float = Hud.Text(w, 12, "OUTLINE")
 	w.float:SetPoint("TOP", w.gem, "BOTTOM", 0, -2)
 	w.float:SetAlpha(0)
 	CuratorOctoFull.SetScript(w, "OnEnter", function(self)
@@ -103,9 +129,161 @@ function A:BuildWallet(f)
 	RUI.wallet = w
 	RUI.shown = RB:Balance()
 	RUI:PaintWallet()
+	RUI:BuildDiamonds(f, w)
 end
 
--- The purse: its number (while it counts, the one it is at), its width; hidden on another player's collection.
+-------------------------------------------------------------------------------
+-- (1.15.1, his words of November 19) The diamonds of the album (Diamonds.lua): their pill left of the purse, of ice and
+-- of night, as the purse is of ruby and of wine; how many, counted as they come and go; under the mouse, where they come
+-- from and what the week gave already.
+-------------------------------------------------------------------------------
+function RUI:BuildDiamonds(f, w)
+	local DM = ns.Diamonds
+	-- (18 h 33, his words: « retirons de la 1.15.1 les diamants »: kept for a later version, Core.lua: ns.DIAMONDS; none
+	-- shown meanwhile)
+	if not (f and w and DM and DM.ON) or f.diamonds then
+		return
+	end
+	local d = CreateFrame("Button", nil, f)
+	CuratorOctoFull.SetSize(d, 56, 20)
+	d:SetFrameLevel(w:GetFrameLevel())
+	d:SetPoint("RIGHT", w, "LEFT", -6, 0)
+	d.edge = d:CreateTexture(nil, "BACKGROUND", nil, -2)
+	d.edge:SetPoint("TOPLEFT", -1, 1)
+	d.edge:SetPoint("BOTTOMRIGHT", 1, -1)
+	CuratorOctoFull.ColorTexture(d.edge, 0.45, 0.74, 1, 0.7)
+	d.bg = d:CreateTexture(nil, "BACKGROUND", nil, -1)
+	d.bg:SetAllPoints()
+	CuratorOctoFull.ColorTexture(d.bg, 0.02, 0.05, 0.11, 0.94)
+	d.hl = d:CreateTexture(nil, "HIGHLIGHT")
+	d.hl:SetAllPoints()
+	CuratorOctoFull.ColorTexture(d.hl, 0.5, 0.8, 1, 0.16)
+	d.glow = d:CreateTexture(nil, "BACKGROUND", nil, 1)
+	d.glow:SetTexture(ns.MEDIA .. "Glow")
+	d.glow:SetBlendMode("ADD")
+	d.glow:SetVertexColor(DM.COLOR[1], DM.COLOR[2], DM.COLOR[3])
+	CuratorOctoFull.SetSize(d.glow, 44, 44)
+	d.glow:SetAlpha(0)
+	d.text = Hud.Text(d, 14, "OUTLINE")
+	d.text:SetPoint("RIGHT", d, "RIGHT", -7, 0)
+	d.text:SetTextColor(0.88, 0.95, 1)
+	d.gem = d:CreateTexture(nil, "ARTWORK")
+	d.gem:SetTexture(DM.ICON)
+	CuratorOctoFull.SetSize(d.gem, 18, 18)
+	d.gem:SetPoint("RIGHT", d.text, "LEFT", -4, 0)
+	d.glow:SetPoint("CENTER", d.gem, "CENTER")
+	d.float = Hud.Text(d, 13, "OUTLINE")
+	d.float:SetPoint("TOP", d.gem, "BOTTOM", 0, -2)
+	d.float:SetAlpha(0)
+	CuratorOctoFull.SetScript(d, "OnEnter", function(self)
+		RUI:DiamondTooltip(self)
+	end)
+	CuratorOctoFull.SetScript(d, "OnLeave", function()
+		GameTooltip:Hide()
+	end)
+	f.diamonds = d
+	self.diamonds = d
+	self:PaintDiamonds()
+end
+
+function RUI:PaintDiamonds(value)
+	local d, DM = self.diamonds, ns.Diamonds
+	if not (d and DM) then
+		return
+	end
+	CuratorOctoFull.SetShown(d, ns.db ~= nil and not A.member)
+	d.text:SetText(ns.Num(value or DM:Balance()))
+	d:SetWidth(6 + 18 + 4 + ns.TextWidth(d.text) + 7)
+end
+
+-- Diamonds come or go: the number counts to its new value, "+2" rises from the diamond, which shines.
+function RUI:DiamondsChanged(n)
+	local d, DM = self.diamonds, ns.Diamonds
+	if not (d and DM) then
+		return
+	end
+	if not d:IsVisible() then
+		self:PaintDiamonds()
+		return
+	end
+	local target = DM:Balance()
+	local from = target - n
+	local delay = (A.questBusy and n > 0) and 0.62 or 0
+	if self.diamondTw then
+		ns.CancelTween(self.diamondTw)
+	end
+	self.diamondTw = ns.Tween(0.6, function(e)
+		RUI:PaintDiamonds(math.floor(from + (target - from) * e + 0.5))
+	end, function()
+		RUI.diamondTw = nil
+		RUI:PaintDiamonds()
+	end, Ease.outCubic, RUI, delay)
+	ns.Delay(delay, function()
+		d.float:SetText((n > 0 and "+" or "-") .. ns.Num(math.abs(n)))
+		if n > 0 then
+			d.float:SetTextColor(0.62, 0.9, 1)
+		else
+			d.float:SetTextColor(1, 0.45, 0.45)
+		end
+		ns.Tween(1.3, function(e, raw)
+			d.float:ClearAllPoints()
+			d.float:SetPoint("TOP", d.gem, "BOTTOM", 0, -2 - 16 * e)
+			d.float:SetAlpha(raw < 0.15 and raw / 0.15 or (1 - (raw - 0.15) / 0.85))
+			d.glow:SetAlpha(0.9 * (1 - raw))
+			local k = 1 + 0.35 * math.sin(math.pi * math.min(1, raw * 2.5))
+			CuratorOctoFull.SetSize(d.gem, 18 * k, 18 * k)
+		end, function()
+			d.float:SetAlpha(0)
+			d.glow:SetAlpha(0)
+			CuratorOctoFull.SetSize(d.gem, 18, 18)
+		end, Ease.outQuad, RUI)
+	end, RUI)
+end
+
+-- What the diamonds say under the mouse: how many, where they come from, what this week gave, what they buy.
+function RUI:DiamondTooltip(owner)
+	local DM = ns.Diamonds
+	if not DM then
+		return
+	end
+	local ICE = { 0.62, 0.86, 1 }
+	GameTooltip:SetOwner(owner, "ANCHOR_BOTTOMLEFT")
+	GameTooltip:AddDoubleLine(L["Diamonds"], DM.Text(DM:Balance(), 16), ICE[1], ICE[2], ICE[3], 1, 1, 1)
+	GameTooltip:AddLine(L["Won only in the dungeons, the raids and the battlegrounds."], 0.85, 0.85, 0.85, true)
+	GameTooltip:AddLine(" ")
+	GameTooltip:AddLine(L["This week:"], GOLD[1], GOLD[2], GOLD[3])
+	local dun, bg, raids = DM:Week()
+	GameTooltip:AddLine("· " .. string.format(L["A dungeon finished at your level: %s (%d / %d this week)"], DM.Text(DM.DUNGEON, 12), dun, DM.DUNGEON_WEEK), 1, 1, 1, true)
+	GameTooltip:AddLine("· " .. string.format(L["A battleground: %s won, %s lost, if you took part (%d / %d this week)"], DM.Text(DM.BG_WIN, 12), DM.Text(DM.BG_LOSS, 12), bg, DM.BG_WEEK), 1, 1, 1, true)
+	local names = {}
+	for key in pairs(raids) do
+		local s = ns.SeriesByKey and ns.SeriesByKey(key)
+		names[CuratorOctoFull.Length(names) + 1] = (s and ns.Collection and ns.Collection:SeriesName(s)) or L["A raid of WoW Forever"]
+	end
+	table.sort(names)
+	GameTooltip:AddLine("· " .. string.format(L["A raid finished, once a week each: %s (a raid of forty: %s)"], DM.Text(DM.RAID, 12), DM.Text(DM.RAID_FORTY, 12)), 1, 1, 1, true)
+	if CuratorOctoFull.Length(names) > 0 then
+		GameTooltip:AddLine("   " .. string.format(L["Done this week: %s"], table.concat(names, ", ")), 0.75, 0.75, 0.78, true)
+	end
+	GameTooltip:AddLine("· " .. L["The quests of the dungeons and of PvP of the week and of the month: theirs besides."], 1, 1, 1, true)
+	GameTooltip:AddLine(L["Weekly reset: Wednesday, 5:00 in Paris."], 0.75, 0.75, 0.78, true)
+	GameTooltip:AddLine(" ")
+	GameTooltip:AddLine(L["What they buy:"], GOLD[1], GOLD[2], GOLD[3])
+	local DS = ns.Displays
+	if DS and DS.PriceOf then
+		GameTooltip:AddLine("· " .. string.format(L["A display of 16 boosters, at the reseller: %s of a zone, %s of an event, %s of a dungeon, %s of a raid"],
+			DM.Text(DS:PriceOf("zone"), 12), DM.Text(DS:PriceOf("event"), 12), DM.Text(DS:PriceOf("dungeon"), 12), DM.Text(DS:PriceOf("raid"), 12)), 1, 1, 1, true)
+	end
+	local CS = ns.Cases
+	for _, x in ipairs((CS and CS.MasterSells and CS:MasterSells("rogue")) or {}) do
+		local def = ns.Crates and ns.Crates[x.case]
+		GameTooltip:AddLine("· " .. string.format(L["%s, at a master of the rogues: %s"], L[(def and def.title) or "Test case"], DM.Text(x.price, 12)), 1, 1, 1, true)
+	end
+	GameTooltip:Show()
+end
+
+-- The purse: its number (while it counts, the one it is at), its width; hidden on another player's collection. (1.15.1:
+-- its gold rubies, its silver ones, its red ones, from the highest it has down to the red ones, as the bags of the game.)
 function RUI:PaintWallet(value)
 	local w = self.wallet
 	if not w then
@@ -120,16 +298,43 @@ function RUI:PaintWallet(value)
 			self.shown = value
 		end
 	end
-	w.text:SetText(ns.Num(value))
-	w:SetWidth(6 + 18 + 4 + ns.TextWidth(w.text) + 7)
+	local shown = {}
+	for _, p in ipairs(RB.Parts(value, true)) do
+		shown[p[3]] = p[1]
+	end
+	-- (from the right: the red rubies, then the silver ones, then the gold ones)
+	local x, top = -7, nil
+	for _, which in ipairs({ "red", "silver", "gold" }) do
+		local seg = w.seg[which]
+		local n = shown[which]
+		CuratorOctoFull.SetShown(seg.gem, n ~= nil)
+		CuratorOctoFull.SetShown(seg.text, n ~= nil)
+		if n then
+			seg.gem:ClearAllPoints()
+			seg.gem:SetPoint("RIGHT", w, "RIGHT", x, 0)
+			seg.text:SetText(ns.Num(n))
+			seg.text:ClearAllPoints()
+			seg.text:SetPoint("RIGHT", seg.gem, "LEFT", 0, 0)
+			x = x - 16 - ns.TextWidth(seg.text) - 5
+			top = seg
+		end
+	end
+	w.top = top or w.seg.red
+	w:SetWidth(-x - 5 + 6)
 end
 
--- Rubies came (n > 0) or went (n < 0): the purse counts to its new number, its gem lights up, "+60" rises.
+-- Rubies came (n > 0) or went (n < 0): the purse counts to its new number, its gem lights up, "+60" rises. (1.15.1: the
+-- gem of their highest part, "+2|T..|t 400|T..|t".)
 function RUI:Changed(n, why)
 	local w = self.wallet
 	local target = RB:Balance()
 	if not (w and w:IsVisible()) then
 		self.shown = target
+		self:PaintWallet()
+		return
+	end
+	n = target - (self.shown or target)
+	if n == 0 then
 		self:PaintWallet()
 		return
 	end
@@ -152,44 +357,38 @@ function RUI:Changed(n, why)
 		if n > 0 and not A.questBusy then
 			ns.Play(ns.SND.coins)
 		end
-		w.float:SetText((n > 0 and "+" or "-") .. ns.Num(math.abs(n)))
+		w.float:SetText((n > 0 and "+" or "-") .. ns.Num(math.abs(n)) .. string.format(("|T%s:%d:%d:2:0:64:64:2:62:2:62|t"), RB.ICON, 11, 11))
 		if n > 0 then
 			w.float:SetTextColor(0.55, 1, 0.55)
 		else
 			w.float:SetTextColor(1, 0.45, 0.45)
 		end
+		-- (the gem of their highest part lights up, as the purse shows it)
+		local icon, gem, light = RUI.FlyTo(A.frame, math.abs(n))
+		gem = gem or w.gem
+		w.glow:ClearAllPoints()
+		w.glow:SetPoint("CENTER", gem, "CENTER")
+		w.glow:SetVertexColor(light[1], light[2], light[3])
 		ns.Tween(1.3, function(e, raw)
 			w.float:ClearAllPoints()
-			w.float:SetPoint("TOP", w.gem, "BOTTOM", 0, -2 - 16 * e)
+			w.float:SetPoint("TOP", gem, "BOTTOM", 0, -2 - 16 * e)
 			w.float:SetAlpha(raw < 0.15 and raw / 0.15 or (1 - (raw - 0.15) / 0.85))
 			w.glow:SetAlpha(0.9 * (1 - raw))
 			local k = 1 + 0.35 * math.sin(math.pi * math.min(1, raw * 2.5))
-			CuratorOctoFull.SetSize(w.gem, 18 * k, 18 * k)
+			CuratorOctoFull.SetSize(gem, 16 * k, 16 * k)
 		end, function()
 			w.float:SetAlpha(0)
 			w.glow:SetAlpha(0)
-			CuratorOctoFull.SetSize(w.gem, 18, 18)
+			CuratorOctoFull.SetSize(gem, 16, 16)
 		end, Ease.outQuad, RUI)
 	end, RUI)
 end
 
--- What the purse says under the mouse: how many, where they come from, what they buy.
+-- What the purse says under the mouse. (1.15.1, his words of November 20, 3 h 02: « c'est trop long le texte, mets juste
+-- "rubis" »: its name, nothing more; what they buy and where they come from, the counter tells it, a click away.)
 function RUI:WalletTooltip(owner)
 	GameTooltip:SetOwner(owner, "ANCHOR_BOTTOMLEFT")
-	GameTooltip:AddDoubleLine(L["Rubies"], RB.Text(RB:Balance(), 16), GOLD[1], GOLD[2], GOLD[3], 1, 1, 1)
-	GameTooltip:AddLine(L["Earned with your quests, your achievements, your collector levels, the copies you sell to the reseller and your talents."], 0.85, 0.85, 0.85, true)
-	-- (1.14.0, his word: the quests of the game turned in)
-	GameTooltip:AddLine(self:TurnInLine(), 0.85, 0.85, 0.85, true)
-	-- (1.13.0, after its second test: the guard of the week; 1.14.0: and the one of the quests of the game)
-	GameTooltip:AddLine(self:GuardLine(), 1, 0.82, 0.45, true)
-	GameTooltip:AddLine(self:GuardLine("turnin"), 1, 0.82, 0.45, true)
-	GameTooltip:AddLine(" ")
-	GameTooltip:AddLine(L["What they buy:"], GOLD[1], GOLD[2], GOLD[3])
-	for _, line in ipairs(self:Uses()) do
-		GameTooltip:AddLine(line, 1, 1, 1, true)
-	end
-	GameTooltip:AddLine(" ")
-	GameTooltip:AddLine(L["Click: the ruby counter (the ledger)"], 0.3, 1, 0.3)
+	GameTooltip:AddLine(L["Rubies"], GOLD[1], GOLD[2], GOLD[3])
 	GameTooltip:Show()
 end
 
@@ -197,6 +396,13 @@ end
 -- or that they pay a quarter until the weekly reset (Rubies.lua: RB.GUARD). (1.14.0) pool "turnin": the guard of the
 -- quests of the game turned in.
 function RUI:GuardLine(pool)
+	if pool == "main" then
+		pool = nil
+	end
+	-- (1.15.0, his word: no guard any more; nil, nothing to say)
+	if RB.HasGuard and not RB:HasGuard(pool) then
+		return nil
+	end
 	local left = RB.GuardLeft and RB:GuardLeft(pool) or 0
 	if pool == "turnin" then
 		if left > 0 then
@@ -210,9 +416,10 @@ function RUI:GuardLine(pool)
 	return string.format(L["This week, the reseller and your talents pay a quarter: the %s paid in full are reached (until Wednesday, 5:00 in Paris)."], RB.Text(RB:GuardMax(), 12))
 end
 
--- (1.14.0, his word) What a quest of the game turned in gives, in a line (Rubies.lua: RB:OfTurnIn).
+-- (1.14.0, his word) What a quest of the game turned in gives, in a line (Rubies.lua: RB:OfTurnIn). (1.15.0, his word: a
+-- ruby for each copper.)
 function RUI:TurnInLine()
-	return string.format(L["Each quest of the game you turn in: %d to %d rubies, after the money it gives (once a quest and a character)."], RB.TURNIN_MIN or 1, RB.TURNIN_MAX or 50)
+	return string.format(L["Each quest of the game you turn in: a ruby for each copper it gives, %s for a gold (%s at least; once a quest and a character)."], RB.Text(10000, 12), RB.Text(RB.TURNIN_MIN or 10, 12))
 end
 
 -- What the rubies buy, one line each.
@@ -250,11 +457,10 @@ function RUI:Uses()
 	if ns.Reseller then
 		out[CuratorOctoFull.Length(out) + 1] = "· " .. string.format(L["Cards of every album, at the reseller (a vendor of general goods or of trade supplies): from %s"], RB.Text(ns.Reseller:Price({ rarity = 1 }), 12))
 	end
-	-- (1.13.0: the displays of 16 boosters, at the reseller; the protective cases, at a banker: Displays.lua)
+	-- (1.13.0: the protective cases, at a banker: Displays.lua; 1.15.1, his words of November 19: the displays of the
+	-- reseller for diamonds only, Diamonds.lua)
 	if ns.Displays then
 		local DS = ns.Displays
-		out[CuratorOctoFull.Length(out) + 1] = "· " .. string.format(L["A display of 16 boosters, at the reseller: %s (a limited edition: %s)"], RB.Text(DS:Price({}), 12),
-			RB.Text(DS:Price({ event = true }), 12))
 		out[CuratorOctoFull.Length(out) + 1] = "· " .. string.format(L["A protective case, at a banker: %s for a booster, %s for a display"], RB.Text(DS:CasePrice("pack"), 12),
 			RB.Text(DS:CasePrice("display"), 12))
 	end
@@ -271,7 +477,7 @@ end
 
 -- /curator rubies: in the chat.
 function RUI:Tell()
-	ns.Print(L["Rubies: %s."], RB.Text(RB:Balance()))
+	ns.Print(L["Rubies: %s."], RB.Purse())
 	-- (1.13.0, after its second test: the rubies of the quests as their boards have them, the guard of the week)
 	local Q = ns.Quests
 	local function Of(key)
@@ -282,8 +488,12 @@ function RUI:Tell()
 		ns.Num(Of("daily")), ns.Num(Of("weekly")), ns.Num(Of("monthly")), ns.Num(RB.PER_POINT), ns.Num(RB.PER_LEVEL), ns.Num(RB.PER_RANK), ns.Num(RB.GOLDEN))
 	-- (1.14.0, his word: the quests of the game turned in, their guard)
 	ns.Print(self:TurnInLine())
-	ns.Print(self:GuardLine())
-	ns.Print(self:GuardLine("turnin"))
+	for _, pool in ipairs({ "main", "turnin" }) do
+		local line = self:GuardLine(pool)
+		if line then
+			ns.Print(line)
+		end
+	end
 	for _, line in ipairs(self:Uses()) do
 		ns.Print(line)
 	end
@@ -329,8 +539,22 @@ local LEDGER = {
 	casekey = "A key of a case",
 	-- (1 November: a certificate of a master of the mages, Mages.lua)
 	certify = "A certificate of the mages",
+	-- (1.15.1: a case bought from a master of the rogues, Cases.lua: CS:BuyMaster)
+	mastercase = "A case of a master of the rogues",
+	-- (1.15.1: a pallet of the reseller, Pallets.lua)
+	pallet = "A pallet of the reseller",
+	-- (1.15.4: the bonus of a souvenir package, Souvenirs.lua: SV:GiveBonus)
+	souvenir = "A souvenir package",
+	-- (1.15.1: the games of the Gambler, Talents.lua: All In, a Side Bet)
+	allin = "All In", sidebet = "A side bet",
+	-- (1.15.1: a potion of experience of a master of the alchemists, Gifts.lua: ns.Potions)
+	potion = "A potion of the alchemists",
 	-- (the author's gifts to himself, his build: UI/Admin.lua)
 	admin = "The author's tools",
+	-- (the patch list, bug 20, ticket #170: these had no word, « Rubies » in the ledger, a purchase at the Exchange not
+	-- told for what) a purchase or a sale at the Exchange (Market.lua); rubies in a trade (Trade.lua); the shop and the
+	-- gifts of Winter Veil (Discovery.lua). Words Curator already has in every language.
+	market = "Steamwheedle Exchange", trade = "Trade", veil = "Winter Veil", veilgift = "Gifts", veilback = "Gifts",
 }
 
 local function Panel(f)
@@ -496,7 +720,7 @@ function RUI:PaintShop()
 		return
 	end
 	local tab = self.tab or "ledger"
-	f.have:SetText(RB.Text(RB:Balance(), 15))
+	f.have:SetText(RB.Purse(15))
 	for i, b in ipairs(f.tabs) do
 		b:Paint(b.key == tab, L[TABS[i].label], "", 0)
 	end
@@ -541,6 +765,12 @@ function RUI:PaintLedger()
 		if e then
 			local n = tonumber(e.n) or 0
 			r.n:SetText((n >= 0 and "+" or "-") .. ns.Num(math.abs(n)))
+			-- (1.15.1: a long count widens its column, the words after it move along)
+			local nw = math.max(66, math.ceil(ns.TextWidth(r.n)) + 2)
+			r.n:SetWidth(nw)
+			r.what:ClearAllPoints()
+			r.what:SetPoint("LEFT", nw + 16, 0)
+			r.what:SetWidth(SHOP_W - 32 - (nw + 16) - 96)
 			if n >= 0 then
 				r.n:SetTextColor(0.5, 1, 0.5)
 			else
@@ -645,9 +875,15 @@ do
 	function A:PaintTabs(...)
 		local r = paintTabs(self, unpack(arg, 1, arg.n))
 		RUI:PaintWallet()
+		RUI:PaintDiamonds()
 		return r
 	end
 end
+
+-- (1.15.1) the diamonds come or go: their pill; the shop of the reseller and the window of a merchant paint themselves
+ns.On("DIAMONDS_CHANGED", function(n)
+	RUI:DiamondsChanged(n or 0)
+end)
 
 ns.On("RUBIES_CHANGED", function(n, why)
 	RUI:Changed(n or 0, why)
@@ -657,7 +893,7 @@ ns.On("RUBIES_CHANGED", function(n, why)
 	local CR = ns.CrateUI
 	if (n or 0) > 0 and why ~= "back" and why ~= "auto" and not (A.frame and A.frame:IsShown()) and not (ns.db and ns.db.rubyChat == false)
 		and not (CR and CR.Hiding and CR:Hiding()) then
-		ns.Print(L["Rubies: +%s (%s in all)."], ns.Num(n), RB.Text(RB:Balance()))
+		ns.Print(L["Rubies: +%s (%s in all)."], ns.Num(n), RB.Purse())
 	end
 end)
 

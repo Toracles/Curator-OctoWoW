@@ -12,6 +12,8 @@ REPO = Path(__file__).resolve().parents[1]
 MEDIA_SHA256 = "fecd9351b599222a291f451d834eb2c6eb69675712578d612b103c5dc75a70e0"
 # Complete v0.5.0 also contains the same verified media, for missing alpha.2 inputs.
 MEDIA_SHA256S = {MEDIA_SHA256, "dda295ef266ab8e9d86723404937a8d67bafee33bd4285888013131a7fef39e7"}
+UPSTREAM_1157_SHA256 = "e29e49bd34f41b184df78743f56a09ca7e17f4822b07d006364da8e64189d58e"
+MEDIA_SHA256S.add(UPSTREAM_1157_SHA256)
 MEDIA_PREFIX = "Curator/Media/"
 TOC = "Curator/Curator.toc"
 
@@ -57,8 +59,11 @@ def build(version, media_archive):
     output = REPO / "release" / f"Curator-OctoWoW-v{version}.zip"
     output.parent.mkdir(exist_ok=True)
     with media_archive.open("rb") as source:
-        if hashlib.file_digest(source, "sha256").hexdigest() not in MEDIA_SHA256S:
-            raise ValueError("The media archive does not match a verified alpha.2 or v0.5.0 ZIP.")
+        media_digest = hashlib.file_digest(source, "sha256").hexdigest()
+        if media_digest not in MEDIA_SHA256S:
+            raise ValueError("The media archive does not match a verified media source.")
+        if re.search(rb"^## Version: 1\.15\.7\r?$", toc, re.M) and media_digest != UPSTREAM_1157_SHA256:
+            raise ValueError("Curator 1.15.7 requires its complete verified official media archive.")
         with tempfile.NamedTemporaryFile(dir=output.parent, suffix=".zip", delete=False) as temp:
             temporary = Path(temp.name)
         try:
@@ -96,7 +101,7 @@ def build(version, media_archive):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("version", help="Version without the v prefix, such as 0.5.0")
-    parser.add_argument("--media-archive", type=Path, required=True, help="Verified alpha.2 base or complete v0.5.0 ZIP")
+    parser.add_argument("--media-archive", type=Path, required=True, help="Verified complete release or official Curator 1.15.7 ZIP")
     args = parser.parse_args()
     if not re.fullmatch(r"\d+\.\d+\.\d+(?:-[A-Za-z0-9]+(?:[.-][A-Za-z0-9]+)*)?", args.version):
         parser.error("Use a version such as 0.5.0 or 0.6.0-alpha.1.")

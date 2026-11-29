@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 local L = setmetatable({}, { __index = function(_, k) return ns.L[k] end })
 local MEDIA = ns.MEDIA
@@ -29,8 +30,12 @@ local ARM = 3
 -- its rank: its gem (and a tint of it), how bright the rays behind it, the rarity of the boosters it shows as (the motes
 -- of light rising from the socle: the best ones)
 local GEM = { { "Gem3" }, { "Gem4" }, { "Gem4", { 1, 0.6, 0.86 } }, { "Gem6" }, { "Gem5" } }
+-- (1.16.0: the industrial rank, its sapphire paler)
+GEM[0] = { "Gem3", { 0.62, 0.88, 1 } }
 local RAYS = { 0.2, 0.28, 0.36, 0.44, 0.52 }
 local RARITY = { 3, 4, 4, 5, 6 }
+-- (1.16.0: the industrial rank, as an uncommon card of the boosters)
+RAYS[0], RARITY[0] = 0.16, 2
 local CARD_Y = 26
 -- the finishes: their name, their ink, the key of the edge of a chip (UI/Copies.lua: the colour of a finish)
 local FIN = {
@@ -105,7 +110,8 @@ function CD.Where(desc)
 	end
 	local own = ns.CrateItems:Case(desc.case)
 	local n, at = 0, nil
-	for r = 1, CR.TOP - 1 do
+	-- (1.16.0: the industrial rank, 0, first)
+	for r = 0, CR.TOP - 1 do
 		for _, e in ipairs(own and own[r] or {}) do
 			n = n + 1
 			if desc.entry and e.key == desc.entry.key then
@@ -134,6 +140,11 @@ function CD:Copies(desc)
 		local fa, fb = FIN_ORDER[a.f or ""] or 3, FIN_ORDER[b.f or ""] or 3
 		if fa ~= fb then
 			return fa < fb
+		end
+		-- (1.15.0: frosted by Jaina, the more the first)
+		local za, zb = CS.Frost(a) or 0, CS.Frost(b) or 0
+		if za ~= zb then
+			return za > zb
 		end
 		local ta, tb = tonumber(a.t) or 0, tonumber(b.t) or 0
 		if ta ~= tb then
@@ -164,8 +175,17 @@ function CD.Label(desc, w)
 	local g = math.max(1, math.min(10, math.floor(tonumber(w.g) or 1)))
 	local coll = L[(CS.COLLECTION and CS.COLLECTION[desc.case]) or "Paladin Collection 2026"]
 	local r = CR.RANKS[desc.tier] or CR.RANKS[1]
+	-- (1.15.1, his word of November 17: a card restored at an enchanter says so on its case, as a copy of the albums does:
+	-- how many times and when, UI/Card.lua)
+	local restored
+	if type(w.rr) == "table" and CuratorOctoFull.Length(w.rr) > 0 then
+		restored = {}
+		for i, v in ipairs(w.rr) do
+			restored[i] = type(v) == "table" and tonumber(v[1]) or 0
+		end
+	end
 	return { grade = g, text = E.Text(g), word = E.Word(g), name = CD.Name(desc), album = coll .. "  ·  " .. L[r.label], num = "",
-		marks = E.DecodeMarks(w.m), cert = tonumber(w.ce), color = E.Color(g),
+		marks = E.DecodeMarks(w.m), cert = tonumber(w.ce), color = E.Color(g), restored = restored,
 		-- (1 November: titanforged, certified by a master of the mages, Mages.lua: its family and its number)
 		titan = ns.Mages and ns.Mages.Label(w, true) or nil }
 end
@@ -175,7 +195,9 @@ local function PickOf(desc, w)
 	-- (31 October, his word: its wear on it, as the cards of the boosters; never its condition in words)
 	local pick = { tier = desc.tier, wear = w and ns.Cases.WearOf(w) or nil, finish = w and w.f or nil,
 		-- (1.14.0: titanforged, its pattern)
-		pt = w and ns.Cases.Pattern(w) or nil }
+		pt = w and ns.Cases.Pattern(w) or nil,
+		-- (1.15.0: frosted by Jaina, its share)
+		frost = w and ns.Cases.Frost and ns.Cases.Frost(w) or nil }
 	if desc.weapon then
 		pick.weapon = { id = desc.weapon, class = w and w.cl, faction = w and w.fa, line = w and w.l }
 	else
@@ -201,6 +223,23 @@ function CD:Build(d)
 	ns.Inspect:Attach(c, d.holder, { zoom = { 0.85, 1.25, 1 }, lean = false })
 	c:Hide()
 	d.crate = c
+	-- (1.16.0, his word: « voir le tooltips ») a weapon of the Weapon Case Classic under the mouse: (his « oui » of November
+	-- 18 at 15 h 06) its sheet, in place of the tooltip of the game (UI/WeaponSheet.lua), as beside a card of the case
+	if CuratorOctoFull.HookScript and c.IsMouseEnabled and c:IsMouseEnabled() then
+		CuratorOctoFull.HookScript(c, "OnEnter", function(self)
+			local desc = d.caseShown
+			local WS = ns.WeaponSheet
+			if desc and desc.entry and desc.entry.kind == "item" and WS then
+				local rank = CR.RANKS[desc.tier] or CR.RANKS[1]
+				WS:Show(d, self, desc.entry, desc.tier, ns.Crates and ns.Crates[desc.case], L[rank.label], rank.color, { hover = true })
+			end
+		end)
+		CuratorOctoFull.HookScript(c, "OnLeave", function()
+			if ns.WeaponSheet then
+				ns.WeaponSheet:HideSoon()
+			end
+		end)
+	end
 	-- the emblem of its collection: the icon of its case, cut round
 	local set = d:CreateTexture(nil, "ARTWORK")
 	CuratorOctoFull.SetSize(set, 22, 22)
@@ -265,6 +304,86 @@ function CD:Build(d)
 			A:ContractFor(d.shown)
 		end
 	end)
+	-- (1.15.1, his word of November 18: « Un bouton "rejouer l'entrée en scène" des cartes de caisses (quand y'a une
+	-- vidéo) »: the button of the cards of the boosters, for a card of a case that has a film, CD:Replay)
+	if d.replay then
+		local own = d.replay:GetScript("OnClick")
+		CuratorOctoFull.SetScript(d.replay, "OnClick", function(self, ...)
+			if d.caseShown then
+				CD:Replay(d)
+			elseif own then
+				own(self, unpack(arg, 1, arg.n))
+			end
+		end)
+	end
+end
+
+-- (1.15.1) The film of a card of a case (its entrance: Data/Crate*.lua, entry.film; a weapon of legend, its own), nil:
+-- none.
+function CD.FilmOf(desc)
+	if not desc then
+		return nil
+	end
+	if desc.entry and desc.entry.film then
+		return desc.entry.film
+	end
+	if desc.weapon and ns.CrateCard and ns.CrateCard.WeaponArt then
+		local art = ns.CrateCard.WeaponArt(desc.weapon)
+		return art and art.film or nil
+	end
+	return nil
+end
+
+-- (1.15.1, his word of November 18) Its entrance played again, over the window of the album (UI/CaseFilm.lua): its
+-- textures read first, its sounds with it, a click skips it; its last image into the card shown, where it is. Played
+-- whatever the option of the entrances (/curator cinematic): the player asks for it.
+function CD:Replay(d)
+	local F, desc = ns.CaseFilm, d and d.caseShown
+	local film = self.FilmOf(desc)
+	local parent = A.frame
+	if not (F and film and parent and parent:IsShown()) or F:IsPlaying() or self.replaying then
+		return false
+	end
+	local into
+	local c = d.crate
+	if c and c:IsShown() then
+		local cx, cy = c:GetCenter()
+		local px, py = parent:GetCenter()
+		local cs, ps = CuratorOctoFull.GetEffectiveScale(c), CuratorOctoFull.GetEffectiveScale(parent)
+		if cx and px and ps > 0 then
+			local k = (c:GetWidth() * cs / ps) / 512
+			into = { x = (cx * cs - px * ps) / ps, y = (cy * cs - py * ps) / ps, w = 492 * k, h = 697 * k }
+		end
+	end
+	if not parent.caseFilmHooked then
+		parent.caseFilmHooked = true
+		-- (the album closed while it plays: stopped, its sounds with it)
+		CuratorOctoFull.HookScript(parent, "OnHide", function()
+			if F.frame and F.frame:GetParent() == parent and F:IsPlaying() then
+				F:Stop()
+			end
+			CD.replaying = nil
+		end)
+	end
+	ns.Play(ns.SND.click)
+	self.replaying = true
+	d.replay:Disable()
+	F:Preload(film, parent, true)
+	ns.Delay(0.6, function()
+		local function Back()
+			self.replaying = nil
+			if d.replay then
+				CuratorOctoFull.SetEnabled(d.replay, true)
+			end
+		end
+		if not (parent:IsShown() and d.caseShown == desc) then
+			return Back()
+		end
+		if not F:Play(film, parent, into, Back, true) then
+			Back()
+		end
+	end, CD)
+	return true
 end
 
 -- The detail back to the cards of the boosters (A:ShowDetail).
@@ -273,6 +392,10 @@ function CD:Leave(d)
 		return
 	end
 	d.caseShown = nil
+	-- (1.16.0: the sheet of a weapon under the mouse goes with it)
+	if ns.WeaponSheet and ns.WeaponSheet.anchor == d.crate then
+		ns.WeaponSheet:Hide()
+	end
 	local c = d.crate
 	if c then
 		ns.CancelOwner(c)
@@ -436,7 +559,7 @@ function CD:PaintCard(d, how)
 	end
 	local w = self:Selected(desc)
 	local def = ns.Crates and ns.Crates[desc.case]
-	local key = desc.key .. ":" .. tostring(w and w.i) .. ":" .. tostring(w and w.f) .. ":" .. (w and ns.Cases.WearKey(w) or "")
+	local key = desc.key .. ":" .. tostring(w and w.i) .. ":" .. tostring(w and w.f) .. ":" .. (w and ns.Cases.WearKey(w) or "") .. ":" .. tostring(w and w.fz)
 	if c.shownKey ~= key then
 		c.shownKey = key
 		c:Set(PickOf(desc, w), CR.RANKS)
@@ -497,18 +620,26 @@ function CD:PaintPanel(d)
 	d.gem:SetVertexColor(gt[1], gt[2], gt[3])
 	d.rar:SetText(L[rank.label])
 	d.rar:SetTextColor(tc[1], tc[2], tc[3])
-	d.replay:Hide()
+	-- (1.15.1, his word of November 18: its entrance again, a card that has a film)
+	local film = CD.FilmOf(desc)
+	CuratorOctoFull.SetShown(d.replay, film ~= nil)
+	CuratorOctoFull.SetEnabled(d.replay, film ~= nil and not self.replaying and not (ns.CaseFilm and ns.CaseFilm:IsPlaying()))
 	d.line:SetText(CD.Line(desc, w))
 	-- its copies, their chips; the condition and the finish of the copy chosen, its story
 	d.copies:SetText(string.format(L["Copies: %d"], CuratorOctoFull.Length(list)))
 	self:PaintStrip(d, list, w)
 	-- (31 October, his word: its condition shows on the card, never in words; its finish)
 	local parts = {}
+	-- (1.15.0: frosted by Jaina, its share, first)
+	local fz = w and ns.Cases.Frost(w)
+	if fz then
+		parts[CuratorOctoFull.Length(parts) + 1] = "|cff" .. Hex(CR.FROST_INK) .. string.format(L["Frosted by Jaina: %d %%"], fz) .. "|r"
+	end
 	if w then
 		local fin = FIN[w.f or ""]
 		if fin then
 			parts[CuratorOctoFull.Length(parts) + 1] = "|cff" .. Hex(fin.ink) .. L[fin.name] .. (ns.Mages and ns.Mages.Tag(w, true, true) and ("  ·  " .. ns.Mages.Tag(w, true, true)) or "") .. "|r"
-		else
+		elseif not fz then
 			parts[CuratorOctoFull.Length(parts) + 1] = L["Normal copy"]
 		end
 	end
@@ -585,6 +716,11 @@ function CD:PaintStrip(d, list, sel)
 			if w.ap then
 				text = text .. " · " .. E.Text(tonumber(w.g) or 1)
 			end
+			-- (1.15.0: frosted by Jaina, its share)
+			local fz = ns.Cases.Frost(w)
+			if fz then
+				text = text .. " · " .. fz .. " %"
+			end
 			CU.PaintChip(b, text, FIN[w.f or ""] and FIN[w.f].chip or "n", sel == w, false)
 			local bw = b:GetWidth()
 			local rest = CuratorOctoFull.Length(list) - i
@@ -616,7 +752,10 @@ end
 function CD:CopyTooltip(tip, desc, w, n)
 	local CS = ns.Cases
 	local fin = FIN[w.f or ""]
-	tip:AddLine(string.format(L["Copy %s"], "#" .. tostring(n or "?")) .. "  ·  " .. (fin and L[fin.name] or L["Normal copy"]) .. (ns.Mages and ns.Mages.Tag(w, true, true) and ("  ·  " .. ns.Mages.Tag(w, true, true)) or ""), GOLD[1], GOLD[2], GOLD[3])
+	-- (1.15.0: frosted by Jaina, its share, first)
+	local fz = CS.Frost(w)
+	local fins = (fz and (string.format(L["Frosted by Jaina: %d %%"], fz) .. (fin and ("  ·  " .. L[fin.name]) or ""))) or (fin and L[fin.name]) or L["Normal copy"]
+	tip:AddLine(string.format(L["Copy %s"], "#" .. tostring(n or "?")) .. "  ·  " .. fins .. (ns.Mages and ns.Mages.Tag(w, true, true) and ("  ·  " .. ns.Mages.Tag(w, true, true)) or ""), GOLD[1], GOLD[2], GOLD[3])
 	-- (1 November: its certificate of the mages, Mages.lua)
 	local ml, certified = ns.Mages and ns.Mages.Line(w, true)
 	if ml then
@@ -724,18 +863,35 @@ function CD:PaintAppraise(d)
 		ap.line:SetText(table.concat(parts, "  ·  "))
 		ap.line:SetTextColor(0.86, 0.86, 0.86)
 		local m = E.DecodeMarks(w.m)
-		ap.marks:SetText(m and E.MarksText(m) or "")
+		local text = m and E.MarksText(m) or ""
+		-- (1.15.1, his word of November 17: a card restored at an enchanter says so here too, as a copy of the albums does)
+		local rs = type(w.rr) == "table" and CuratorOctoFull.Length(w.rr) or 0
+		if rs > 0 then
+			text = text .. "\n|cffa8d8ff" .. (rs == 1 and L["Restored once"] or string.format(L["Restored %d times"], rs)) .. "|r"
+		end
+		ap.marks:SetText(text)
 		ap.marks:SetTextColor(0.78, 0.8, 0.86)
 		b.armed = nil
 		b:Hide()
+		-- (28 November: its button to take it out of its case, Cases.lua: CS:Crack)
+		if XU and XU.PaintCrack then
+			XU.PaintCrack(ap, d.textW or 374, w.i, CS:CanCrack(w.i))
+		end
 		return
+	end
+	if XU and XU.HideCrack then
+		XU.HideCrack(ap, d.textW or 374)
 	end
 	ap.tab:Hide()
 	ap.line:SetPoint("TOPLEFT", 0, -4)
 	ap.line:SetWidth((d.textW or 374) - 190)
-	ap.line:SetText(L["Not appraised"])
-	ap.line:SetTextColor(0.7, 0.7, 0.74)
-	ap.marks:SetText(E:AtBank() and L["The expert of the bank appraises this copy: once, for good."] or L["At a banker, an expert appraises this copy: once, for good."])
+	-- (28 November: taken out of its case, CS:Crack, nothing done to it since: its grade as it was)
+	local out = w and tonumber(w.ca) and not (type(w.rr) == "table" and type(w.rr[CuratorOctoFull.Length(w.rr)]) == "table"
+		and (tonumber(w.rr[CuratorOctoFull.Length(w.rr)][1]) or 0) > tonumber(w.ca)) and type(w.aw) ~= "table"
+	ap.line:SetText(out and L["Its case opened"] or L["Not appraised"])
+	ap.line:SetTextColor(out and 0.72 or 0.7, out and 0.86 or 0.7, out and 1 or 0.74)
+	ap.marks:SetText((out and L["Out of its case: appraised again at a banker, it goes back in one with the same grade."])
+		or (E:AtBank() and L["The expert of the bank appraises this copy: once, for good."]) or L["At a banker, an expert appraises this copy: once, for good."])
 	ap.marks:SetTextColor(0.62, 0.64, 0.7)
 	if not w then
 		b:Hide()
@@ -776,7 +932,7 @@ function CD:AppraiseTooltip(d, b)
 	else
 		GameTooltip:AddLine(L["Click, then click again to confirm."], 0.3, 1, 0.3)
 	end
-	GameTooltip:AddLine(string.format(L["Your rubies: %s"], RB.Text(RB:Balance(), 13)), 1, 0.64, 0.68)
+	GameTooltip:AddLine(string.format(L["Your rubies: %s"], RB.Purse(13)), 1, 0.64, 0.68)
 	GameTooltip:Show()
 end
 
@@ -820,9 +976,52 @@ function CD:AppraiseClick(d)
 	end
 	GameTooltip:Hide()
 	local rank = CR.RANKS[desc.tier] or CR.RANKS[1]
+	-- (1.15.1, his word of November 17: its restorations told with its marks, its grade whole)
 	XU:Begin({ card = desc, grade = tonumber(res.g) or 1, marks = E.DecodeMarks(res.m), cert = tonumber(res.ce), id = res.i,
-		name = CD.Name(desc), label = CD.Label(desc, res), glow = rank.color })
+		name = CD.Name(desc), label = CD.Label(desc, res), glow = rank.color, case = true,
+		restored = (type(res.rr) == "table" and CuratorOctoFull.Length(res.rr) > 0) and CuratorOctoFull.Length(res.rr) or nil })
 	XU.busy = nil
+end
+
+-- (28 November, his words: « Faut un bouton pour retirer la case de protection avec la note! ») A first click arms the
+-- button, a second within its seconds takes the copy chosen out of its case (Cases.lua: CS:Crack).
+function CD:CrackClick(d)
+	local XU = ns.ExpertiseUI
+	local CS = ns.Cases
+	local k = d.appr and d.appr.crack
+	local desc = d.caseShown
+	local w = desc and self:Selected(desc)
+	if not (w and k and XU and CS.Crack) or XU.cer or XU.busy then
+		return
+	end
+	if ns.Beta and ns.Beta:Blocked() then
+		return
+	end
+	local ok, why = CS:CanCrack(w.i)
+	if not ok then
+		ns.Play(ns.SND.close)
+		k.why = why
+		XU.CrackTooltip(k)
+		return
+	end
+	if not (k.armed and k.armedId == w.i and GetTime() - k.armed < ARM) then
+		k.armed, k.armedId = GetTime(), w.i
+		ns.Play(ns.SND.click)
+		self:PaintAppraise(d)
+		XU.CrackTooltip(k)
+		return
+	end
+	k.armed, k.armedId = nil, nil
+	if not CS:Crack(w.i) then
+		ns.Play(ns.SND.close)
+		self:PaintAppraise(d)
+		return
+	end
+	GameTooltip:Hide()
+	ns.Play(ns.SND.sealBreak)
+	self:PaintCard(d, "after")
+	self:PaintPanel(d)
+	ns.Print(L["%s: out of its case."], CD.Name(desc))
 end
 
 -------------------------------------------------------------------------------
@@ -911,6 +1110,16 @@ do
 			return CD:AppraiseTooltip(d, b)
 		end
 		return appraiseTooltip(self, b, unpack(arg, 1, arg.n))
+	end
+
+	-- (28 November: out of its case, the card of a case its own)
+	local crackClick = A.CrackClick
+	function A:CrackClick(...)
+		local d = self.detail
+		if d and d.caseShown then
+			return CD:CrackClick(d)
+		end
+		return crackClick(self, unpack(arg, 1, arg.n))
 	end
 
 	local togglePin = A.TogglePin

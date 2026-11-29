@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 local L = setmetatable({}, { __index = function(_, k) return ns.L[k] end })
 local MEDIA = ns.MEDIA
@@ -32,7 +33,8 @@ UI.CATS = {
 	{ key = "creatures", label = "Creatures", icon = "Interface\\Icons\\Ability_Tracking" },
 	{ key = "bars", label = "Booster bars", icon = "Interface\\Icons\\INV_Box_01" },
 	{ key = "contracts", label = "Contracts", icon = "Interface\\Icons\\INV_Scroll_03" },
-	{ key = "expertise", label = "Expertise and seals", icon = "Interface\\Icons\\INV_Misc_Spyglass_02" },
+	-- (1.15.0, his word: "Expertise and seals" out, the grade now follows the wear of the copy: Sections.expertise stays,
+	-- reached by nothing)
 	-- (1.14.0: the cases, Cases.lua)
 	{ key = "cases", label = "Cases", icon = "Interface\\Icons\\INV_Crate_03" },
 	{ key = "luck", label = "Your luck", icon = "Interface\\Icons\\INV_Misc_Ticket_Tarot_Stack_01" },
@@ -360,13 +362,22 @@ function A:BuildRates()
 	page.prev = S.Arrow(body, -1, 24)
 	page.next = S.Arrow(body, 1, 24)
 	page.album = S.Text(body, "GameFontHighlight", "CENTER")
+	-- (1.15.1: on the page of the cases, the arrows turn its editions, A:TurnRatesCase)
 	CuratorOctoFull.SetScript(page.prev, "OnClick", function()
 		ns.Play(ns.SND.page)
-		A:TurnRatesAlbum(-1)
+		if A.ratesCat == "cases" then
+			A:TurnRatesCase(-1)
+		else
+			A:TurnRatesAlbum(-1)
+		end
 	end)
 	CuratorOctoFull.SetScript(page.next, "OnClick", function()
 		ns.Play(ns.SND.page)
-		A:TurnRatesAlbum(1)
+		if A.ratesCat == "cases" then
+			A:TurnRatesCase(1)
+		else
+			A:TurnRatesAlbum(1)
+		end
 	end)
 	-- the pools of the content
 	page.rows, page.heads, page.notes, page.chips, page.toggles = {}, {}, {}, {}, {}
@@ -425,6 +436,36 @@ function A:TurnRatesAlbum(dir)
 	end
 	at = CuratorOctoFull.Mod((at - 1 + dir) , CuratorOctoFull.Length(list)) + 1
 	self.ratesAlbum = list[at]
+	self:Refresh()
+end
+
+-- (1.15.1, his word of November 19: « Ca bug niveau affichage », three editions no more fit in the page) The editions of
+-- the page of the cases (RT:Cases: those that drop now), and the one shown: the one chosen, else the case of the month.
+function A:RatesCases(k)
+	local list = (k and k.drops) or {}
+	for i, d in ipairs(list) do
+		if d.case == self.ratesCase then
+			return list, i
+		end
+	end
+	local at = 1
+	local month = ns.Cases and ns.Cases.EDITION
+	for i, d in ipairs(list) do
+		if d.case == month then
+			at = i
+		end
+	end
+	self.ratesCase = list[at] and list[at].case or nil
+	return list, at
+end
+
+function A:TurnRatesCase(dir)
+	local list, at = self:RatesCases(RT:Cases())
+	if CuratorOctoFull.Length(list) == 0 then
+		return
+	end
+	at = CuratorOctoFull.Mod((at - 1 + dir) , CuratorOctoFull.Length(list)) + 1
+	self.ratesCase = list[at].case
 	self:Refresh()
 end
 
@@ -528,6 +569,8 @@ end
 
 function Lay:Note(text, color)
 	local n = self:Take("notes", NewNote)
+	-- (1.15.1: as wide as its column, a note of the pool made for another width)
+	n.text:SetWidth(math.max(10, self.w - 8))
 	n.text:SetText(text)
 	local c = color or { 0.85, 0.85, 0.88 }
 	n.text:SetTextColor(c[1], c[2], c[3])
@@ -614,6 +657,16 @@ function UI:RowTip(r)
 	end
 	GameTooltip:SetOwner(r, "ANCHOR_RIGHT")
 	GameTooltip:AddLine(r.title, GOLDEN[1], GOLDEN[2], GOLDEN[3])
+	-- (1.15.0, his word of November 12: the bonuses of the gift codes under way, counted: Rates.lua, RT:GiftMods; apart from
+	-- the talents)
+	local talents, gifts = {}, {}
+	for _, t in ipairs(rate.mods or {}) do
+		if t.gift then
+			gifts[CuratorOctoFull.Length(gifts) + 1] = t
+		else
+			talents[CuratorOctoFull.Length(talents) + 1] = t
+		end
+	end
 	local fmt = r.fmt or Pct
 	if not o.text then
 		local changed = math.abs((rate.value or 0) - (rate.base or 0)) > 1e-12
@@ -624,15 +677,31 @@ function UI:RowTip(r)
 		local better = changed and ((o.lower and rate.value < rate.base) or (not o.lower and rate.value > rate.base))
 		local vc = (not changed and WHITE) or (better and UP) or DOWN
 		GameTooltip:AddDoubleLine(L["For everyone"], sb, 0.8, 0.8, 0.8, 1, 1, 1)
-		GameTooltip:AddDoubleLine(L["With your talents"], sv, 0.8, 0.8, 0.8, vc[1], vc[2], vc[3])
+		GameTooltip:AddDoubleLine(CuratorOctoFull.Length(gifts) > 0 and L["With your talents and your bonuses"] or L["With your talents"], sv, 0.8, 0.8, 0.8,
+			vc[1], vc[2], vc[3])
 	end
 	for _, line in ipairs(o.tip or {}) do
 		GameTooltip:AddDoubleLine(line[1], line[2], 0.8, 0.8, 0.8, 1, 1, 1)
 	end
-	if CuratorOctoFull.Length((rate.mods or {})) > 0 then
+	local G = ns.Gifts
+	if CuratorOctoFull.Length(gifts) > 0 and G and G.BoostLine then
+		GameTooltip:AddLine(" ")
+		-- (1.15.1: a potion of experience among them, said by its name, Gifts.lua: ns.Potions)
+		local codes = false
+		for _, t in ipairs(gifts) do
+			codes = codes or not t.po
+		end
+		GameTooltip:AddLine(codes and L["Your bonuses of the gift codes"] or L["Your potion"], GOLDEN[1], GOLDEN[2], GOLDEN[3])
+		for _, t in ipairs(gifts) do
+			local def = t.po and ns.Potions and ns.Potions:Def(t.po)
+			local line = G:BoostLine(t.k, t.p, t.left)
+			GameTooltip:AddLine(def and (L[def.name] .. ": " .. line) or line, UP[1], UP[2], UP[3], true)
+		end
+	end
+	if CuratorOctoFull.Length(talents) > 0 then
 		GameTooltip:AddLine(" ")
 		GameTooltip:AddLine(L["The talents that change it"], GOLDEN[1], GOLDEN[2], GOLDEN[3])
-		for _, t in ipairs(rate.mods) do
+		for _, t in ipairs(talents) do
 			local extra
 			if t.id == "lucky" and t.dry then
 				extra = "  |cff9d9d9d" .. string.format(L["(%d boosters without an epic card)"], t.dry) .. "|r"
@@ -650,6 +719,48 @@ function UI:RowTip(r)
 		GameTooltip:AddLine(o.note, DIM[1], DIM[2], DIM[3], true)
 	end
 	GameTooltip:Show()
+end
+
+-- (1.15.0, his word: the bonuses of the gift codes, Gifts.lua) Those under way of some uses: said under the rates, each with
+-- its time of play left. (His word of November 12: « voir les chances exactes avec les buffs »: counted in them now, as
+-- the draws count them: Rates.lua, RT:GiftMods.)
+local function BoostNotes(lay, uses)
+	local G = ns.Gifts
+	if not (G and G.Boosts) or (G.BoostWaiting and G.BoostWaiting()) then
+		return
+	end
+	local want = {}
+	for _, u in ipairs(uses) do
+		want[u] = true
+	end
+	local first = true
+	for _, b in ipairs(G:Boosts()) do
+		local counts = want[b.k] or (b.k == "luck" and (want.pack or want.case))
+		if counts then
+			if first then
+				lay:Gap(4)
+				first = false
+			end
+			-- (1.15.1: a potion of experience of the masters of the alchemists, Gifts.lua: ns.Potions)
+			local def = b.po and ns.Potions and ns.Potions:Def(b.po)
+			if def then
+				lay:Note(string.format(L["A potion under way, counted above: %s (%s)."], L[def.name], G:BoostLine(b.k, b.p, b.left)), UP)
+			elseif b.v then
+				-- (1.15.3: a buff of the Winter Veil, given by a friend; 1.15.4: the bonus of a souvenir package)
+				if b.sv then
+					lay:Note(string.format(L["A bonus of a souvenir package under way, counted above: %s."], G:BoostLine(b.k, b.p, b.left)), UP)
+				else
+					lay:Note(string.format(L["A buff of the Winter Veil under way, counted above: %s."], G:BoostLine(b.k, b.p, b.left)), UP)
+				end
+				-- (12 h 05: one of luck, on so many boosters or cases at most)
+				if b.n and G.OPENS_SO_FAR and G.OPENS_SO_FAR[b.k] then
+					lay:Note(string.format(L[G.OPENS_SO_FAR[b.k]], tonumber(b.n) or 0, tonumber(b.o) or 0), UP)
+				end
+			else
+				lay:Note(string.format(L["A bonus of a gift code under way, counted above: %s."], G:BoostLine(b.k, b.p, b.left)), UP)
+			end
+		end
+	end
 end
 
 -------------------------------------------------------------------------------
@@ -752,10 +863,12 @@ function Sections.boosters(page, lay)
 	-- the finishes
 	if b.finishes then
 		lay:Head(L["Finishes (each card)"], L["in a booster"])
+		-- (1.15.1, his words of November 20: « Retire les forgé par la foudre des stats aussi »: they no longer come)
 		for _, fin in ipairs(b.finishes) do
-			local c = fin.key == "titan" and { 1, 0.84, 0.5 } or { 0.62, 0.84, 1 }
-			lay:Rate(L[fin.key == "titan" and "Titanforged" or "Thunderforged"], fin, { icon = MEDIA .. "Twinkle", color = c,
-				tip = { { L["In a booster"], Pct(fin.pack.base) .. "  >  " .. Pct(fin.pack.value) } } })
+			if fin.key == "titan" then
+				lay:Rate(L["Titanforged"], fin, { icon = MEDIA .. "Twinkle", color = { 1, 0.84, 0.5 },
+					tip = { { L["In a booster"], Pct(fin.pack.base) .. "  >  " .. Pct(fin.pack.value) } } })
+			end
 		end
 	end
 	-- the situations
@@ -773,6 +886,8 @@ function Sections.boosters(page, lay)
 		lay:Head(L["What else your talents do to the boosters"])
 		lay:Chips(b.effects)
 	end
+	-- (1.15.0: a bonus of a gift code under way, of the luck of the boosters or of the experience)
+	BoostNotes(lay, { "pack", "xp" })
 end
 
 function Sections.creatures(page, lay)
@@ -813,12 +928,11 @@ function Sections.creatures(page, lay)
 	lay:Gap(6)
 	lay:Head(L["A card found: its finish"])
 	lay:Columns(function(l)
+		-- (1.15.1: titanforged only, the thunderforged ones no longer come)
 		l:Head(L["Zone"])
-		l:Rate(L["Thunderforged"], c.finishes.zone.thunder, { icon = MEDIA .. "Twinkle", color = { 0.62, 0.84, 1 } })
 		l:Rate(L["Titanforged"], c.finishes.zone.titan, { icon = MEDIA .. "Twinkle", color = { 1, 0.84, 0.5 } })
 	end, function(l)
 		l:Head(L["Dungeon and raid"])
-		l:Rate(L["Thunderforged"], c.finishes.dungeon.thunder, { icon = MEDIA .. "Twinkle", color = { 0.62, 0.84, 1 } })
 		l:Rate(L["Titanforged"], c.finishes.dungeon.titan, { icon = MEDIA .. "Twinkle", color = { 1, 0.84, 0.5 } })
 	end)
 	lay:Gap(6)
@@ -832,10 +946,10 @@ function Sections.creatures(page, lay)
 		lay:Gap(4)
 	end
 	if not c.talents then
-		lay:Note(L["The talents of the Cartographer and of the Bounty Hunter change these chances."], DIM)
+		lay:Note(L["The talents of the Explorator and of the Bounty Hunter change these chances."], DIM)
 	end
 	if ns.Reroll and ns.Reroll.IsReroll and ns.Reroll:IsReroll() then
-		lay:Note(L["This character is a reroll: a quarter of these chances, its cards in its chest."], DOWN)
+		lay:Note(L["This character is a reroll: these chances, its cards in its chest."], DOWN)
 	end
 end
 
@@ -859,7 +973,9 @@ function Sections.bars(page, lay)
 	for _, row in ipairs(b.dungeon) do
 		lay:Rate(L[LABEL[row.key]], row, { fmt = Dec })
 	end
-	lay:Rate(L["Its boosters a day, at most"], b.daily, { fmt = Whole })
+	-- (1.15.1: a week, each kind of place its own)
+	lay:Rate(L["Its boosters a week in the dungeons, at most"], b.week, { fmt = Whole })
+	lay:Rate(L["Its boosters a week in the raids, at most"], b.weekRaid, { fmt = Whole })
 	lay:Gap(6)
 	if CuratorOctoFull.Length((b.effects or {})) > 0 then
 		lay:Head(L["What else your talents do to the bars"])
@@ -867,7 +983,7 @@ function Sections.bars(page, lay)
 		lay:Gap(4)
 	end
 	if b.reroll then
-		lay:Note(L["This character is a reroll: a quarter of these points, its boosters in its chest."], DOWN)
+		lay:Note(L["This character is a reroll: these points, its boosters in its chest."], DOWN)
 	end
 end
 
@@ -881,7 +997,8 @@ function Sections.contracts(page, lay)
 		local rr, nx = Rarity(row.r), Rarity(row.r + 1)
 		lay:Rate(string.format(L["%s > %s"], L[rr.label], L[nx.label]), row, { fmt = Whole, icon = GemOf(row.r + 1), color = nx.text, lower = true })
 	end
-	lay:Rate(L["Forged copies (thunderforged, titanforged)"], k.forged, { fmt = Whole, icon = MEDIA .. "Twinkle", color = { 0.62, 0.84, 1 }, lower = true })
+	-- (1.15.1: the thunderforged ones no longer come; those kept still go in a contract of their own)
+	lay:Rate(L["Titanforged"], k.forged, { fmt = Whole, icon = MEDIA .. "Twinkle", color = { 1, 0.84, 0.5 }, lower = true })
 	lay:Rate(L["Contracts signed at once"], k.max, { fmt = Whole })
 	lay:Gap(6)
 	lay:Note(L["A contract gives a legendary card at most: a mythic card is earned in the boosters."], DIM)
@@ -927,6 +1044,9 @@ function Sections.expertise(page, lay)
 end
 
 -- (1.14.0) The cases: where they come from, what a case gives (its rank, its finish, its condition), its key.
+-- (1.15.1, his word of November 19: « Ca bug niveau affichage », three editions no more fit in the page) One edition at a
+-- time, as the albums of the boosters: its arrows and its name (A:RatesCases: the case of the month first), where its
+-- cases come from, its key, then what a case of it gives, its own ranks and its own finishes (RT:Cases).
 function Sections.cases(page, lay)
 	page.title:SetText(L["The cases"])
 	page.sub:SetText(L["Where the cases come from, and what a case gives: the chance of each rank, of each finish, of each condition."])
@@ -935,13 +1055,81 @@ function Sections.cases(page, lay)
 	if not k then
 		return
 	end
-	lay:Head(L["Where they come from"], L["a case"])
-	lay:Rate(L["A creature that gives experience"], k.kill, { icon = "Interface\\Icons\\Ability_Tracking" })
-	lay:Rate(L["A quest turned in (of the game, or of Curator)"], k.quest, { icon = "Interface\\Icons\\INV_Misc_Note_01" })
-	lay:Gap(4)
-	lay:Note(string.format(L["No limit of a day. One key of its edition opens one: %s rubies."], Whole(k.key)), DIM)
+	local list, at = A:RatesCases(k)
+	local d = list[at]
+	page.prev:ClearAllPoints()
+	page.prev:SetPoint("TOPLEFT", page.body, "TOPLEFT", -2, -lay.y + 2)
+	page.next:ClearAllPoints()
+	page.next:SetPoint("TOPRIGHT", page.body, "TOPLEFT", page.rw + 2, -lay.y + 2)
+	page.album:ClearAllPoints()
+	page.album:SetPoint("TOP", page.body, "TOPLEFT", page.rw / 2, -lay.y - 4)
+	page.prev:Show()
+	page.next:Show()
+	page.album:Show()
+	if not d then
+		page.album:SetText("")
+		return
+	end
+	local CS = ns.Cases
+	local def = ns.Crates and ns.Crates[d.case]
+	page.album:SetText(L[(def and def.title) or "Test case"] .. "  |cff9d9d9d" .. string.format(L["(%d / %d)"], at, CuratorOctoFull.Length(list)) .. "|r")
+	CuratorOctoFull.SetEnabled(page.prev, CuratorOctoFull.Length(list) > 1)
+	CuratorOctoFull.SetEnabled(page.next, CuratorOctoFull.Length(list) > 1)
+	lay:Gap(26)
+	-- (what a case of another edition than the case of the month gives: its own ranks, its own finishes)
+	if CS and d.case ~= CS.EDITION then
+		k = RT:Cases(d.case) or k
+	end
+	-- (1.15.0, his word of November 12: edition by edition, those that drop; the cases given whole, their number)
+	local function Given(n)
+		return n == 1 and L["1 case"] or string.format(L["%d cases"], n)
+	end
+	do
+		-- (1.15.1: a Limited Edition says so)
+		local limited = CS and CS.Limited and CS:Limited(d.case)
+		lay:Head(L["Where they come from"], limited and (L["a case"] .. "  ·  " .. L["Limited Edition"]) or L["a case"])
+		lay:Rate(L["A creature that gives experience"], d.kill, { icon = "Interface\\Icons\\Ability_Tracking" })
+		lay:Rate(L["A quest turned in (of the game, or of Curator)"], d.quest, { icon = "Interface\\Icons\\INV_Misc_Note_01" })
+		-- (1.15.1, his words of November 18: among the three rewards of a level)
+		if d.level and d.level.value and d.level.value > 0 then
+			lay:Rate(L["Among the rewards of a level"], d.level, { icon = "Interface\\Icons\\Achievement_Level_10" })
+		end
+		if d.week > 0 then
+			lay:Rate(L["A quest of the week of Curator, claimed"], RT.Rate(d.week, d.week, {}), { text = Given(d.week),
+				icon = "Interface\\Icons\\INV_Scroll_03" })
+		end
+		if d.stamp > 0 then
+			lay:Rate(L["The stamp of an innkeeper, once a day"], RT.Rate(d.stamp, d.stamp, {}), { text = Given(d.stamp),
+				icon = "Interface\\Icons\\INV_Drink_04" })
+		end
+		if d.boss > 0 then
+			lay:Rate(L["A boss of a dungeon defeated"], RT.Rate(d.boss, d.boss, {}), { text = Given(d.boss),
+				icon = "Interface\\Icons\\Ability_Warrior_BattleShout" })
+		end
+		-- (1.15.1: the masters of the rogues who sell them)
+		if d.rogue then
+			-- (his words of November 19: in diamonds, Diamonds.lua; 18 h 33, the diamonds kept for later: in rubies, as the game
+			-- writes its gold)
+			local inRubies = ns.Cases.MasterCoin and ns.Cases.MasterCoin() == "ruby"
+			lay:Rate(L["A master of the rogues sells one"], RT.Rate(1, 1, {}), { text = inRubies and ns.Rubies.Text(d.rogue, 12)
+				or string.format(L["%s diamonds"], Whole(d.rogue)), icon = "Interface\\Icons\\Ability_Stealth" })
+		end
+		lay:Gap(4)
+		if d.later then
+			lay:Note(L[(ns.Cases.OPENS_SAY and ns.Cases.OPENS_SAY[d.case]) or "They open later: keep them until then."] .. " "
+				.. string.format(L["Its keys, from then: %s."], ns.Rubies.Text(ns.Cases.KeyPriceLater and ns.Cases:KeyPriceLater(d.case) or ns.Cases:KeyPrice(d.case), 12)), DIM)
+		else
+			-- (1.15.1: its price as the game writes its gold, Rubies.lua)
+			lay:Note(string.format(L["No limit of a day. One key of its edition opens one: %s."], ns.Rubies.Text(ns.Cases:KeyPrice(d.case), 12)), DIM)
+		end
+		-- (1.15.1: until when a Limited Edition drops)
+		if limited then
+			lay:Note(L["Limited Edition: none of its cases drops after January 2."], DIM)
+		end
+		lay:Gap(4)
+	end
 	if k.reroll then
-		lay:Note(L["This character is a reroll: a quarter of these chances, its cases in its chest."], DOWN)
+		lay:Note(L["This character is a reroll: these chances, its cases in its chest."], DOWN)
 	end
 	lay:Gap(6)
 	local CR = ns.CrateUI
@@ -960,11 +1148,20 @@ function Sections.cases(page, lay)
 			l:Rate(L[(rank and rank.label) or "Rare"], row, { color = c, max = top, barColor = (rank and rank.color) or GOLDEN,
 				note = (CR and row.r == CR.TOP) and L["A weapon of legend. Which one stays a mystery."] or nil })
 		end
+		-- (1.15.0: a bonus of a gift code under way, of the luck of the cases, under the ranks it changes: the page has no
+		-- room under its two tables)
+		BoostNotes(l, { "case" })
 	end, function(l)
 		l:Head(L["Its finish"])
 		for _, row in ipairs(k.finishes) do
-			local c = row.key == "titan" and { 1, 0.84, 0.5 } or { 0.62, 0.84, 1 }
-			l:Rate(L[row.key == "titan" and "Titanforged" or "Thunderforged"], row, { icon = MEDIA .. "Twinkle", color = c })
+			if row.key == "frost" then
+				-- (1.15.0: frosted by Jaina, 1 to 100 % of it, whatever its forged finish)
+				l:Rate(L["Frosted by Jaina"], row, { icon = MEDIA .. "VeilFlake", color = { 0.7, 0.9, 1 },
+					note = L["1 to 100 % of the card frosted, the more the rarer; with its forged finish or without."] })
+			elseif row.key == "titan" then
+				-- (1.15.1: titanforged only, the thunderforged ones no longer come)
+				l:Rate(L["Titanforged"], row, { icon = MEDIA .. "Twinkle", color = { 1, 0.84, 0.5 } })
+			end
 		end
 		l:Gap(6)
 		l:Head(L["Its condition"])
@@ -1029,8 +1226,9 @@ function A:RefreshRates()
 		b.text:SetTextColor(on and 1 or GOLD[1], on and 1 or GOLD[2], on and 1 or GOLD[3])
 		CuratorOctoFull.SetShown(b.accent, on)
 	end
-	page.key.spec:SetText(sp.key and string.format(L["%s: %d points of talent"], sp.name, sp.points or 0) or string.format(L["No specialization yet: the talents come at level %d."], 
-		ns.Talents and ns.Talents.CHOOSE or 10))
+	-- (1.15.1: the three trees at once: the points, those spent)
+	page.key.spec:SetText((sp.points or 0) > 0 and string.format(L["Talents: %d points, %d spent"], sp.points or 0, sp.spent or 0)
+		or string.format(L["No talent point yet: the first comes at collector level %d."], ns.Talents and ns.Talents.CHOOSE or 5))
 	-- the pieces of the boosters only show on their section
 	for _, b in ipairs(page.kinds) do
 		b:Hide()

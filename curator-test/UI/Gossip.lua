@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 local L = setmetatable({}, { __index = function(_, k) return ns.L[k] end })
 local MEDIA = ns.MEDIA
@@ -63,7 +64,9 @@ end
 
 -- What the NPC is for Curator: "inn" (an innkeeper), "battle" (a battlemaster), "leader" (1.10.0: a leader
 -- who gives the golden quests), "warlock", "priest" (1.12.0: their masters, Seal.lua), "enchanter" (1.13.0: he
--- restores the copies, Restore.lua), nil.
+-- restores the copies, Restore.lua), "rogue" (1.15.1: a master of the rogues, who sells cases: Cases.lua, CS:MasterSells),
+-- "alchemist" (1.15.1: a master of the alchemists, who sells the potions of experience: Gifts.lua, ns.Potions),
+-- nil.
 function G:Role(npc, options)
 	if ns.Golden and ns.Golden:LeaderByNpc(npc) then
 		return "leader"
@@ -76,6 +79,20 @@ function G:Role(npc, options)
 	-- (1.13.0: an enchanter, who restores the copies of the cards: Restore.lua)
 	if ns.Restore and ns.Restore:IsEnchanter(npc) then
 		return "enchanter"
+	end
+	-- (1.15.1, his words of November 18: « le maitre des voleurs vend les caisses de paladin »; Data/Trainers.lua)
+	if ns.ROGUE_MASTERS and type(npc) == "number" and ns.ROGUE_MASTERS[npc] then
+		return "rogue"
+	end
+	-- (1.15.1, his words of November 20, 1 h 54: « je veux que le maitre des alchimistes vendent des potions »; Data/Trainers.lua,
+	-- UI/Merchant.lua)
+	if ns.ALCHEMY_MASTERS and type(npc) == "number" and ns.ALCHEMY_MASTERS[npc] then
+		return "alchemist"
+	end
+	-- (1.15.1, his words of November 20: the masters of the shamans, of the Horde and of the Alliance, tell why the
+	-- thunderforged cards come no more; Data/Trainers.lua)
+	if ns.STORM_MASTERS and type(npc) == "number" and ns.STORM_MASTERS[npc] then
+		return "storm"
 	end
 	if ns.Inns and ns.Inns:IsInnkeeper(npc, options) then
 		return "inn"
@@ -123,6 +140,8 @@ function G:Begin()
 	local npc = self:NpcId()
 	local options = self:Options()
 	self.open, self.injected = true, false
+	-- (1.15.1: another addon's window of dialogue, known once its lines come beside it: G:Fallback)
+	self.foreign, self.waits = false, 0
 	self.npc, self.role, self.say = npc, self:Role(npc, options), nil
 	self.name = nil
 	if UnitName then
@@ -148,12 +167,14 @@ end
 
 function G:Close()
 	self:HideLegacyRows()
+	local foreign = self.foreign
 	self.open, self.injected = false, false
 	self.npc, self.role, self.say, self.name = nil, nil, nil, nil
+	self.foreign, self.waits = false, 0
 	if self.panel then
 		self.panel:Hide()
 	end
-	ns.Fire("NPC_LEFT")
+	ns.Fire("NPC_LEFT", foreign)
 end
 
 -- The lines again (what they say changed): the list of the window built again.
@@ -386,6 +407,183 @@ function G:Other()
 	return nil
 end
 
+-------------------------------------------------------------------------------
+-- (1.15.0, his word of November 12, after « BEAUCOUP de commentaire » of the players: « Is there any way to move the
+-- UI elements for the Innkeeper menus? I use Dialogue UI and it covers most of the menu. », and the window of the
+-- expertise over the tabs of the bank) Curator's windows beside an NPC's (the counter of an inn, the windows of its
+-- tavern, the expertise at a banker):
+-- * dragged by the player (their top, or anywhere on them but their buttons), they stay where they were left, kept with
+--   the collection (db.npcAt: their middle from the middle of the screen, by window); a right click on their top gives
+--   them back their own place;
+-- * else beside the window of the NPC (the game's, or the lines of Curator beside another addon's), on the side away
+--   from the window of dialogue of another addon (Dialogue UI, Immersion: G.OTHERS) and on the side with room for
+--   them; one that would still lie over it, beside it, on its side with the more room.
+-------------------------------------------------------------------------------
+-- The edges of a frame on the screen (in pixels of the screen): left, right, top, bottom; nil without them.
+local function Edges(f)
+	if not (f and f.GetLeft) then
+		return nil
+	end
+	local l, r, t, b = f:GetLeft(), f:GetRight(), f:GetTop(), f:GetBottom()
+	local k = CuratorOctoFull.GetEffectiveScale(f)
+	if not (l and r and t and b and k) then
+		return nil
+	end
+	return l * k, r * k, t * k, b * k
+end
+G.Edges = Edges
+
+local function ScreenWidth()
+	local ui = rawget(_G, "UIParent")
+	return ui and ui.GetWidth and ui:GetWidth() * CuratorOctoFull.GetEffectiveScale(ui) or 1920
+end
+
+-- Whether two frames lie over each other on the screen.
+function G.Over(a, b)
+	local al, ar, at, ab = Edges(a)
+	local bl, br, bt, bb = Edges(b)
+	if not (al and bl) then
+		return false
+	end
+	return al < br and bl < ar and ab < bt and bb < at
+end
+
+-- f beside rel (a window shown), on its right as before; on its left when the window of dialogue of another addon is
+-- on its right, or when the right has no room for it and the left has.
+function G:Beside(f, rel, gap)
+	gap = gap or 14
+	f:ClearAllPoints()
+	local rl, rr = Edges(rel)
+	local w = (f:GetWidth() or 0) * (CuratorOctoFull.GetEffectiveScale(f) or 1)
+	local left = false
+	local other = self:Other()
+	if other and other ~= rel and rl then
+		local ol, orr = Edges(other)
+		left = ol ~= nil and (ol + orr) / 2 > (rl + rr) / 2
+	end
+	if rl then
+		local W = ScreenWidth()
+		if left and rl - gap - w < 0 and rr + gap + w <= W then
+			left = false
+		elseif not left and rr + gap + w > W and rl - gap - w >= 0 then
+			left = true
+		end
+	end
+	if left then
+		f:SetPoint("TOPRIGHT", rel, "TOPLEFT", -gap, 0)
+	else
+		f:SetPoint("TOPLEFT", rel, "TOPRIGHT", gap, 0)
+	end
+end
+
+-- f (shown, placed) moved aside should it lie over the window of dialogue of another addon: beside it, on its side
+-- with the more room.
+function G:Clear(f)
+	local other = self:Other()
+	if not (other and other ~= f and self.Over(f, other)) then
+		return false
+	end
+	local ol, orr = Edges(other)
+	f:ClearAllPoints()
+	if ol >= ScreenWidth() - orr then
+		f:SetPoint("TOPRIGHT", other, "TOPLEFT", -12, 0)
+	else
+		f:SetPoint("TOPLEFT", other, "TOPRIGHT", 12, 0)
+	end
+	return true
+end
+
+-- (the patch list, bug 9: Peach774#1396, the bet of the innkeeper not seen with Dialogue UI, which hides the interface:
+-- the windows of Curator at an innkeeper were its children) A window of Curator at an NPC out of the interface, as the
+-- lines of Curator are: no parent, the scale of the interface (set each time it is placed: it may change).
+function G:Free(f)
+	if type(f) ~= "table" or not f.SetParent then
+		return
+	end
+	if f:GetParent() ~= nil then
+		f:SetParent(nil)
+	end
+	local ui = rawget(_G, "UIParent")
+	if ui and ui.GetEffectiveScale then
+		f:SetScale(CuratorOctoFull.GetEffectiveScale(ui))
+	end
+end
+
+-- Where the player left a window (key), should he have moved it: placed there. True when it was.
+function G:Kept(f, key)
+	local at = ns.db and type(ns.db.npcAt) == "table" and ns.db.npcAt[key]
+	if type(at) ~= "table" or not tonumber(at.x) or not tonumber(at.y) then
+		return false
+	end
+	f:ClearAllPoints()
+	f:SetPoint("CENTER", UIParent, "CENTER", tonumber(at.x), tonumber(at.y))
+	return true
+end
+
+-- Its place kept, where the player left it.
+function G:Keep(f, key)
+	local ui = rawget(_G, "UIParent")
+	local x, y = f:GetCenter()
+	local es, ps = CuratorOctoFull.GetEffectiveScale(f), ui and CuratorOctoFull.GetEffectiveScale(ui)
+	if not (ns.db and ui and x and y and es and ps and ps > 0) then
+		return
+	end
+	local k = es / ps
+	ns.db.npcAt = type(ns.db.npcAt) == "table" and ns.db.npcAt or {}
+	ns.db.npcAt[key] = { x = math.floor(x * k - ui:GetWidth() / 2 + 0.5), y = math.floor(y * k - ui:GetHeight() / 2 + 0.5) }
+	-- (anchored again by its middle, as it comes back next time; never in the layout of the game)
+	f:ClearAllPoints()
+	f:SetPoint("CENTER", ui, "CENTER", ns.db.npcAt[key].x, ns.db.npcAt[key].y)
+	if f.SetUserPlaced then
+		pcall(f.SetUserPlaced, f, false)
+	end
+end
+
+-- A window that moves where the player drags it (by handle, else by itself), and stays there (key); a right click on
+-- handle: its own place again (replace: what places it then).
+function G:Movable(f, key, handle, replace)
+	f:SetMovable(true)
+	CuratorOctoFull.SetClampedToScreen(f, true)
+	handle = handle or f
+	handle:EnableMouse(true)
+	handle:RegisterForDrag("LeftButton")
+	CuratorOctoFull.SetScript(handle, "OnDragStart", function()
+		f:StartMoving()
+	end)
+	CuratorOctoFull.SetScript(handle, "OnDragStop", function()
+		f:StopMovingOrSizing()
+		G:Keep(f, key)
+	end)
+	CuratorOctoFull.HookScript(handle, "OnMouseUp", function(_, button)
+		if button ~= "RightButton" or not (ns.db and type(ns.db.npcAt) == "table" and ns.db.npcAt[key]) then
+			return
+		end
+		ns.db.npcAt[key] = nil
+		if ns.Play and ns.SND then
+			ns.Play(ns.SND.click)
+		end
+		if replace then
+			replace(f)
+		end
+	end)
+	-- (shown where it was not moved: never over the window of another addon)
+	CuratorOctoFull.HookScript(f, "OnShow", function()
+		if not (ns.db and type(ns.db.npcAt) == "table" and ns.db.npcAt[key]) then
+			G:Clear(f)
+		end
+	end)
+	if handle ~= f then
+		CuratorOctoFull.HookScript(handle, "OnEnter", function(self)
+			GameTooltip:SetOwner(self, "ANCHOR_TOP")
+			GameTooltip:AddLine(L["Drag: move this window. Right click: its place beside the NPC again."], 0.85, 0.85, 0.85, true)
+			GameTooltip:Show()
+		end)
+		CuratorOctoFull.HookScript(handle, "OnLeave", function()
+			GameTooltip:Hide()
+		end)
+	end
+end
+
 -- The interface of the game hidden by another addon while the NPC talks: shown again, out of a fight.
 function G:ShowInterface()
 	local ui = rawget(_G, "UIParent")
@@ -423,6 +621,21 @@ function G:Fallback()
 		end
 		return
 	end
+	-- (1.15.1, a player's word: « Gets a bit weird with the Dialogue UI addon when talking to innkeepers »: the window of
+	-- the other addon comes a moment after the event of the NPC; shown at once where it would be without it, the lines of
+	-- Curator jumped beside it a moment later: a few tenths of a second waited for it first)
+	self.foreign = self:Other() ~= nil
+	local placed = ns.db and type(ns.db.npcAt) == "table" and ns.db.npcAt.lines
+	if not self:Other() and not placed and not (self.panel and self.panel:IsShown()) and (self.waits or 0) < 3
+		and CuratorOctoFull.Timer and CuratorOctoFull.Timer.After then
+		self.waits = (self.waits or 0) + 1
+		CuratorOctoFull.Timer.After(0.1, function()
+			if G.open and G.role then
+				G:Fallback()
+			end
+		end)
+		return
+	end
 	local p = self.panel
 	if not p then
 		-- (1.14.3: no parent, so that it stays when another addon hides the interface; its scale set as it shows)
@@ -455,6 +668,11 @@ function G:Fallback()
 		p.say:SetTextColor(0.95, 0.9, 0.78)
 		p.rows = {}
 		self.panel = p
+		-- (1.15.0, his word, the players: dragged, it stays where it is left; a right click on it, its place beside the
+		-- window of the NPC again)
+		self:Movable(p, "lines", nil, function()
+			G:Fallback()
+		end)
 	end
 	p.title:SetText(self.name or "Curator")
 	p.say:SetText(self.say or "")
@@ -494,19 +712,31 @@ function G:Fallback()
 	p:SetHeight(top + CuratorOctoFull.Length(lines) * ROW + 16)
 	-- (1.14.3) the scale of the interface; beside the window of another addon (Dialogue UI: on its left), else where it was
 	local ui = rawget(_G, "UIParent")
+	local other = self:Other()
 	if ui and ui.GetEffectiveScale then
-		p:SetScale(CuratorOctoFull.GetEffectiveScale(ui))
+		local s = CuratorOctoFull.GetEffectiveScale(ui)
+		-- (1.15.0, a player's ticket of November 11: « Si dialogueui est activé les options avec les aubergistes bugs »,
+		-- the lines of Curator tiny beside its window, over the name of the NPC) beside the window of another addon, as
+		-- large as its own words: about half as wide as its window, at most two and a half times the interface
+		local ol, orr = Edges(other)
+		if ol and orr > ol then
+			s = math.max(s, math.min(s * 2.5, 0.55 * (orr - ol) / 300))
+		end
+		p:SetScale(s)
 	end
 	p:ClearAllPoints()
-	local other = self:Other()
-	if other then
-		-- (on its side toward the middle of the screen: Dialogue UI puts its own on the right, or on the left)
+	if self:Kept(p, "lines") then
+		-- (1.15.0: where the player moved it)
+		other = other or true
+	elseif other then
+		-- (on its side toward the middle of the screen: Dialogue UI puts its own on the right, or on the left; 1.15.0:
+		-- level with its bottom, away from the name of the NPC over his head)
 		local ox = other.GetCenter and other:GetCenter()
 		local mid = ui and ui.GetWidth and ui:GetWidth() * CuratorOctoFull.GetEffectiveScale(ui) / 2
 		if ox and mid and ox * CuratorOctoFull.GetEffectiveScale(other) < mid then
-			p:SetPoint("TOPLEFT", other, "TOPRIGHT", 12, 0)
+			p:SetPoint("BOTTOMLEFT", other, "BOTTOMRIGHT", 12, 0)
 		else
-			p:SetPoint("TOPRIGHT", other, "TOPLEFT", -12, 0)
+			p:SetPoint("BOTTOMRIGHT", other, "BOTTOMLEFT", -12, 0)
 		end
 	elseif ui then
 		p:SetPoint("LEFT", ui, "LEFT", 380, 80)
@@ -542,4 +772,21 @@ CuratorOctoFull.SetScript(events, "OnEvent", function(self, event)
 	elseif event == "GOSSIP_CLOSED" then
 		G:Close()
 	end
+end)
+
+-------------------------------------------------------------------------------
+-- (1.15.1, his words of November 20: « Les forgés par la foudre ne sont plus dropable nul part », and « en excuse on va
+-- dire qu'il y a des trouble élémentaire ... (trouve une bonne excuse haha) ») At a master of the shamans (Data/Trainers.lua,
+-- those of the Alliance too): why the thunderforged cards come no more. Its story under the greeting, a roll of thunder
+-- of the game with it.
+-------------------------------------------------------------------------------
+G.STORM_ASK = "I can't find any thunderforged cards anymore. Why?"
+G.STORM_STORY = "Ah, you felt it too. The spirits of the air have gone mad. In Silithus, the Twilight's Hammer keeps tormenting the elementals of the wind, and Prince Thunderaan is so angry that he has called back every bolt of his storms. The lightning still strikes the trees, the murlocs and the same poor gnome three times a week, but never a card any more. Keep your thunderforged cards safe: no more will come while the winds are angry. The titans, though, answer to no elemental: their cards come to you twice as often now."
+G:Provide("storm", function()
+	return { { text = L[G.STORM_ASK], icon = G.ICON, click = function()
+		if ns.Play and ns.SND and ns.SND.thunderRoll then
+			ns.Play(ns.SND.thunderRoll)
+		end
+		G:Say(L[G.STORM_STORY])
+	end } }
 end)

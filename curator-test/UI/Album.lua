@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 local L = setmetatable({}, { __index = function(_, k) return ns.L[k] end })
 local MEDIA = ns.MEDIA
@@ -56,19 +57,55 @@ local TABS = {
 	-- (1.12.0: Hallow's End, while it lasts, UI/HallowPage.lua; 1.14.0, after the test of the cases, his word: out of the
 	-- tabs, the discovery of the Paladin Collection Case No. 1 in its place, while it lasts: its quests, its cases, its
 	-- achievements, UI/DiscoveryPage.lua)
-	{ mode = "discovery", label = "Paladin Collection Case No. 1", icon = "Interface\\Icons\\Spell_Holy_HolyBolt", event = "paladin" },
+	-- (1.15.1, his words of November 18, 22 h 12: the discovery of the Weapon Case Classic in its turn, from this version on until January 2: the
+	-- tab of the discoveries, the name and the icon of the one that lasts, UI/DiscoveryPage.lua: A:DiscoveryOf)
+	{ mode = "discovery", label = "Paladin Collection Case No. 1", icon = "Interface\\Icons\\Spell_Holy_HolyBolt", event = "discovery" },
+	-- (1.15.0, his words of November 12: the Winter Veil in its place, from December 1, while it lasts and while a gift waits
+	-- under the tree: its home, its shop, its tree, its achievements, UI/DiscoveryPage.lua)
+	{ mode = "veil", label = "Winter Veil", icon = "Interface\\Icons\\INV_Holiday_Christmas_Present_01", event = "veilTab" },
 	-- (1.15.0: the statistics, every rate and what the talents change, UI/Rates.lua)
 	{ mode = "rates", label = "Statistics", icon = "Interface\\Icons\\INV_Misc_Dice_02", fallback = "Interface\\Icons\\INV_Misc_Note_01" },
 	-- (1.14.0, after its test, his word: the chest of a reroll in the menu; its tab only on a reroll, UI/Reroll.lua)
 	{ mode = "chest", label = "Chest", icon = "Interface\\Icons\\INV_Box_02", reroll = true },
+	-- (1.15.2, his words of November 20, 22 h 35: « je veux un bouton de l'event paladin stp au pire tu réduit la taille des
+	-- boutons ») the second discovery, while two last at once: its own tab, right under the one of the first (A:DiscoveriesOn,
+	-- ORDER below), the tabs made smaller when they would go past the bottom of the window (A.TabsLayout)
+	{ mode = "discovery", label = "Paladin Collection Case No. 1", icon = "Interface\\Icons\\Spell_Holy_HolyBolt", event = "discovery", second = true, after = "discovery" },
+	-- (1.15.2, his words of November 20, 22 h 54: « Et aussi ajouter l'onglet "Social" stp ») the tab of the social page
+	-- again (the trades, the guild, the wanted cards, the Exchange: UI/Social.lua), where it was before 1.13.0, under the
+	-- one of the albums; its badge, the trades waiting for an answer
+	{ mode = "guild", label = "Social", icon = "Interface\\Icons\\Achievement_GuildPerk_EverybodysFriend", after = "contents" },
 }
 -- (the page of the boosters: under the tab of the inventory, a part of it; the social page and the PvP: no tab, their
 -- name as the title of the window, the PvP under the tab of the albums, where its albums are)
 local TAB_OF = { inventory = 1, boosters = 1, contents = 2, member = 2, mine = 2, contract = 3, ach = 4, profile = 5, quests = 6, talents = 7, inns = 8,
-	discovery = 9, rates = 10, chest = 11 }
+	discovery = 9, veil = 10, rates = 11, chest = 12 }
 A.TAB_OF = TAB_OF
 A.TABS = TABS
-local PAGE_LABEL = { guild = "Social", pvp = "PvP", cases = "My collection" }
+-- (1.15.2) the tab of the second discovery and the one of the social page, and the order of the tabs down the edge:
+-- each of them right under the tab it comes after
+local SECOND_TAB, SOCIAL_TAB
+for i, def in ipairs(TABS) do
+	if def.second then
+		SECOND_TAB = i
+	elseif def.mode == "guild" then
+		SOCIAL_TAB = i
+	end
+end
+A.SECOND_TAB, A.SOCIAL_TAB = SECOND_TAB, SOCIAL_TAB
+TAB_OF.guild = SOCIAL_TAB
+local ORDER = {}
+for i = 1, CuratorOctoFull.Length(TABS) do
+	if not TABS[i].after then
+		ORDER[CuratorOctoFull.Length(ORDER) + 1] = i
+		for j = 1, CuratorOctoFull.Length(TABS) do
+			if TABS[j].after == TABS[i].mode and (TABS[j].second or TAB_OF[TABS[i].mode] == i) then
+				ORDER[CuratorOctoFull.Length(ORDER) + 1] = j
+			end
+		end
+	end
+end
+local PAGE_LABEL = { guild = "Social", pvp = "PvP", cases = "My collection", souvenirs = "My collection" }
 -- (1.14.0, after its first test: the album of a collection of the cases, UI/CaseAlbum.lua, under the tab of the albums)
 local LIT_OF = { pvp = TAB_OF.contents, cases = TAB_OF.contents }
 -- the pages of another player's collection: their albums, their achievements, their profile. (1.14.3, his word of
@@ -162,6 +199,11 @@ function A:Build()
 			icon = t.fallback
 		end
 		local tab = S.SideTab(f, icon, L[t.label], function()
+			-- (1.15.2: two discoveries at once, a tab each: the one clicked shown)
+			if t.mode == "discovery" and A.DiscoveriesOn and not A.member then
+				local d = A:DiscoveriesOn()[t.second and 2 or 1]
+				A.discoveryPick = d and d.key or nil
+			end
 			A:TabClick(t.mode)
 		end)
 		tab.mode = t.mode
@@ -597,7 +639,7 @@ function A:Build()
 			end
 		end
 	end)
-	for _, e in ipairs({ "CHANGED", "GUILD_CHANGED", "GUILD_ALBUM", "PLAYER_INFO", "ACH_CHANGED", "FARM_CHANGED", "PLACE_CHANGED", "DAILY_LIMIT",
+	for _, e in ipairs({ "CHANGED", "GUILD_CHANGED", "GUILD_ALBUM", "PLAYER_INFO", "ACH_CHANGED", "FARM_CHANGED", "PLACE_CHANGED", "DUNGEON_LIMIT",
 		"SHOWCASE_CHANGED", "HISTORY_CHANGED" }) do
 		local _, e = _, e; ns.On(e, function()
 			if f:IsShown() then
@@ -872,12 +914,32 @@ function A:PaintTabs()
 	local other = self.member ~= nil
 	local short = other and ns.Guild:Short(self.member)
 	local prev
+	-- (1.15.1: the tab of the discoveries, the name and the icon of the one it shows; 1.15.2: two at once, a tab each, the
+	-- newest first)
+	local on = self.DiscoveriesOn and self:DiscoveriesOn() or {}
+	local function dress(i, d)
+		local dt = TABS[i]
+		if d and dt and dt.label ~= d.label then
+			dt.label, dt.icon = d.label, d.icon
+			local tab = f.tabs[i]
+			if tab and tab.icon then
+				tab.icon:SetTexture(d.icon)
+			elseif tab and type(tab.Icon) ~= "function" and tab.Icon then
+				tab.Icon:SetTexture(d.icon)
+			elseif tab and tab.SetNormalTexture then
+				tab:SetNormalTexture(d.icon)
+			end
+		end
+	end
+	dress(TAB_OF.discovery, on[1] or (self.DiscoveryOf and self:DiscoveryOf()))
+	dress(SECOND_TAB, on[2])
+	local two = on[2] ~= nil
 	-- (1.12.0: eleven tabs with the one of an event: from higher, and made a little smaller when they would go
 	-- past the bottom of the window; the gap of a tab is its offset under the one above, negative: down)
 	local count, tabH, space = 0, 0, 2
 	for i, tab in ipairs(f.tabs) do
 		if (not other or THEIRS_TAB[tab.mode]) and not (TABS[i].event and not ns.Quests:EventOn(TABS[i].event))
-			and not (TABS[i].reroll and not A.RerollTab()) then
+			and not (TABS[i].reroll and not A.RerollTab()) and not (TABS[i].second and (other or not two)) then
 			count = count + 1
 			tabH = math.max(tabH, tab:GetHeight() or 0)
 			space = math.max(0, -(tab.gap or -2))
@@ -889,7 +951,12 @@ function A:PaintTabs()
 	if other and (self.mode == "member" or self.mode == "contents") then
 		lit = TAB_OF.inventory
 	end
-	for i, tab in ipairs(f.tabs) do
+	-- (1.15.2: the second discovery shown, its own tab lit)
+	if self.mode == "discovery" and two and not other and self.DiscoveryOf and self:DiscoveryOf().key == on[2].key then
+		lit = SECOND_TAB
+	end
+	for _, i in ipairs(ORDER) do
+		local tab = f.tabs[i]
 		local shown = not other or THEIRS_TAB[tab.mode] or false
 		-- (1.12.0: the tab of an event, while it lasts)
 		if TABS[i].event and not ns.Quests:EventOn(TABS[i].event) then
@@ -897,6 +964,10 @@ function A:PaintTabs()
 		end
 		-- (1.14.0, after its test: the chest of a reroll, on a reroll only, mine)
 		if TABS[i].reroll and (other or not A.RerollTab()) then
+			shown = false
+		end
+		-- (1.15.2: the tab of the second discovery, while two last at once)
+		if TABS[i].second and (other or not two) then
 			shown = false
 		end
 		CuratorOctoFull.SetShown(tab, shown)
@@ -931,8 +1002,17 @@ function A:PaintTabs()
 		title = (self.mode == "ach" and string.format(L["%s's achievements"], short))
 			or (self.mode == "profile" and string.format(L["%s's profile"], short))
 			or string.format(L["%s's collection"], short)
+		-- (1.15.1, his words of November 19, 21 h 53) the collection of the author of Curator: [Admin Curator] beside his
+		-- name, as in the chat (Channel.lua)
+		local CH = ns.Channel
+		if CH and CH.AdminName and CH:AdminName(self.member) then
+			title = title .. "  " .. CH:Inline()
+		end
 	elseif self.mode == "mine" then
 		title = L["My collection"]
+	elseif self.mode == "discovery" and self.DiscoveryOf then
+		-- (1.15.2: the name of the discovery shown, whichever of the two tabs)
+		title = L[self:DiscoveryOf().label]
 	else
 		local i = TAB_OF[self.mode]
 		title = L[(i and TABS[i].label) or PAGE_LABEL[self.mode] or TABS[TAB_OF.contents].label]
@@ -943,7 +1023,8 @@ function A:PaintTabs()
 	-- profile, the quests and the social page
 	local album = self.mode ~= "contents" and self.mode ~= "ach" and self.mode ~= "profile" and self.mode ~= "quests" and self.mode ~= "boosters"
 		and self.mode ~= "guild" and self.mode ~= "talents" and self.mode ~= "inns" and self.mode ~= "pvp" and self.mode ~= "discovery"
-		and self.mode ~= "inventory" and self.mode ~= "rates" and self.mode ~= "cases" and self.mode ~= "chest"
+		and self.mode ~= "inventory" and self.mode ~= "rates" and self.mode ~= "cases" and self.mode ~= "chest" and self.mode ~= "veil"
+		and self.mode ~= "souvenirs"
 	CuratorOctoFull.SetShown(f.sPrev, album)
 	CuratorOctoFull.SetShown(f.sNext, album)
 	f.title:ClearAllPoints()
@@ -1342,6 +1423,10 @@ function A:Refresh()
 		self:ShowPvpPage(self.mode == "pvp")
 	end
 	self:ShowDiscoveryPage(self.mode == "discovery")
+	-- (1.15.0: the Winter Veil)
+	if self.ShowVeilPage then
+		self:ShowVeilPage(self.mode == "veil")
+	end
 	-- (1.15.0: the statistics)
 	if self.ShowRatesPage then
 		self:ShowRatesPage(self.mode == "rates")
@@ -1354,6 +1439,10 @@ function A:Refresh()
 	if self.ShowCasesPage then
 		self:ShowCasesPage(self.mode == "cases")
 	end
+	-- (1.15.4: the souvenirs of a month, UI/SouvenirAlbum.lua)
+	if self.ShowSouvenirsPage then
+		self:ShowSouvenirsPage(self.mode == "souvenirs")
+	end
 	-- (1.14.0, after its test: the chest of a reroll, UI/Reroll.lua)
 	if self.ShowChestPage then
 		self:ShowChestPage(self.mode == "chest")
@@ -1364,7 +1453,8 @@ function A:Refresh()
 	-- quests their categories (the talents: none)
 	for _, b in ipairs(f.counts) do
 		CuratorOctoFull.SetShown(b, self.mode ~= "contract" and self.mode ~= "ach" and self.mode ~= "quests" and self.mode ~= "talents" and self.mode ~= "inns" and self.mode ~= "pvp"
-			and self.mode ~= "discovery" and self.mode ~= "inventory" and self.mode ~= "rates" and self.mode ~= "cases" and self.mode ~= "chest")
+			and self.mode ~= "discovery" and self.mode ~= "inventory" and self.mode ~= "rates" and self.mode ~= "cases" and self.mode ~= "chest"
+			and self.mode ~= "veil" and self.mode ~= "souvenirs")
 	end
 	-- (1.12.0: the finishes, on the pages of an album only: see below)
 	self:SetFinishCounts(nil)
@@ -1397,6 +1487,9 @@ function A:Refresh()
 	if self.mode == "discovery" then
 		return self:RefreshDiscovery()
 	end
+	if self.mode == "veil" and self.RefreshVeil then
+		return self:RefreshVeil()
+	end
 	if self.mode == "rates" and self.RefreshRates then
 		return self:RefreshRates()
 	end
@@ -1405,6 +1498,9 @@ function A:Refresh()
 	end
 	if self.mode == "cases" and self.RefreshCases then
 		return self:RefreshCases()
+	end
+	if self.mode == "souvenirs" and self.RefreshSouvenirs then
+		return self:RefreshSouvenirs()
 	end
 	if self.mode == "chest" and self.RefreshChest then
 		return self:RefreshChest()
@@ -1615,8 +1711,8 @@ function A:PaintFarm(inst)
 	local farm = f.farm
 	-- the menu shows the album chosen
 	farm:GenerateMenu()
-	-- a dungeon too low, or the boosters of the day all given: the gauge is dimmed
-	local off = ns.Rewards:TooLow(inst) or ns.Rewards:DailyLeft() <= 0
+	-- a dungeon too low, or the boosters of the week of its kind all given (1.15.1): the gauge is dimmed
+	local off = ns.Rewards:TooLow(inst) or ns.Rewards:WeekLeft(inst.raid and "raid" or "dungeon") <= 0
 	f.gauge:SetAlpha(off and 0.45 or 1)
 	farm:Show()
 	f.gauge:ClearAllPoints()
@@ -1626,7 +1722,7 @@ function A:PaintFarm(inst)
 	self:PaintGauge(s)
 end
 
--- The tooltip of the menu: where the boosters of this place go, the limit of the day.
+-- The tooltip of the menu: where the boosters of this place go, the limit of the week (1.15.1: of its kind of place).
 function A:FarmTooltip(tooltip)
 	local R = ns.Rewards
 	local inst = R:InstanceSeries()
@@ -1638,9 +1734,11 @@ function A:FarmTooltip(tooltip)
 	tooltip:AddLine(C:SeriesName(s), 1, 1, 1)
 	tooltip:AddLine(string.format(L["Next booster: %d%%"], math.floor(100 * R:Bar("dungeon") / ns.PACK_POINTS)), 0.8, 0.8, 0.8)
 	tooltip:AddLine(string.format(L["Boosters: %d"], ns.Packs(s)), 1, 1, 1)
-	-- the limit of the day, and a dungeon too low
-	local left = R:DailyLeft()
-	tooltip:AddLine(string.format(L["Today: %d / %d boosters from the dungeons and raids"], R:DailyMax() - left, R:DailyMax()), left > 0 and 0.8 or 1, left > 0 and 0.8 or 0.5, left > 0 and 0.8 or 0.4)
+	-- the limit of the week of its kind of place, and a dungeon too low
+	local kind = inst.raid and "raid" or "dungeon"
+	local left, max = R:WeekLeft(kind), R:WeekMax(kind)
+	tooltip:AddLine(string.format((kind == "raid" and L["This week: %d / %d boosters from the raids"] or L["This week: %d / %d boosters from the dungeons"]), max - left, max),
+		left > 0 and 0.8 or 1, left > 0 and 0.8 or 0.5, left > 0 and 0.8 or 0.4)
 	if R:TooLow(inst) then
 		tooltip:AddLine(string.format(L["%s: too low for your level, no boosters here."], C:SeriesName(inst)), 1, 0.5, 0.4, true)
 	end
@@ -1711,6 +1809,10 @@ function A:Page(delta)
 	-- (1.14.0, after its first test: the album of a collection of the cases, UI/CaseAlbum.lua)
 	if self.mode == "cases" then
 		return self.CasesPage and self:CasesPage(delta)
+	end
+	-- (1.15.4: the souvenirs of a month, UI/SouvenirAlbum.lua)
+	if self.mode == "souvenirs" then
+		return self.SouvenirsPage and self:SouvenirsPage(delta)
 	end
 	local s = self:Series()
 	local pages = math.max(1, math.ceil(CuratorOctoFull.Length(self:Cards(s)) / PER_PAGE))
@@ -1821,6 +1923,10 @@ function A:SlotEnter(c)
 				GameTooltip:AddLine(string.format(L["From a trade: %d, free in %s"], held, ns.Duration(math.max(60, (upto or 0) - CuratorOctoFull.ServerTime()))), 1, 0.8, 0.45, true)
 				GameTooltip:AddLine(L["Until then it counts for no achievement, goes into no contract and into no other trade."], 0.75, 0.75, 0.75, true)
 			end
+		end
+		-- (1.15.0: another player's card, inspected with a click)
+		if self.mode == "member" then
+			GameTooltip:AddLine(L["Click: inspect it"], 0.4, 1, 0.4)
 		end
 		ns.Links:AddHint(GameTooltip, true)
 		-- a new card is seen: its pennant goes (not while the page turns: the cards are on their way)
@@ -1948,6 +2054,13 @@ function A:SlotClick(c, button)
 			end
 			return
 		end
+		-- (1.15.0, his word of November 10: another player's card, inspected as their page shows it, whose said; the
+		-- window of a card is for mine: UI/Inspect.lua, ns.Viewer)
+		if self.mode == "member" and ns.Viewer then
+			GameTooltip:Hide()
+			ns.Viewer:OpenFrom(c, { owner = self.member and ns.Guild:Short(self.member) or nil })
+			return
+		end
 		ns.Play(ns.SND.cardFlip)
 		self:ShowDetail(c.card, e)
 	end
@@ -2061,9 +2174,26 @@ function A:PaintBadges()
 	badge(TAB_OF.ach, "achBadge"):SetCount((self.member or noAch) and 0 or ns.Achievements:ClaimCount())
 	-- (1.12.0: the quests of Hallow's End on its own tab; 1.14.0: those of the discovery of the Paladin Collection Case
 	-- No. 1 on its own, those of Hallow's End gone)
-	local eventWaiting = (self.DiscoveryWaiting and not self.member and not noQuests) and self:DiscoveryWaiting() or 0
-	badge(TAB_OF.quests, "qBadge"):SetCount((self.member or noQuests) and 0 or math.max(0, CuratorOctoFull.Length(ns.Quests:Claimable()) - eventWaiting))
+	-- (1.15.2: two discoveries at once, the quests of each on its own tab)
+	local on = (self.DiscoveriesOn and not self.member) and self:DiscoveriesOn() or {}
+	local eventWaiting = (self.DiscoveryWaiting and not self.member and not noQuests) and self:DiscoveryWaiting(on[2] and on[1].key or nil) or 0
+	local secondWaiting = (on[2] and self.DiscoveryWaiting and not noQuests) and self:DiscoveryWaiting(on[2].key) or 0
+	-- (1.15.0: those of the Winter Veil on its own tab, its gifts to open with them)
+	local veilWaiting = (self.VeilWaiting and not self.member and not noQuests) and self:VeilWaiting() or 0
+	local veilGifts = (self.VeilGiftsReady and not self.member) and self:VeilGiftsReady() or 0
+	-- (1.15.1: those of its own sections only, Quests.lua: Q.SECTIONS; those of the events on their tabs)
+	local regular = 0
+	for _, it in ipairs(ns.Quests:Claimable()) do
+		if not (it.board and it.board.event) then
+			regular = regular + 1
+		end
+	end
+	badge(TAB_OF.quests, "qBadge"):SetCount((self.member or noQuests) and 0 or regular)
 	badge(TAB_OF.discovery, "discoveryBadge"):SetCount(eventWaiting)
+	badge(SECOND_TAB, "discoveryBadge2"):SetCount(secondWaiting)
+	-- (1.15.2: the trades waiting for an answer, on the tab of the social page)
+	badge(SOCIAL_TAB, "socialBadge"):SetCount((self.member or not ns.Trade) and 0 or ns.Trade:Waiting())
+	badge(TAB_OF.veil, "veilBadge"):SetCount(veilWaiting + veilGifts)
 	badge(TAB_OF.profile, "profBadge"):SetCount(self.member and 0 or CuratorOctoFull.Length(ns.Level:Unclaimed()))
 	-- (1.6.0: the points of talent to place)
 	badge(TAB_OF.talents, "talBadge"):SetCount((self.member or not (ns.Talents and ns.Talents.Waiting)) and 0 or ns.Talents:Waiting())
@@ -2204,15 +2334,23 @@ function A:BuildDetail()
 	CuratorOctoFull.SetClipsChildren(d, card.model.actor ~= nil)
 	card:SetPoint("CENTER", d.holder, "CENTER")
 	ns.Inspect:Attach(card, d.holder, { zoom = { 0.85, 1.25, 1 } })
+	-- (1.15.0, his word: no more brought closer here; Inspect, the card alone on the screen, as close as one wants:
+	-- UI/Inspect.lua, ns.Viewer. The zoom stays for the case of the expert, UI/CaseDetail.lua)
+	-- (the wheel stops here: the page of the album under it does not turn)
 	d:EnableMouseWheel(true)
-	-- (1.14.0, after its second test: the card shown, of a booster or of a case, UI/CaseDetail.lua)
-	CuratorOctoFull.SetScript(d, "OnMouseWheel", function(_, delta)
-		ns.Inspect:Zoom(d.card, delta)
-	end)
+	CuratorOctoFull.SetScript(d, "OnMouseWheel", function() end)
 	d.card, d.boosterCard = card, card
+	d.inspect = S.Button(d, L["Inspect"], 150, 24)
+	d.inspect:SetPoint("TOP", d.ped, "BOTTOM", 0, 26)
+	d.inspect:SetFrameLevel(card:GetFrameLevel() + 20)
+	CuratorOctoFull.SetScript(d.inspect, "OnClick", function()
+		if ns.Viewer then
+			ns.Viewer:OpenFrom(d.card)
+		end
+	end)
 	d.hint = S.Text(d, "GameFontDisableSmall")
-	d.hint:SetPoint("TOP", d.ped, "BOTTOM", 0, 18)
-	d.hint:SetText(L["Drag to turn the card · Mouse wheel to zoom"])
+	d.hint:SetPoint("TOP", d.inspect, "BOTTOM", 0, -6)
+	d.hint:SetText(L["Drag to turn the card"])
 	-- the motes of light of the best cards, rising from the socle
 	local fx = CreateFrame("Frame", nil, d)
 	fx:SetAllPoints()
@@ -2796,6 +2934,9 @@ local TOC_TABS = {
 	{ key = "events", label = "Events", icon = "Interface\\Icons\\INV_Misc_Ticket_Tarot_Stack_01" },
 	-- (1.14.0, after its first test: the collections of the cases, a tile each, UI/CaseAlbum.lua; mine only)
 	{ key = "cases", label = "Cases", icon = "Interface\\Icons\\INV_Crate_03", mine = true },
+	-- (1.15.4, his words of November 23, 23 h 06: « Il faut créer une parti "Souvenir" (a côté de caisse) »: the souvenirs
+	-- of the lives of Hudson, a tile each month, UI/SouvenirAlbum.lua; mine only)
+	{ key = "souvenirs", label = "Souvenirs", icon = "SouvMedal", mine = true },
 }
 A.TOC_TABS = TOC_TABS
 local TOC_TAB = {}
@@ -2956,6 +3097,12 @@ local function NewTile(toc)
 			A:ShowCases(self.caseKey, "collection")
 			A.tocReturn = true
 			A:PaintTabs()
+		elseif self.souvMonth and A.ShowSouvenirs then
+			-- (1.15.4: the souvenirs of a month; Back comes back here)
+			ns.Play(ns.SND.page)
+			A:ShowSouvenirs(self.souvMonth)
+			A.tocReturn = true
+			A:PaintTabs()
 		end
 	end)
 	CuratorOctoFull.SetScript(t, "OnEnter", function(self)
@@ -3059,7 +3206,10 @@ function A:TocTabs()
 	local out = {}
 	for _, def in ipairs(TOC_TABS) do
 		if not (def.mine and self.member) and not (def.key == "pvp" and not (ns.Pvp and ns.PvpUI))
-			and not (def.key == "cases" and not (ns.Cases and self.RefreshCases)) then
+			and not (def.key == "cases" and not (ns.Cases and self.RefreshCases))
+			-- (1.15.6: the souvenirs in the Inventory only. 28 November, his words: « la collection devient visible qu'à partir
+			-- qu'on a une carte dans l'inventaire! »: their tab back once a souvenir is mine, Souvenirs.lua: SV:WonCount)
+			and not (def.key == "souvenirs" and not (ns.Souvenirs and ns.Souvenirs:WonCount() > 0 and self.SouvenirMonths)) then
 			out[CuratorOctoFull.Length(out) + 1] = def.key
 		end
 	end
@@ -3080,6 +3230,10 @@ function A:TocList(tab, cont)
 			out[CuratorOctoFull.Length(out) + 1] = { case = k }
 		end
 		return out
+	end
+	-- (1.15.4: the months of the souvenirs, the newest first, UI/SouvenirAlbum.lua)
+	if tab == "souvenirs" then
+		return self.SouvenirMonths and self:SouvenirMonths() or {}
 	end
 	local out = {}
 	for _, s in ipairs(self:Order()) do
@@ -3196,7 +3350,7 @@ end
 
 -- The new cards of the albums of a tab (mine).
 function A:TocFresh(tab)
-	if tab == "pvp" or tab == "cases" then
+	if tab == "pvp" or tab == "cases" or tab == "souvenirs" then
 		return 0
 	end
 	local n = 0
@@ -3298,7 +3452,7 @@ function A:ContentsTooltip(row)
 		GameTooltip:AddLine(L[s.from], 0.8, 0.8, 0.8, true)
 	end
 	if ns.Rewards:Target() == s then
-		GameTooltip:AddLine(string.format(L["Next booster: %d%%"], math.floor(100 * ns.Rewards:Bar(ns.Rewards:Here()) / ns.PACK_POINTS)), 0.8, 0.8, 0.8)
+		GameTooltip:AddLine(string.format(ns.Rewards:NextWords(), math.floor(100 * ns.Rewards:Bar(ns.Rewards:Here()) / ns.PACK_POINTS)), 0.8, 0.8, 0.8)
 	end
 	local inst = ns.Rewards:InstanceSeries()
 	if inst and ns.Rewards:FarmSeries(inst) == s then
@@ -3491,6 +3645,10 @@ end
 function A:TocCounts(tab, list, member)
 	local owned, total, done = 0, 0, 0
 	local byRarity, all = C.PerRarity(0), C.PerRarity(0)
+	-- (1.15.4: the souvenirs: never how many cards a package can give, his word, UI/SouvenirAlbum.lua: A:SouvenirsHead)
+	if tab == "souvenirs" then
+		return owned, total, byRarity, all, done
+	end
 	-- (1.14.0, after its first test: the collections of the cases, their cards each once)
 	if tab == "cases" then
 		for _, x in ipairs(list) do
@@ -3549,17 +3707,32 @@ function A:PaintTocTabs()
 	for _, key in ipairs(keys) do
 		shown[key] = true
 	end
-	local tw = (TOC_W - (CuratorOctoFull.Length(keys) - 1) * TAB_GAP) / CuratorOctoFull.Length(keys)
-	local i = 0
+	-- (1.15.4: seven tabs with the souvenirs: each as wide as its word needs, its icon and the count of its new cards with
+	-- it, the room left shared among them; too little room, each narrower as much)
+	local room = TOC_W - (CuratorOctoFull.Length(keys) - 1) * TAB_GAP
+	local need, sum = {}, 0
+	for _, b in ipairs(toc.tabs) do
+		if shown[b.key] then
+			local fresh = self.member and 0 or self:TocFresh(b.key)
+			S.SetFontObject(b.text, "GameFontNormal")
+			b.text:SetText(L[TOC_TABS[TOC_TAB[b.key]].label])
+			local w = math.ceil(ns.TextWidth(b.text)) + 48 + (fresh > 0 and 24 or 0)
+			need[b] = { w = w, fresh = fresh }
+			sum = sum + w
+		end
+	end
+	local x = 0
 	for _, b in ipairs(toc.tabs) do
 		CuratorOctoFull.SetShown(b, shown[b.key] == true)
 		if shown[b.key] then
+			local n = need[b]
+			local tw = (sum <= room) and (n.w + (room - sum) / CuratorOctoFull.Length(keys)) or (n.w * room / sum)
 			b:ClearAllPoints()
-			b:SetPoint("TOPLEFT", toc, "TOPLEFT", i * (tw + TAB_GAP), 0)
+			b:SetPoint("TOPLEFT", toc, "TOPLEFT", x, 0)
 			CuratorOctoFull.SetSize(b, tw, TAB_H)
 			b.width = tw
-			i = i + 1
-			b:Paint(b.key == self.tocTab, L[TOC_TABS[TOC_TAB[b.key]].label], "", self.member and 0 or self:TocFresh(b.key))
+			x = x + tw + TAB_GAP
+			b:Paint(b.key == self.tocTab, L[TOC_TABS[TOC_TAB[b.key]].label], "", n.fresh)
 		end
 	end
 end
@@ -3572,6 +3745,7 @@ local TOC_WORDS = {
 	pvp = "Your enemies defeated, the albums of the battlegrounds and their exploits: click one to see it.",
 	events = "Limited editions: their cards come only from their event, and count in no total of the collection.",
 	cases = "The collections of the cases: their cards come out of the cases only, and are exchanged between them only.",
+	souvenirs = "The souvenirs of the lives of Hudson on Twitch: a package of the month of the live, one titanforged card in it, the date of its live on it.",
 }
 function A:PaintTocLine(tab, cont)
 	local toc = self.frame.toc
@@ -3629,10 +3803,17 @@ function A:RefreshContents()
 	local toc = f.toc
 	for i, t in ipairs(toc.rows) do
 		local x = list[(page - 1) * TOC_PER + i]
+		-- (1.15.4: a tile of a month of the souvenirs, UI/SouvenirAlbum.lua; the others none of it)
+		t.souvMonth = nil
+		if t.svMedal then
+			t.svMedal:Hide()
+		end
 		if x and tab == "pvp" then
 			self:FillPvpTile(t, x)
 		elseif x and tab == "cases" then
 			self:FillCaseTile(t, x)
+		elseif x and tab == "souvenirs" and self.FillSouvenirTile then
+			self:FillSouvenirTile(t, x)
 		elseif x then
 			self:FillContentsRow(t, x, here)
 		else
@@ -3670,6 +3851,10 @@ function A:RefreshContents()
 		for _, b in ipairs(f.counts) do
 			b:Hide()
 		end
+	end
+	-- (1.15.4: the souvenirs, their head of their own: never a total)
+	if tab == "souvenirs" and self.SouvenirsHead then
+		self:SouvenirsHead(list)
 	end
 	-- footer: the pages of the tab, every booster waiting (opened from the album of the place you are in first)
 	self:ShowPager(true)

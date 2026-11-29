@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 
 -- (1.14.0, after its first test) The words of the cards of the cases as cards of their own: the cases and the keys in
@@ -50,7 +51,7 @@ Add("frFR", {
 	["The card to come: %s (the average of the ten)"] = "La carte à venir : %s (la moyenne des dix)",
 	["The card to come: %s to %s (the average of the ten)"] = "La carte à venir : %s à %s (la moyenne des dix)",
 	["The card to come: the average of the conditions of the ten."] = "La carte à venir : la moyenne des états des dix.",
-	["Its finish, drawn as a case draws it: titanforged %s, thunderforged %s."] = "Sa finition, tirée comme dans une caisse : titanforged %s, thunderforged %s.",
+	["Its finish, drawn as a case draws it: titanforged %s, thunderforged %s."] = "Sa finition, tirée comme dans une caisse : Forgé par les Titans %s, Forgé par la Foudre %s.",
 	["The cards given go; the card that comes is one of the next rank, its edition one of theirs."] = "Les cartes données partent ; celle qui vient est du rang suivant, d'une de leurs éditions.",
 	["The plainest cards of this rank first, never an appraised one."] = "Les cartes les plus modestes de ce rang d'abord, jamais une expertisée.",
 	["The ten cards given go for good; one card of the next rank comes."] = "Les dix cartes données partent pour de bon ; une carte du rang suivant arrive.",

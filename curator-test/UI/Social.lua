@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 local L = setmetatable({}, { __index = function(_, k) return ns.L[k] end })
 local MEDIA = ns.MEDIA
@@ -83,12 +84,216 @@ local function Short(name)
 	return T:Short(name)
 end
 
+-- (1.15.0, his word of November 12, 23 h 41: « les cartes des caisses échangeable oui ») A card of a case in a trade
+-- (Trade.lua: its line, its pack): its name, its finish (its frost first), the colour of its rank.
+local function CaseName(w)
+	local CD = ns.CaseDetail
+	local desc = w and CD and CD.DescOf(w)
+	return desc and CD.Name(desc) or "?", desc
+end
+local function CaseFinish(w, inked)
+	local CS, CR = ns.Cases, ns.CrateUI
+	if not (w and CR and CR.FinishWords) then
+		return nil
+	end
+	return CR:FinishWords(w.f, CS and CS.Frost and CS.Frost(w) or nil, inked, " · ")
+end
+local function CaseColour(w)
+	local CR = ns.CrateUI
+	local r = CR and CR.RANKS and CR.RANKS[math.max(0, math.min(CuratorOctoFull.Length(CR.RANKS), tonumber(w and w.r) or 1))]
+	return (r and (r.text or r.color)) or { 1, 0.86, 0.5 }
+end
+-- Its card (UI/CrateCard.lua) on a place of a side or of the chooser, this small (k), as the cards of the albums there.
+local function PlaceCase(holder, w, k)
+	local CD, CR = ns.CaseDetail, ns.CrateUI
+	local c = holder.crate
+	if not c and ns.CrateCard then
+		c = ns.CrateCard.New(holder, ns.CARD_SIZES.small[1])
+		c:SetScale(k)
+		c:SetPoint("TOP", holder, "TOP", 0, -2 / k)
+		c:EnableMouse(false)
+		holder.crate = c
+		-- (what the place says stays over it, its highest parts included (UI/CrateCard.lua: its words, 13 over it): its
+		-- count, its mark, its grade)
+		local over = CreateFrame("Frame", nil, holder)
+		over:SetAllPoints()
+		over:SetFrameLevel(c:GetFrameLevel() + 14)
+		for _, key in ipairs({ "count", "warn", "mark" }) do
+			if holder[key] then
+				holder[key]:SetParent(over)
+			end
+		end
+		if holder.grade then
+			holder.grade:SetFrameLevel(c:GetFrameLevel() + 15)
+		end
+	end
+	if not c then
+		return
+	end
+	if not (w and CD and CR) then
+		c:Hide()
+		return
+	end
+	local desc = CD.DescOf(w)
+	local sig = tostring(w.i) .. ":" .. tostring(w.c) .. ":" .. tostring(w.e or w.w) .. ":" .. tostring(w.f) .. ":" .. tostring(w.ap and w.g) .. ":"
+		.. tostring(ns.Cases.WearKey and ns.Cases.WearKey(w)) .. ":" .. tostring(w.fz) .. ":" .. tostring(w.pt)
+	if c.sig ~= sig then
+		c.sig = sig
+		c:Set(CD.PickOf(desc, w), CR.RANKS)
+		local def = ns.Crates and ns.Crates[w.c]
+		c:SetBack(def and def.art and def.art.back or nil)
+		c:SetLive(true)
+		c:SlabAlpha(1)
+		c:SetSlab(w.ap and CD.Label(desc, w) or nil)
+	end
+	c:Show()
+end
+
+-- (1.15.2, his words of November 20: « Rendre aussi TOUTES les caisses/palettes/display échangeable! ») A case closed, a
+-- display, a pallet of a trade (Trade.lua: T.Bulk): its words, its picture (a display: the booster of its album; a case:
+-- its icon; a pallet: its own), in a slot or a cell of the chooser (s.thing, made the first time).
+local BULK_COLOUR = { 0.55, 0.92, 1 }
+local function BulkName(th)
+	if not th then
+		return "?"
+	end
+	if th.k == "r" then
+		return L["Rubies"]
+	end
+	if th.k == "x" then
+		local def = ns.Crates and ns.Crates[th.edition]
+		return L[(def and def.title) or "Cases"]
+	elseif th.k == "p" then
+		return ns.Pallets and ns.Pallets:Name(th.edition) or "?"
+	elseif th.k == "d" then
+		local s = ns.SeriesByKey(th.series)
+		local name = string.format(L["Display: %s"], s and C:SeriesName(s) or "?")
+		return th.cased and (name .. " · " .. L["In its case"]) or name
+	elseif th.k == "u" then
+		-- (1.15.4: a package of the souvenirs not opened, of its live: « Paquet souvenir · 24/11/2026 », as the Bourse names it)
+		local SV = ns.Souvenirs
+		return SV and string.format(L["Souvenir Package · %s"], SV.DateText(th.d)) or "?"
+	end
+	return "?"
+end
+local function BulkIcon(th)
+	if th.k == "p" then
+		return MEDIA .. "PalletIcon"
+	elseif th.k == "u" then
+		return MEDIA .. "SouvMedal"
+	end
+	local CD = ns.CaseDetail
+	return (CD and CD.IconOf and CD.IconOf({ case = th.edition })) or "Interface\\Icons\\INV_Crate_03"
+end
+-- (1.15.2, his words of November 20, 22 h 54: « Faut les bon logo dans les échanges stp ») its picture as the Exchange shows
+-- it (UI/Market.lua: MUI.IconSpec): a case, the medallion of its lid; a pallet, its picture in 3D
+local function BulkSpec(th)
+	local MUI = ns.MarketUI
+	if MUI and MUI.IconSpec and (th.k == "x" or th.k == "p") then
+		return MUI.IconSpec({ k = th.k, edition = th.edition })
+	end
+	if th.k == "u" then
+		return { BulkIcon(th), { 0, 1, 0, 1 } }
+	end
+	return { BulkIcon(th), { 0.04, 0.96, 0.04, 0.96 } }
+end
+local function BulkPlace(s, th, size)
+	if th.k == "d" then
+		if s.thing then
+			s.thing:Hide()
+		end
+		s.pack:Show()
+		s.pack:SetSeries(ns.SeriesByKey(th.series))
+		return
+	end
+	s.pack:Hide()
+	if not s.thing then
+		s.thing = s:CreateTexture(nil, "ARTWORK")
+		s.thing:SetPoint("TOP", 0, -6)
+	end
+	CuratorOctoFull.SetSize(s.thing, size, size)
+	ns.SetIcon(s.thing, BulkSpec(th))
+	s.thing:Show()
+end
+-- (the words of what is held of it: its count in the collection)
+local function BulkHave(th, n)
+	if th.k == "x" then
+		return string.format(L["Cases to open: %d"], n)
+	elseif th.k == "p" then
+		return string.format(L["Pallets to unpack: %d  ·  Cases to open: %d"], n, ns.Cases and ns.Cases:Count(th.edition) or 0)
+	elseif th.k == "u" then
+		return string.format(L["Packages to open: %d"], n)
+	end
+	return string.format(L["Displays: %d"], n)
+end
+
+-- (1.15.4, his words of November 24, 1 h 27: « Les cartes souvenir peuvent etre échangeable ») A card of the souvenirs of a
+-- trade (Trade.lua: T.IsSouv): its words in the colour of its grade, its card (UI/Card.lua) in a slot or a cell.
+local function SouvName(w)
+	local SV = ns.Souvenirs
+	if not (SV and w) then
+		return "?"
+	end
+	return SV:Name(w)
+end
+local function SouvColour(w)
+	local SV = ns.Souvenirs
+	return (SV and w and SV.GradeColor(w.g)) or { 0.9, 0.9, 0.9 }
+end
+local function PlaceSouv(c, w)
+	local SV, SC = ns.Souvenirs, ns.SouvenirCrate
+	local card = SV and w and SV:CardOf(w)
+	if not (card and SC) then
+		c:Hide()
+		return
+	end
+	-- (November 24, 3 h 27: its wear, its case once appraised)
+	local sig = "souv:" .. tostring(w.s) .. ":" .. tostring(w.e) .. ":" .. tostring(w.g) .. ":" .. tostring(w.pt) .. ":" .. tostring(w.d)
+		.. ":" .. tostring(SV.Grade(w)) .. ":" .. (SV.Appraised(w) and "a" or "-")
+	if c.sig ~= sig or not c:IsShown() then
+		c.sig = sig
+		c:SetCard(card, SC.CardOpts(w))
+		c:ShowSide("front")
+		if c.SlabAlpha then
+			c:SlabAlpha(1)
+			c:SetSlab(SV.Appraised(w) and SV:LabelOf(w) or nil)
+		end
+	end
+	c:Show()
+end
+
 -- "Hogger · Brillante ×2", in the colour of its rarity; "2 boosters · Forêt d'Elwynn".
+local RUBY_COLOUR = { 1, 0.42, 0.48 }
 local function ItemText(it, plain)
+	-- (1.15.2: a case closed, a display, a pallet)
+	local th = T.Bulk and T.Bulk(it)
+	if th and th.k == "r" then
+		-- (1.15.2: the rubies of a side)
+		local text = string.format(L["%s rubies"], ns.Num(it.n or 0))
+		return plain and text or Colour(text, RUBY_COLOUR)
+	end
+	if th then
+		local text = BulkName(th) .. ((it.n or 1) > 1 and (" ×" .. it.n) or "")
+		return plain and text or Colour(text, BULK_COLOUR)
+	end
 	if it.b then
 		local s = ns.SeriesByKey(it.b)
 		local text = (it.n == 1 and L["1 booster"] or string.format(L["%d boosters"], it.n)) .. " · " .. (s and C:SeriesName(s) or "?")
 		return plain and text or Colour(text, { 1, 0.86, 0.5 })
+	end
+	-- (1.15.4: a card of the souvenirs)
+	if T.IsSouv and T.IsSouv(it) then
+		local w = T.SouvShown(it, false)
+		local SV = ns.Souvenirs
+		local text = SouvName(w) .. ((SV and w) and (" · " .. SV.GradeName(w.g)) or "")
+		return plain and text or Colour(text, SouvColour(w))
+	end
+	-- (1.15.0: a card of a case)
+	if it.x then
+		local w = T.CaseShown and T.CaseShown(it, false)
+		local f = CaseFinish(w)
+		local text = CaseName(w) .. (f and (" · " .. f) or "") .. ((it.n or 1) > 1 and (" ×" .. it.n) or "")
+		return plain and text or Colour(text, CaseColour(w))
 	end
 	local card = ns.Cards[it.k]
 	if not card then
@@ -290,12 +495,31 @@ local function NewPanel(ed, side)
 	p.empty:SetWidth(PANEL_W - 40)
 	CuratorOctoFull.SetWordWrap(p.empty, true)
 	p.empty:SetTextColor(0.6, 0.6, 0.64)
-	p.add = S.Button(p, L["Add"], 150, 22)
-	p.add:SetPoint("BOTTOM", 0, 12)
+	p.add = S.Button(p, L["Add"], 130, 22)
+	p.add:SetPoint("BOTTOMRIGHT", -12, 12)
 	CuratorOctoFull.SetScript(p.add, "OnClick", function()
 		ns.Play(ns.SND.click)
 		A:OpenTradePicker(side)
 	end)
+	-- (1.15.2, his words of November 20, 22 h 54: « Aussi mettre en place les rubis pour les échanges. ») the rubies of the
+	-- side: typed in a box as at the Exchange (UI/Market.lua: MUI.MoneyBox), being written; their words, else
+	local MUI = ns.MarketUI
+	if MUI and MUI.MoneyBox then
+		p.ruby = MUI.MoneyBox(p, true, side == "give" and L["The rubies you give"] or L["The rubies you ask for"], function(box, user)
+			if user then
+				A:SetTradeRubies(side, box:Get() or 0)
+			end
+		end)
+		p.ruby:SetPoint("BOTTOMLEFT", 12, 11)
+		CuratorOctoFull.SetSize(p.ruby, 146, 24)
+		for _, eb in ipairs(p.ruby.parts) do
+			eb:SetWidth(146)
+		end
+	end
+	p.rubyText = S.Text(p, "GameFontHighlight", "LEFT")
+	p.rubyText:SetPoint("BOTTOMLEFT", 16, 16)
+	p.rubyText:SetWidth(PANEL_W - 32)
+	CuratorOctoFull.SetWordWrap(p.rubyText, false)
 	return p
 end
 
@@ -567,8 +791,8 @@ local function NewFind(wall, i, cw)
 	CuratorOctoFull.SetScript(b, "OnLeave", function()
 		GameTooltip:Hide()
 	end)
-	CuratorOctoFull.SetScript(b, "OnClick", function(self)
-		A:FindClick(self)
+	CuratorOctoFull.SetScript(b, "OnClick", function(self, button)
+		A:FindClick(self, button)
 	end)
 	return b
 end
@@ -1194,8 +1418,7 @@ function A:RefreshMarket()
 				money = Rubies(x.ord.price)
 				when = ""
 			end
-			local icon = MUI.Icon(it or (ask and { k = ask.k, npc = ask.npc, series = ask.series, edition = ask.edition }))
-			r.icon:SetTexture(icon)
+			MUI.SetIcon(r.icon, it or (ask and { k = ask.k, npc = ask.npc, series = ask.series, edition = ask.edition }))
 			S.SetFontObject(r.name, "GameFontNormal")
 			local name = (it and MUI.Title(it, 2)) or (ask and MUI.AskText(ask)) or "?"
 			r.name:SetText(name)
@@ -1783,14 +2006,15 @@ local function FindLook(x)
 		local card = type(x.c) == "string" and ns.Cards[x.c] or nil
 		if card then
 			local fin = (k == "p") and x.f or x.cf
-			return { kind = k, card = card, finish = (fin == "holo" or fin == "shiny") and fin or nil }
+			-- (1.15.2: the very copy pulled, its words, Comm.lua: G:PullFind)
+			return { kind = k, card = card, finish = (fin == "holo" or fin == "shiny") and fin or nil, cp = type(x.cp) == "string" and x.cp or nil }
 		end
 		local s = k == "o" and ns.SeriesByKey(x.s or "") or nil
 		if s then
 			return { kind = k, s = s, r = math.max(1, math.min(CuratorOctoFull.Length(ns.RARITY), tonumber(x.r) or 1)), finish = x.f }
 		end
 	elseif k == "k" then
-		local v = G.CaseCard(x.e, x.r, x.x, x.f)
+		local v = G.CaseCard(x.e, x.r, x.x, x.f, x.z)
 		if v then
 			return { kind = k, case = v }
 		end
@@ -2000,6 +2224,31 @@ function A:PaintFinds(gd, finds, first)
 	end
 end
 
+-- (1.15.2, his words of November 20, 22 h 57: « les bon titanforged, les bon usure, le fait d'inspecter la carte ») The copy
+-- of a find, read once from its words (UI/Links.lua: K.CopyOf): its pattern, its wear, its grade; false: none told.
+local function FindCopy(look)
+	if look.rec == nil then
+		local K = ns.Links
+		look.rec = (look.cp and look.card and K and K.CopyOf and K.CopyOf(look.cp, look.card, look.finish)) or false
+	end
+	return look.rec or nil
+end
+A.FindCopy = FindCopy
+
+-- A card of a find as its copy is: its pattern if titanforged, its wear on it.
+local function PlaceFindCard(c, card, finish, rec, cp)
+	local CP = ns.Copies
+	local pattern = finish == "holo" and rec and ((CP and CP.Pattern and CP.Pattern(rec)) or rec.pt) or nil
+	local wear = rec and ns.Wear and ns.Wear.Of and ns.Wear.Of(rec) or nil
+	local sig = card.key .. "+" .. (finish or "") .. ":find:" .. tostring(cp or "")
+	if c.sig ~= sig or not c:IsShown() then
+		c.sig = sig
+		c:SetCard(card, { owned = true, finish = finish, pattern = pattern, wear = wear })
+		c:ShowSide("front")
+	end
+	c:Show()
+end
+
 function A:PaintFind(b, look, i)
 	local card = look.card
 	local CM = ns.CaseCards
@@ -2012,7 +2261,11 @@ function A:PaintFind(b, look, i)
 	end
 	local glow, ga, name, ink = GOLD_GLOW, 0, "", S.WHITE
 	if card then
-		PlaceCard(b.card, card, true, look.finish)
+		if look.kind == "g" then
+			PlaceCard(b.card, card, true, look.finish)
+		else
+			PlaceFindCard(b.card, card, look.finish, FindCopy(look), look.cp)
+		end
 		b.card.phase = i * 0.37
 		local r = card.rarity
 		if look.kind == "g" then
@@ -2081,6 +2334,11 @@ function A:FindTooltip(b)
 		album = false
 	elseif look.card then
 		ns.Booster:CardTooltip(look.card, { finish = look.finish })
+		-- (1.15.2: what its copy tells: its grade, its restorations, its seal...)
+		local rec = FindCopy(look)
+		if rec and ns.Links and ns.Links.CopyLines then
+			ns.Links:CopyLines(GameTooltip, look.card, rec)
+		end
 		GameTooltip:AddLine(" ")
 		GameTooltip:AddLine(string.format((look.kind == "o" and L["%s opened it in a booster, live."] or L["%s pulled it."]), who), BLUE[1], BLUE[2], BLUE[3], true)
 	elseif look.s then
@@ -2092,10 +2350,11 @@ function A:FindTooltip(b)
 		local v = look.case
 		local rank, rink = CaseRank(v.r)
 		local CR = ns.CrateUI
-		local fin = v.f and CR and CR.FINISH_NAME and CR.FINISH_NAME[v.f]
+		-- (1.15.0: frosted by Jaina, its share, first)
+		local fin = CR and CR.FinishWords and CR:FinishWords(v.f, ns.Cases.Frost and ns.Cases.Frost(v), false, " · ")
 		local def = ns.Crates and ns.Crates[v.c]
 		GameTooltip:AddLine(ns.CaseCards.Name(v), rink[1], rink[2], rink[3])
-		GameTooltip:AddLine(L[rank.label] .. (fin and (" · " .. L[fin]) or ""), rank.color[1], rank.color[2], rank.color[3])
+		GameTooltip:AddLine(L[rank.label] .. (fin and (" · " .. fin) or ""), rank.color[1], rank.color[2], rank.color[3])
 		if def and def.title then
 			GameTooltip:AddLine(L[def.title], 0.75, 0.75, 0.8)
 		end
@@ -2109,15 +2368,31 @@ function A:FindTooltip(b)
 		album = false
 	end
 	GameTooltip:AddLine(Ago(look.t), DIM[1], DIM[2], DIM[3])
-	GameTooltip:AddLine(album and L["Click: see their album"] or L["Click: see their collection"], 0.3, 1, 0.3)
+	-- (1.15.2: a card, inspected; their album a right click away)
+	if look.card and look.kind ~= "g" then
+		GameTooltip:AddLine(L["Click: inspect it"], 0.3, 1, 0.3)
+		GameTooltip:AddLine(L["Right click: see their album"], 0.3, 1, 0.3)
+	else
+		GameTooltip:AddLine(album and L["Click: see their album"] or L["Click: see their collection"], 0.3, 1, 0.3)
+	end
 	GameTooltip:Show()
 end
 
--- A find clicked: the album of that card at its member's (a booster: its album), else their collection.
-function A:FindClick(b)
+-- A find clicked: (1.15.2) a card, inspected as its copy is (UI/Links.lua: K:View, as a card shown in the chat); a right
+-- click, or a booster, a case, an achievement: the album of that card at its member's (a booster: its album), else their
+-- collection.
+function A:FindClick(b, button)
 	local look = b.look
 	if not look then
 		return
+	end
+	local K = ns.Links
+	if button ~= "RightButton" and look.card and look.kind ~= "g" and K and K.View then
+		local rec = FindCopy(look)
+		local CP = ns.Copies
+		local pattern = look.finish == "holo" and rec and ((CP and CP.Pattern and CP.Pattern(rec)) or rec.pt) or nil
+		ns.Play(ns.SND.cardFlip)
+		return K:View(look.card, look.finish, Short(look.who), pattern, nil, rec and rec.tc or nil, rec)
 	end
 	ns.Play(ns.SND.cardFlip)
 	local s = (look.kind ~= "g" and look.card and look.card.series) or look.s
@@ -2548,16 +2823,64 @@ function A:PaintTradeSide(p, items, editing, mine, lacks)
 	for _, m in ipairs(lacks or {}) do
 		missing[m.item] = m.n
 	end
+	-- (1.15.2: the rubies of the side, in their box; the rest in the slots)
+	local all, rubies, short = items, 0, false
+	items = {}
+	for _, it in ipairs(all) do
+		if T.IsRubies and T.IsRubies(it) then
+			rubies = rubies + (it.n or 0)
+			short = short or missing[it] ~= nil
+		else
+			items[CuratorOctoFull.Length(items) + 1] = it
+		end
+	end
+	if p.ruby then
+		CuratorOctoFull.SetShown(p.ruby, editing)
+		local eb = p.ruby.parts[1]
+		if editing and not (eb and eb.HasFocus and eb:HasFocus()) then
+			p.ruby:Set(rubies > 0 and rubies or nil)
+		end
+		if eb then
+			eb:SetTextColor(short and 1 or 1, short and 0.3 or 1, short and 0.3 or 1)
+		end
+	end
+	CuratorOctoFull.SetShown(p.rubyText, not editing and rubies > 0)
+	if not editing and rubies > 0 then
+		local RB = ns.Rubies
+		p.rubyText:SetText((RB and RB.Text and RB.Text(rubies, 14) or ns.Num(rubies)) .. "  " .. Colour(L["Rubies"], RUBY_COLOUR))
+	end
 	for i, s in ipairs(p.slots) do
 		local it = items[i]
 		SLOTS[s], s.editing, s.mine = it, editing, mine
 		CuratorOctoFull.SetShown(s, it ~= nil)
 		if it then
+			local th = T.Bulk(it)
+			if s.crate and (not it.x or th or T.IsSouv(it)) then
+				s.crate:Hide()
+			end
+			if s.thing and not th then
+				s.thing:Hide()
+			end
 			if it.b then
 				s.card:Hide()
 				s.card.sig = nil
 				s.pack:Show()
 				s.pack:SetSeries(ns.SeriesByKey(it.b))
+			elseif th then
+				-- (1.15.2: a case closed, a display, a pallet)
+				s.card:Hide()
+				s.card.sig = nil
+				BulkPlace(s, th, 40)
+			elseif T.IsSouv(it) then
+				-- (1.15.4: a card of the souvenirs, the very one)
+				s.pack:Hide()
+				PlaceSouv(s.card, T.SouvShown(it, mine))
+			elseif it.x then
+				-- (1.15.0: a card of a case, the very one)
+				s.card:Hide()
+				s.card.sig = nil
+				s.pack:Hide()
+				PlaceCase(s, T.CaseShown(it, mine), SLOT_K)
 			else
 				s.pack:Hide()
 				local card = ns.Cards[it.k]
@@ -2569,6 +2892,11 @@ function A:PaintTradeSide(p, items, editing, mine, lacks)
 			CuratorOctoFull.SetShown(s.warn, missing[it] ~= nil)
 			if s.grade then
 				local g = it.k and self:TradeBestGrade(it, mine) or nil
+				-- (1.15.0: a card of a case appraised, its grade; 1.15.4: never one of the souvenirs)
+				if it.x and not th and not T.IsSouv(it) then
+					local w = T.CaseShown(it, mine)
+					g = (w and w.ap) and (tonumber(w.g) or nil) or nil
+				end
 				if g then
 					s.grade:SetGrade(g)
 				else
@@ -2577,15 +2905,21 @@ function A:PaintTradeSide(p, items, editing, mine, lacks)
 			end
 		else
 			s.card.sig = nil
+			if s.crate then
+				s.crate:Hide()
+			end
+			if s.thing then
+				s.thing:Hide()
+			end
 			if s.grade then
 				s.grade:Hide()
 			end
 		end
 	end
-	CuratorOctoFull.SetShown(p.add, editing and CuratorOctoFull.Length(items) < T.MAX_ITEMS)
-	local v = T:Value(items)
-	p.value:SetText(CuratorOctoFull.Length(items) > 0 and string.format(L["Value: %s"], ns.Num(math.floor(v + 0.5))) or "")
-	if CuratorOctoFull.Length(items) == 0 then
+	CuratorOctoFull.SetShown(p.add, editing and CuratorOctoFull.Length(all) < T.MAX_ITEMS)
+	local v = T:Value(all)
+	p.value:SetText(CuratorOctoFull.Length(all) > 0 and string.format(L["Value: %s"], ns.Num(math.floor(v + 0.5))) or "")
+	if CuratorOctoFull.Length(all) == 0 then
 		p.empty:SetText(editing and (mine and L["Nothing yet: add cards or boosters you give."] or L["Nothing yet: add what you ask for."])
 			or L["Nothing"])
 	else
@@ -2679,10 +3013,29 @@ end
 local function LacksText(lacks)
 	local parts = {}
 	for _, m in ipairs(lacks) do
-		local it = { k = m.item.k, f = m.item.f, b = m.item.b, n = m.n }
+		local it = { k = m.item.k, f = m.item.f, b = m.item.b, x = m.item.x, n = m.n }
 		parts[CuratorOctoFull.Length(parts) + 1] = ItemText(it, true)
 	end
 	return table.concat(parts, ", ")
+end
+
+-- (1.15.2) The rubies of a side of the trade being written (0: none), its line of them.
+function A:SetTradeRubies(side, n)
+	local d = self.ed and self.ed.draft
+	local list = d and d[side]
+	if type(list) ~= "table" then
+		return
+	end
+	n = math.max(0, math.min(T.MAX_RUBIES or 1e9, math.floor(tonumber(n) or 0)))
+	for i = CuratorOctoFull.Length(list), 1, -1 do
+		if T.IsRubies(list[i]) then
+			CuratorOctoFull.Remove(list, i)
+		end
+	end
+	if n > 0 then
+		list[CuratorOctoFull.Length(list) + 1] = { x = "r", n = n }
+	end
+	self:RefreshTradeEditor()
 end
 
 function A:RefreshTradeEditor()
@@ -2760,7 +3113,8 @@ function A:RefreshTradeEditor()
 	-- (1.5.0) the cards received wait the days of the quarantine
 	local cards = false
 	for _, it in ipairs(t.take or {}) do
-		if it.k then
+		-- (1.15.0: a card of a case too; 1.15.2: not a case closed, a display, a pallet)
+		if it.k or (it.x and not T.Bulk(it)) then
 			cards = true
 		end
 	end
@@ -2892,6 +3246,66 @@ function A:TradeAlt(action)
 	end
 end
 
+-- (1.15.0) A card of a case in a trade, its lines in a tooltip: its name in the colour of its rank, what it is, its
+-- collection, its finish, its certificate of the mages, its grade once appraised (never its condition in words).
+function A:CaseLineTooltip(w, n)
+	local CD, CS = ns.CaseDetail, ns.Cases
+	local desc = w and CD and CD.DescOf(w)
+	if not desc then
+		GameTooltip:AddLine(L["Cards of the cases"], 1, 0.86, 0.5)
+		return
+	end
+	local col = CaseColour(w)
+	GameTooltip:AddLine(CD.Name(desc) .. ((n or 1) > 1 and ("  ×" .. n) or ""), col[1], col[2], col[3])
+	local line = CD.Line(desc, w)
+	if line and line ~= "" then
+		GameTooltip:AddLine(line, 0.85, 0.85, 0.85, true)
+	end
+	GameTooltip:AddLine(CD.Where(desc), 0.7, 0.7, 0.7)
+	local fin = CaseFinish(w, true)
+	if fin then
+		GameTooltip:AddLine(fin, 1, 1, 1)
+	end
+	local ml, certified = ns.Mages and ns.Mages.Line(w, true)
+	if ml then
+		GameTooltip:AddLine(ml, certified and 0.86 or 0.6, certified and 0.92 or 0.62, certified and 1 or 0.7)
+	end
+	if w.ap then
+		GameTooltip:AddLine(string.format(L["Grade: %s"], ns.Expertise.Label(tonumber(w.g) or 1)), 1, 1, 1)
+	end
+	if CS and CS.Held and CS.Held(w) == "locked" then
+		-- (came in a trade: its quarantine, Trade.lua)
+		GameTooltip:AddLine(string.format(L["Came in a trade: it waits %s more before it can go into a contract, the Exchange, the reseller or another trade."]
+			, ns.Duration(math.max(60, (tonumber(w.tq) or 0) - CuratorOctoFull.ServerTime()))), 1, 0.8, 0.45, true)
+	end
+end
+
+-- (1.15.4) A card of the souvenirs in a tooltip: its name in the colour of its grade, its grade, titanforged, its pattern,
+-- its live and its collection; one that came in a trade or from the Bourse, how long it waits.
+function A:SouvLineTooltip(w)
+	local SV = ns.Souvenirs
+	if not (SV and w) then
+		GameTooltip:AddLine(L["Souvenirs"], 1, 0.86, 0.5)
+		return
+	end
+	local col = SouvColour(w)
+	GameTooltip:AddLine(SouvName(w), col[1], col[2], col[3])
+	GameTooltip:AddLine(SV.GradeName(w.g) .. "  ·  " .. L["Titanforged"] .. "  ·  " .. string.format(L["Pattern No. %s"], w.pt or "?"), 0.85, 0.85, 0.85)
+	GameTooltip:AddLine(string.format(L["Souvenir of the live of %s"], SV.DateText(w.d)), 1, 0.84, 0.42)
+	GameTooltip:AddLine(string.format(L["Collection: %s"], SV.CollectionName(w.s)), 0.7, 0.7, 0.7)
+	-- (November 24, 3 h 27: its expertise, its certificate of the mages, UI/SouvenirAlbum.lua)
+	if A.SouvTipLines then
+		A.SouvTipLines(GameTooltip, w)
+	end
+	local why = SV.Held(w)
+	if why == "locked" then
+		GameTooltip:AddLine(string.format(L["Came in a trade: it waits %s more before it can go into a contract, the Exchange, the reseller or another trade."]
+			, ns.Duration(math.max(60, (tonumber(w.tq) or 0) - CuratorOctoFull.ServerTime()))), 1, 0.8, 0.45, true)
+	elseif why == "market" then
+		GameTooltip:AddLine(L["Bought at the Exchange not long ago: it waits for the end of its quarantine."], 1, 0.45, 0.4, true)
+	end
+end
+
 -- A place of a side: its tooltip; a click takes one out (with shift, all of them) while the trade is
 -- written.
 function A:TradeSlotTooltip(s)
@@ -2910,6 +3324,19 @@ function A:TradeSlotTooltip(s)
 				GameTooltip:AddLine(string.format(L["Boosters: %d"], ns.Packs(sr)), 0.8, 0.8, 0.8)
 			end
 		end
+	elseif T.Bulk(it) then
+		-- (1.15.2: a case closed, a display, a pallet)
+		local th = T.Bulk(it)
+		GameTooltip:AddLine(BulkName(th) .. ((it.n or 1) > 1 and ("  ×" .. it.n) or ""), BULK_COLOUR[1], BULK_COLOUR[2], BULK_COLOUR[3])
+		if s.mine then
+			GameTooltip:AddLine(BulkHave(th, T.BulkFree(th)), 0.8, 0.8, 0.8)
+		end
+	elseif T.IsSouv(it) then
+		-- (1.15.4: a card of the souvenirs, the very one)
+		self:SouvLineTooltip(T.SouvShown(it, s.mine))
+	elseif it.x then
+		-- (1.15.0: a card of a case, the very one)
+		self:CaseLineTooltip(T.CaseShown(it, s.mine), it.n)
 	else
 		local card = ns.Cards[it.k]
 		ns.Booster:CardTooltip(card, it.f, C:Entry(card))
@@ -2932,6 +3359,9 @@ function A:TradeSlotTooltip(s)
 	end
 	if s.editing then
 		GameTooltip:AddLine(L["Click: one less  ·  Shift-click: take it out"], GOLDEN[1], GOLDEN[2], GOLDEN[3])
+	elseif T.IsSouv(it) and ns.Links.InsertSouv then
+		-- (1.15.5: a card of the souvenirs, in the chat)
+		GameTooltip:AddLine(L["Shift-click: show it in the chat"], GOLDEN[1], GOLDEN[2], GOLDEN[3])
 	end
 	if it.k and s.mine and self:TradePickable() then
 		GameTooltip:AddLine(L["Right-click: choose the copies you give"], GOLDEN[1], GOLDEN[2], GOLDEN[3])
@@ -3152,6 +3582,22 @@ function A:TradeSlotClick(s, button)
 		return
 	end
 	if not (it and s.editing and e and e.draft) then
+		-- (1.15.5: a card of the souvenirs, the very card the line says, in the chat, UI/SouvenirAlbum.lua)
+		if it and T.IsSouv(it) and ns.Links:Modified() and ns.Links.InsertSouv then
+			local v = T.SouvThing(it)
+			if v then
+				ns.Links:InsertSouv(v)
+			end
+			return
+		end
+		-- (1.15.0: a card of a case, in the chat, UI/CaseShow.lua)
+		if it and it.x and not T.Bulk(it) and not T.IsSouv(it) and ns.Links:Modified() and ns.Links.InsertCase then
+			local w = T.CaseShown(it, s.mine)
+			if w then
+				ns.Links:InsertCase(w)
+			end
+			return
+		end
 		if it and it.k and ns.Links:Modified() then
 			-- (1 November: its certificate of the mages with its pattern, when certified)
 			local pt, rec
@@ -3190,6 +3636,8 @@ function A:BalanceTooltip(owner)
 	GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
 	GameTooltip:AddLine(L["The balance of the trade"], 1, 1, 1)
 	GameTooltip:AddLine(L["A guide only: every trade is free. A card counts as rare as a booster makes it: a common 1, an uncommon 3, a rare 10, an epic 60, a legendary 300, a mythic 1,500; a thunderforged copy 25 times more, a titanforged one 100 times more; a booster what it holds on average."], 0.85, 0.85, 0.85, true)
+	-- (1.15.0: the cards of the cases, Trade.lua: T.CASE_VALUE)
+	GameTooltip:AddLine(L["A card of a case by its rank: a rare 10, a restricted 60, a classified 300, a covert 1,500, a priceless 6,000; thunderforged twice as much, titanforged three times, frosted by Jaina half as much again."], 0.85, 0.85, 0.85, true)
 	GameTooltip:Show()
 end
 
@@ -3202,7 +3650,9 @@ function A:BuildTradePicker(ed)
 	pk:SetPoint("TOPLEFT", 0, PANEL_Y + 6)
 	CuratorOctoFull.SetSize(pk, W, PANEL_H + 112)
 	pk.w = W
-	pk:SetFrameLevel(ed:GetFrameLevel() + 10)
+	-- (1.15.0: over the cards of the sides under it, their highest parts included: those of a card of the boosters and of a
+	-- card of a case go 14 over the editor, what a place says over a card of a case 18)
+	pk:SetFrameLevel(ed:GetFrameLevel() + 30)
 	pk:EnableMouse(true)
 	pk.bg = Hud.Card(pk, 0.75, "BACKGROUND")
 	pk.shade = pk:CreateTexture(nil, "BACKGROUND", nil, -1)
@@ -3218,14 +3668,30 @@ function A:BuildTradePicker(ed)
 	pk.sub:SetWidth(W - 260)
 	CuratorOctoFull.SetWordWrap(pk.sub, false)
 	pk.sub:SetTextColor(0.75, 0.75, 0.8)
-	-- cards or boosters
+	-- cards or boosters (1.15.0: or the cards of the cases)
 	pk.kinds = {}
-	for i, kind in ipairs({ "cards", "packs" }) do
-		local i, kind = i, kind; local b = NewToggle(pk, 120, 24)
-		b:SetPoint("TOPRIGHT", -16 - (2 - i) * 128, -12)
+	-- (the last one wider: its words longer)
+	-- (1.15.2: the cases closed, the displays and the pallets, Trade.lua: T.Bulk)
+	-- (1.15.4: the souvenirs, their cards and their packages not opened: Souvenirs.lua)
+	-- (five of them: a little narrower, their words fitted to them; the title on their left fitted to its room, A:PaintPicker)
+	local kinds, widths, gap = { "cards", "packs", "cases", "things", "souvs" }, { 92, 96, 132, 124, 100 }, 6
+	local all = 16
+	for i, wd in ipairs(widths) do
+		all = all + wd + (i > 1 and gap or 0)
+	end
+	pk.titleRoom = W - all - 24
+	for i, kind in ipairs(kinds) do
+		local i, kind = i, kind; local b = NewToggle(pk, widths[i], 24)
+		local right = 16
+		for j = i + 1, CuratorOctoFull.Length(kinds) do
+			right = right + widths[j] + gap
+		end
+		b:SetPoint("TOPRIGHT", -right, -12)
 		b.kind = kind
-		Hud.SetIcon(b.icon, kind == "cards" and { "Back", { 0.07, 0.65, 0.21, 0.79 } } or { "PackZoneChoice" })
-		b:SetLabel(kind == "cards" and L["Cards"] or L["Boosters"])
+		Hud.SetIcon(b.icon, (kind == "cards" and { "Back", { 0.07, 0.65, 0.21, 0.79 } }) or (kind == "packs" and { "PackZoneChoice" })
+			or (kind == "things" and { "PalletIcon" }) or (kind == "souvs" and { "SouvMedal" }) or { "CaseIcon" })
+		b:SetLabel((kind == "cards" and L["Cards"]) or (kind == "packs" and L["Boosters"]) or (kind == "things" and (L["Cases"] .. " · " .. L["Displays"]))
+			or (kind == "souvs" and L["Souvenirs"]) or L["Cards of the cases"])
 		CuratorOctoFull.SetScript(b, "OnClick", function()
 			A:SetGiftPickKind(kind)
 		end)
@@ -3237,6 +3703,17 @@ function A:BuildTradePicker(ed)
 	pk.album:SetupMenu(function(_, root)
 		A:PickAlbumMenu(root)
 	end)
+	-- (1.15.1, the ticket of Domekologe) made again once it closes, when the chooser was refreshed while it was open
+	-- (A:RefreshTradePicker)
+	local DM = rawget(_G, "DropdownButtonMixin")
+	if pk.album.RegisterCallback and DM and DM.Event and DM.Event.OnMenuClose then
+		pk.album:RegisterCallback(DM.Event.OnMenuClose, function()
+			if pk.album.stale then
+				pk.album.stale = nil
+				pk.album:GenerateMenu()
+			end
+		end, pk.album)
+	end
 	pk.only = S.Check(pk, "")
 	pk.only:SetPoint("LEFT", pk.album, "RIGHT", 14, 0)
 	CuratorOctoFull.SetScript(pk.only, "OnClick", function(self)
@@ -3391,6 +3868,161 @@ function A:PickEntries()
 		end
 		return 0
 	end
+	-- (1.15.0, his word of November 12, 23 h 41: « les cartes des caisses échangeable oui ») the cards of the cases: mine
+	-- only, each copy as it is (its pack goes with it, Trade.lua); theirs, they add them themselves, in their answer
+	if p.kind == "cases" then
+		local CS, CD = ns.Cases, ns.CaseDetail
+		if p.side ~= "give" or not (CS and CD) then
+			return out
+		end
+		-- (those in the trade already)
+		local used = {}
+		for _, it in ipairs(d.give) do
+			if it.x then
+				for _, w in ipairs(T.CaseFree(it, it.n or 1)) do
+					used[w.i] = true
+				end
+			end
+		end
+		-- (the copies of each card; only those to spare: its finest copy kept, the oldest among the finest, as the
+		-- inventory says it, UI/CaseInventory.lua: IU:AddCases)
+		local groups, order = {}, {}
+		for _, w in ipairs(CS:Won()) do
+			local desc = CD.DescOf(w)
+			if desc then
+				local g = groups[desc.key]
+				if not g then
+					g = {}
+					groups[desc.key] = g
+					order[CuratorOctoFull.Length(order) + 1] = g
+				end
+				g[CuratorOctoFull.Length(g) + 1] = w
+			end
+		end
+		for _, g in ipairs(order) do
+			local keep
+			if p.only then
+				for _, w in ipairs(g) do
+					local sw, sk = CS.Score(w), keep and CS.Score(keep)
+					if not keep or sw > sk or (sw == sk and (w.i or 0) < (keep.i or 0)) then
+						keep = w
+					end
+				end
+			end
+			for _, w in ipairs(g) do
+				if w ~= keep and not used[w.i] and not CS.Held(w) then
+					out[CuratorOctoFull.Length(out) + 1] = { case = w, n = 1 }
+				end
+			end
+		end
+		-- (the finest ranks first, then as the cases give them)
+		table.sort(out, function(a, b)
+			local ra, rb = tonumber(a.case.r) or 0, tonumber(b.case.r) or 0
+			if a.case.w then
+				ra = 99
+			end
+			if b.case.w then
+				rb = 99
+			end
+			if ra ~= rb then
+				return ra > rb
+			end
+			local sa, sb = CS.Score(a.case), CS.Score(b.case)
+			if sa ~= sb then
+				return sa > sb
+			end
+			return (a.case.i or 0) < (b.case.i or 0)
+		end)
+		return out
+	end
+	-- (1.15.4, his words of November 24, 1 h 27) the souvenirs: mine only, each card as it is (its pack goes with it,
+	-- Trade.lua), the packages not opened of each live; theirs, they add them themselves, in their answer
+	if p.kind == "souvs" then
+		local SV, MK = ns.Souvenirs, ns.Market
+		if p.side ~= "give" or not (SV and MK and MK.Pack) then
+			return out
+		end
+		local used = {}
+		for _, it in ipairs(d.give) do
+			if T.IsSouv(it) then
+				for _, w in ipairs(T.SouvFree(it, it.n or 1)) do
+					used[w.i] = true
+				end
+			end
+		end
+		local seen = {}
+		for _, pk in ipairs(SV:Packs()) do
+			local th = MK:SouvPackItem(pk)
+			local pack = th and MK.Pack(th)
+			if pack and not seen[pack] then
+				seen[pack] = true
+				local n = MK:FreeSouvPacks(th) - inDraft(d.give, { x = pack })
+				if n > 0 then
+					out[CuratorOctoFull.Length(out) + 1] = { thing = pack, bulk = th, n = n }
+				end
+			end
+		end
+		local cards = {}
+		for _, w in ipairs(SV:Won()) do
+			if not used[w.i] and not SV.Held(w) and T.SouvPack(w) then
+				cards[CuratorOctoFull.Length(cards) + 1] = { souv = w, n = 1 }
+			end
+		end
+		-- (the rarest grades first, then the latest lives)
+		table.sort(cards, function(a, b)
+			if a.souv.g ~= b.souv.g then
+				return a.souv.g > b.souv.g
+			end
+			if (a.souv.d or 0) ~= (b.souv.d or 0) then
+				return (a.souv.d or 0) > (b.souv.d or 0)
+			end
+			return (a.souv.i or 0) < (b.souv.i or 0)
+		end)
+		for _, x in ipairs(cards) do
+			out[CuratorOctoFull.Length(out) + 1] = x
+		end
+		return out
+	end
+	-- (1.15.2: the cases closed, the pallets, the displays (in their case or not): mine free to go, or theirs to ask for)
+	if p.kind == "things" then
+		local MK, CS, PL, D = ns.Market, ns.Cases, ns.Pallets, ns.Displays
+		if not (MK and MK.Pack) then
+			return out
+		end
+		local function add(pack, n)
+			local th = T.Bulk({ x = pack })
+			if th then
+				out[CuratorOctoFull.Length(out) + 1] = { thing = pack, bulk = th, n = n }
+			end
+		end
+		local mine = p.side == "give"
+		for _, ed in ipairs(CS and CS:Editions() or {}) do
+			local pack = MK.Pack({ k = "x", edition = ed })
+			local n = mine and (MK:FreeCases(ed) - inDraft(d.give, { x = pack })) or nil
+			if not mine or n > 0 then
+				add(pack, n)
+			end
+		end
+		for _, ed in ipairs(PL and PL.ORDER or {}) do
+			local pack = MK.Pack({ k = "p", edition = ed })
+			local n = mine and (MK:FreePallets(ed) - inDraft(d.give, { x = pack })) or nil
+			if not mine or n > 0 then
+				add(pack, n)
+			end
+		end
+		for _, s in ipairs(self:Order()) do
+			if D and D.Eligible(s) then
+				for _, cased in ipairs(mine and { false, true } or { false }) do
+					local pack = MK.Pack({ k = "d", series = s.key, cased = cased })
+					local n = mine and (MK:FreeDisplays(s, cased) - inDraft(d.give, { x = pack })) or nil
+					if not mine or n > 0 then
+						add(pack, n)
+					end
+				end
+			end
+		end
+		return out
+	end
 	if p.kind == "packs" then
 		for _, s in ipairs(self:Order()) do
 			if not p.series or p.series == s then
@@ -3472,12 +4104,29 @@ function A:RefreshTradePicker()
 	pk:Show()
 	local mine = p.side == "give"
 	local who = Short(d.with)
-	pk.title:SetText(mine and L["What you give"] or string.format(L["What you ask %s for"], who))
+	-- (1.15.4: fitted to the room the five kinds leave it)
+	S.Fit(pk.title, mine and L["What you give"] or string.format(L["What you ask %s for"], who), pk.titleRoom or 200, 16, 10)
 	for _, b in ipairs(pk.kinds) do
 		b:SetSelected(b.kind == p.kind)
 	end
-	pk.album:GenerateMenu()
-	CuratorOctoFull.SetShown(pk.only, p.kind == "cards")
+	-- (1.15.1, the ticket of Domekologe) never made again while it is open: the menu of the game, its list scrolled, made
+	-- again in place, laid its lines over each other until it was scrolled (their album asked for, the chooser refreshed
+	-- a few seconds later, A:AskTheirAlbum); made again once it closes
+	if pk.album.IsMenuOpen and pk.album:IsMenuOpen() then
+		pk.album.stale = true
+	else
+		pk.album.stale = nil
+		pk.album:GenerateMenu()
+	end
+	-- (1.15.0: the cards of the cases, no album; mine only, those to spare or all)
+	CuratorOctoFull.SetShown(pk.album, p.kind ~= "cases" and p.kind ~= "things" and p.kind ~= "souvs")
+	CuratorOctoFull.SetShown(pk.only, p.kind == "cards" or (p.kind == "cases" and mine))
+	pk.only:ClearAllPoints()
+	if p.kind == "cases" then
+		pk.only:SetPoint("TOPLEFT", 16, -60)
+	else
+		pk.only:SetPoint("LEFT", pk.album, "RIGHT", 14, 0)
+	end
 	pk.only.Text:SetText(mine and L["Duplicates only"] or L["Only those you are missing"])
 	pk.only:SetChecked(p.only and true or false)
 	local list, waiting = self:PickEntries()
@@ -3489,8 +4138,59 @@ function A:RefreshTradePicker()
 		local x = list[(p.page - 1) * cells + i]
 		b.entry = x
 		CuratorOctoFull.SetShown(b, x ~= nil)
+		if b.crate and not (x and x.case) then
+			b.crate:Hide()
+		end
+		if not (x and x.souv) and b.card.sig and string.sub(tostring(b.card.sig), 1, 5) == "souv:" then
+			b.card.sig = nil
+		end
+		if b.thing and not (x and x.thing) then
+			b.thing:Hide()
+		end
+		-- (one line for the others, as before)
+		if not (x and x.thing) then
+			CuratorOctoFull.SetWordWrap(b.name, false)
+		end
 		if x then
-			if x.series then
+			if x.thing then
+				-- (1.15.2: a case closed, a display, a pallet)
+				b.card:Hide()
+				b.card.sig = nil
+				BulkPlace(b, x.bulk, 44)
+				-- (its whole name, on up to three lines: « Caisse Collection Paladin N°1 », « Display : Forêt d'Elwynn · Dans
+				-- son boîtier »)
+				CuratorOctoFull.SetWordWrap(b.name, true)
+				if b.name.SetMaxLines then
+					CuratorOctoFull.SetMaxLines(b.name, 3)
+				end
+				b.name:SetText(BulkName(x.bulk))
+				b.name:SetTextColor(BULK_COLOUR[1], BULK_COLOUR[2], BULK_COLOUR[3])
+				b.count:SetText(x.n and ("x" .. x.n) or "")
+				b.fin:SetText("")
+				b.mark:Hide()
+			elseif x.souv then
+				-- (1.15.4: a card of the souvenirs, the very one)
+				b.pack:Hide()
+				PlaceSouv(b.card, x.souv)
+				local col = SouvColour(x.souv)
+				b.name:SetText(SouvName(x.souv))
+				b.name:SetTextColor(col[1], col[2], col[3])
+				b.fin:SetText(ns.Souvenirs.GradeName(x.souv.g))
+				b.count:SetText("")
+				b.mark:Hide()
+			elseif x.case then
+				-- (1.15.0: a card of a case, the very copy)
+				b.card:Hide()
+				b.card.sig = nil
+				b.pack:Hide()
+				PlaceCase(b, x.case, PICK_K)
+				local col = CaseColour(x.case)
+				b.name:SetText(CaseName(x.case))
+				b.name:SetTextColor(col[1], col[2], col[3])
+				b.fin:SetText(CaseFinish(x.case) or "")
+				b.count:SetText("")
+				b.mark:Hide()
+			elseif x.series then
 				b.card:Hide()
 				b.card.sig = nil
 				b.pack:Show()
@@ -3520,12 +4220,24 @@ function A:RefreshTradePicker()
 	if waiting then
 		local late = p.asked and GetTime() - p.asked > 5
 		pk.empty:SetText(late and string.format(L["%s did not answer (offline?)"], who) or string.format(L["Waiting for %s..."], who))
+	elseif p.kind == "cases" and not mine then
+		-- (1.15.0: theirs, they add them themselves)
+		pk.empty:SetText(string.format(L["%s adds their case cards to the trade themselves: in their answer, with Change."], who))
+	elseif p.kind == "souvs" and not mine then
+		-- (1.15.4: theirs, they add them themselves)
+		pk.empty:SetText(string.format(L["%s adds their souvenirs to the trade themselves: in their answer, with Change."], who))
+	elseif p.kind == "souvs" and CuratorOctoFull.Length(list) == 0 then
+		pk.empty:SetText(L["No souvenir to give."])
 	elseif CuratorOctoFull.Length(list) == 0 then
-		pk.empty:SetText(p.kind == "packs" and L["No booster to give."] or (mine and L["No card to spare here."] or L["Nothing to ask for here."]))
+		pk.empty:SetText((p.kind == "packs" and L["No booster to give."]) or (p.kind == "things" and L["No case, display or pallet to give."])
+			or (p.kind == "cases" and (p.only and L["No card to spare here."] or L["No case card to give."]))
+			or (mine and L["No card to spare here."] or L["Nothing to ask for here."]))
 	else
 		pk.empty:SetText("")
 	end
-	pk.sub:SetText(p.kind == "packs" and not mine and string.format(L["%s will say whether they have them."], who)
+	pk.sub:SetText(((p.kind == "packs" or p.kind == "things") and not mine and string.format(L["%s will say whether they have them."], who))
+		or (p.kind == "cases" and (mine and L["Click: give it"] or ""))
+		or (p.kind == "souvs" and (mine and L["Click: give it"] or ""))
 		or (mine and L["Click: one more  ·  Shift-click: all of them"] or L["Click: ask for one"]))
 	pk.pager:Set(p.page, pages, string.format(L["Page %d / %d"], p.page, pages))
 	local items = mine and d.give or d.take
@@ -3539,7 +4251,38 @@ function A:PickTooltip(b)
 	end
 	local p = self.ed and self.ed.pick
 	GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
-	if x.series then
+	if x.thing then
+		-- (1.15.2: a case closed, a display, a pallet)
+		GameTooltip:AddLine(BulkName(x.bulk), BULK_COLOUR[1], BULK_COLOUR[2], BULK_COLOUR[3])
+		if x.n then
+			GameTooltip:AddLine(BulkHave(x.bulk, x.n), 1, 1, 1)
+		end
+		GameTooltip:AddLine(string.format(L["Value: %s"], ns.Num(math.floor(T:ItemValue({ x = x.thing, n = 1 }) + 0.5))), 0.7, 0.7, 0.74)
+		GameTooltip:AddLine((p and p.side == "give") and L["Click: one more  ·  Shift-click: all of them"] or L["Click: ask for one"],
+			GOLDEN[1], GOLDEN[2], GOLDEN[3])
+		GameTooltip:Show()
+		return
+	end
+	if x.souv then
+		-- (1.15.4: a card of the souvenirs, the very one)
+		self:SouvLineTooltip(x.souv)
+		local pack = T.SouvPackOf(x.souv.i)
+		if pack then
+			GameTooltip:AddLine(string.format(L["Value: %s"], ns.Num(math.floor(T:ItemValue({ x = pack, n = 1 }) + 0.5))), 0.7, 0.7, 0.74)
+		end
+		GameTooltip:AddLine(L["Click: give it"], GOLDEN[1], GOLDEN[2], GOLDEN[3])
+		GameTooltip:Show()
+		return
+	end
+	if x.case then
+		-- (1.15.0: a card of a case, the very copy)
+		self:CaseLineTooltip(x.case, 1)
+		local pack = T.CasePackOf(x.case.i)
+		if pack then
+			GameTooltip:AddLine(string.format(L["Value: %s"], ns.Num(math.floor(T:ItemValue({ x = pack, n = 1 }) + 0.5))), 0.7, 0.7, 0.74)
+		end
+		GameTooltip:AddLine(L["Click: give it"], GOLDEN[1], GOLDEN[2], GOLDEN[3])
+	elseif x.series then
 		GameTooltip:AddLine(C:SeriesName(x.series), 1, 0.86, 0.5)
 		GameTooltip:AddLine(A:SubLine(x.series), 0.7, 0.7, 0.7)
 		if x.n then
@@ -3579,7 +4322,60 @@ function A:PickClick(b, button)
 	end
 	local p = e.pick
 	local side = p.side == "give" and e.draft.give or e.draft.take
-	local it = x.series and { b = x.series.key } or { k = x.card.key, f = x.finish }
+	-- (1.15.4: a card of the souvenirs, the very one: its pack, its number; mine only)
+	if x.souv then
+		local pack = p.side == "give" and T.SouvPackOf(x.souv.i)
+		if not pack then
+			ns.Play(ns.SND.close)
+			self:Refresh()
+			return
+		end
+		for _, o in ipairs(side) do
+			if o.x == pack then
+				ns.Play(ns.SND.close)
+				return
+			end
+		end
+		if CuratorOctoFull.Length(side) >= T.MAX_ITEMS then
+			ns.Play(ns.SND.close)
+			return
+		end
+		side[CuratorOctoFull.Length(side) + 1] = { x = pack, n = 1, ids = { x.souv.i } }
+		ns.Play(ns.SND.ink)
+		self:Refresh()
+		return
+	end
+	-- (1.15.0: a card of a case, the very copy: its pack, its number; mine only)
+	if x.case then
+		local pack = p.side == "give" and T.CasePackOf(x.case.i)
+		if not pack then
+			ns.Play(ns.SND.close)
+			self:Refresh()
+			return
+		end
+		local found
+		for _, o in ipairs(side) do
+			if o.x == pack then
+				found = o
+				break
+			end
+		end
+		if found then
+			found.ids = type(found.ids) == "table" and found.ids or {}
+			found.ids[CuratorOctoFull.Length(found.ids) + 1] = x.case.i
+			found.n = math.min(T.MAX_COUNT, (found.n or 1) + 1)
+		else
+			if CuratorOctoFull.Length(side) >= T.MAX_ITEMS then
+				ns.Play(ns.SND.close)
+				return
+			end
+			side[CuratorOctoFull.Length(side) + 1] = { x = pack, n = 1, ids = { x.case.i } }
+		end
+		ns.Play(ns.SND.ink)
+		self:Refresh()
+		return
+	end
+	local it = (x.thing and { x = x.thing }) or (x.series and { b = x.series.key }) or { k = x.card.key, f = x.finish }
 	local n = 1
 	if IsShiftKeyDown() and x.n and p.side == "give" then
 		n = x.n

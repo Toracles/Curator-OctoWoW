@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 
 -- (1.14.0, his idea) The words of the patterns of the titanforged copies (Patterns.lua, UI/Card.lua, UI/Links.lua) and of their
@@ -21,7 +22,7 @@ Add("frFR", {
 	["Cards of the albums"] = "Cartes des albums",
 	["Wear"] = "Usure",
 	["Wear: 10 to 1, then two by chance"] = "Usure : de 10 à 1, puis deux au hasard",
-	["Too many appraised, restored, corrupted or titanforged copies for one trade: choose fewer of them."] = "Trop d'exemplaires expertisés, restaurés, corrompus ou titanforged pour un seul échange : choisis-en moins.",
+	["Too many appraised, restored, corrupted or titanforged copies for one trade: choose fewer of them."] = "Trop d'exemplaires expertisés, restaurés, corrompus ou forgés par les Titans pour un seul échange : choisis-en moins.",
 	["With it: a copy, pattern %d"] = "Avec : un exemplaire, pattern %d",
 	["Patterns %s"] = "Patterns %s",
 	["Pattern %d"] = "Pattern %d",

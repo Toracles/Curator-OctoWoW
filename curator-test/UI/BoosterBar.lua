@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 local L = setmetatable({}, { __index = function(_, k) return ns.L[k] end })
 local MEDIA = ns.MEDIA
@@ -11,7 +12,8 @@ local Hud = ns.Hud
 -- fills it. A click opens the boosters; Shift-drag moves it (kept); /curator bar hides it or shows it
 -- again, /curator bar reset puts it back over the experience bar. (1.4.1) In a dungeon or a raid it is
 -- their own bar: steel blue in a frame of dark iron, the medallion of their sealed boosters behind its
--- booster, their points and their limit of the day; the bar of the world waits outside.
+-- booster, their points and their limit of the week (1.15.1: each kind of place its own); the bar of the world waits
+-- outside.
 local BB = {}
 ns.BoosterBar = BB
 
@@ -224,9 +226,11 @@ function BB:Build()
 	CuratorOctoFull.SetSize(b.ring, ICON * 1.32, ICON * 1.32)
 	-- (1.14.0) the talents to use of the tree, on the right end (Talents.lua, TL:BarActives): ready (it breathes),
 	-- running (green, the time left), armed or waiting (Double or Nothing on the next booster, the card under the
-	-- counter of the Black Market: it pulses), recharging (grey, the time left); a click uses it
+	-- counter of the Black Market: it pulses), recharging (grey, the time left); a click uses it. (1.15.1: the three trees
+	-- at once, up to seven of them: Talents.lua, TL.BAR_ACTIVES)
 	b.acts = {}
-	for i = 1, 2 do
+	local TLs = ns.Talents
+	for i = 1, (TLs and TLs.BAR_ACTIVES and CuratorOctoFull.Length(TLs.BAR_ACTIVES)) or 2 do
 		local i = i; local it = CreateFrame("Button", nil, b)
 		CuratorOctoFull.SetSize(it, 28, 28)
 		it:SetPoint("CENTER", b, "RIGHT", 20 + (i - 1) * 40, 1)
@@ -481,17 +485,25 @@ function BB:Paint()
 	local pct = math.floor(100 * pts / ns.PACK_POINTS)
 	b.bar:SetProgress(pts / ns.PACK_POINTS)
 	local s, inst = R:Target()
+	-- (1.15.0, his word of November 12: a dungeon of WoW Forever this version has no album of, its boosters sealed:
+	-- Rewards.lua, R:NewInstance)
+	local nd = not inst and R.NewInstance and R:NewInstance() or nil
+	local place = inst or nd
 	local note, off
 	if inst and R:TooLow(inst) then
 		note, off = L["too low for your level"], true
-	elseif inst and R:DailyLeft() <= 0 then
-		note, off = L["limit of the day reached"], true
+	elseif place and R:WeekLeft(place.raid and "raid" or "dungeon") <= 0 then
+		-- (1.15.1: the limit of the week of that kind of place, Rewards.lua: R:WeekLeft)
+		note, off = L["limit of the week reached"], true
+	elseif nd then
+		note = string.format(L["%s: sealed boosters"], nd.name)
 	elseif s then
 		note = C:SeriesName(s)
 	else
 		note, off = L["no album here"], true
 	end
-	local head = (inst and (inst.raid and L["Next raid booster: %d%%"] or L["Next dungeon booster: %d%%"])) or L["Next booster: %d%%"]
+	-- (1.15.0: « Next reward » at the highest level, R:NextWords)
+	local head = (place and (place.raid and L["Next raid booster: %d%%"] or L["Next dungeon booster: %d%%"])) or R:NextWords("world")
 	-- (1.14.0: a reroll, its own bar and its chest: Reroll.lua)
 	local RR = ns.Reroll
 	if RR and RR:IsReroll() then
@@ -499,9 +511,12 @@ function BB:Paint()
 	end
 	b.bar:SetText(string.format(head, pct) .. "  ·  " .. note)
 	b.bar.text:SetTextColor(1, off and 0.82 or 0.95, off and 0.7 or 0.85)
-	local c = off and GREY or (inst and STEEL or TINT)
+	local c = off and GREY or (place and STEEL or TINT)
 	b.bar.bar:SetStatusBarColor(c[1], c[2], c[3])
-	if s and s.pack and not off then
+	if nd then
+		b.icon:SetTexture(Hud.PackIcon(nd.raid and "raid" or "dungeon"))
+		b.icon:SetTexCoord(0, 1, 0, 1)
+	elseif s and s.pack and not off then
 		b.icon:SetTexture(MEDIA .. s.pack .. "Bottom")
 		b.icon:SetTexCoord(PACK_CROP[1], PACK_CROP[2], PACK_CROP[3], PACK_CROP[4])
 	else
@@ -601,12 +616,12 @@ end
 -- What the click does, by talent.
 local CLICK = {
 	survey = "Click: start it now.",
-	expedition = "Click: start it now.",
-	mark = "Click: mark your target (a creature that has a card).",
+	rush = "Click: start it now.",
+	mark = "Click: mark your target (a creature that has a card, or an enemy player).",
 	double = "Click: bet your next booster (click again: take the bet back).",
+	sidebet = "Click: bet 1 000 rubies on your next booster of a zone (click again: take the bet back).",
 	wheel = "Click: spin the wheel.",
-	blackmarket = "Click: see what the reseller has under his counter.",
-	glance = "It works at the banker, before you appraise a copy.",
+	allin = "Click: go all in.",
 }
 
 function BB:ActiveTooltip(it)
@@ -624,7 +639,7 @@ function BB:ActiveTooltip(it)
 	if state == "running" then
 		GameTooltip:AddLine(string.format(L["Active: %s"], ns.Duration(left)), 0.55, 1, 0.5)
 	elseif state == "armed" then
-		GameTooltip:AddLine(L["Armed: your next booster is the bet."], 0.85, 0.66, 1, true)
+		GameTooltip:AddLine(id == "sidebet" and L["Armed: your next booster of a zone is the bet."] or L["Armed: your next booster is the bet."], 0.85, 0.66, 1, true)
 		GameTooltip:AddLine(L["Click: take the bet back."], GOLD[1], GOLD[2], GOLD[3])
 	elseif state == "waiting" then
 		local card, price = TL:BlackMarket()
@@ -637,19 +652,16 @@ function BB:ActiveTooltip(it)
 	elseif CLICK[id] then
 		GameTooltip:AddLine(L[CLICK[id]], GOLD[1], GOLD[2], GOLD[3], true)
 	end
-	-- (the Contract of the Day: its target, by the Price on its Head)
-	if id == "mark" and TL:Ready("dailyhead") then
-		local target = TL:DailyTarget()
-		if target then
-			GameTooltip:AddLine(" ")
-			GameTooltip:AddLine(string.format(L["Contract of the Day: %s (%s)."], ns.Collection:Name(target), ns.Collection:SeriesName(target.series)), 1, 0.45, 0.32, true)
-		end
+	-- (1.15.1, Legendary Head: the next mark is legendary)
+	if id == "mark" and TL:Ready("legendhead") then
+		GameTooltip:AddLine(" ")
+		GameTooltip:AddLine(string.format(L["%s: your next mark is legendary."], TL:Name("legendhead")), 1, 0.5, 0.2, true)
 	end
 	GameTooltip:Show()
 end
 
 -- What a bar tells (its tooltip, and the one of the gauges of the album): how full, where its booster
--- goes, the limit of the day, what fills it, how full the other one is. kind: "world" or "dungeon"
+-- goes, the limits of the week, what fills it, how full the other one is. kind: "world" or "dungeon"
 -- (1.4.1; nil: the bar of the place where the player is).
 function BB:AddLines(tip, kind)
 	local R = ns.Rewards
@@ -657,27 +669,36 @@ function BB:AddLines(tip, kind)
 	local dungeon = kind == "dungeon"
 	local pts = R:Bar(kind)
 	tip:AddLine(dungeon and L["Dungeon and raid bar"] or L["Booster bar"], GOLD[1], GOLD[2], GOLD[3])
-	tip:AddLine(string.format(L["Next booster: %d%%"], math.floor(100 * pts / ns.PACK_POINTS)) .. "  (" .. Dec(pts) .. " / " .. ns.PACK_POINTS .. ")", 1, 1, 1)
+	tip:AddLine(string.format(R:NextWords(kind), math.floor(100 * pts / ns.PACK_POINTS)) .. "  (" .. Dec(pts) .. " / " .. ns.PACK_POINTS .. ")", 1, 1, 1)
 	-- (1.14.0: a reroll, its own bar and its chest: Reroll.lua)
 	local RR = ns.Reroll
 	if RR and RR:IsReroll() then
 		local got = RR:Contents()
-		tip:AddLine(string.format(L["A reroll: a quarter of the points until level %d, on a bar of its own. Its boosters go into its chest, which opens at level %d."], RR.LEVEL, RR.LEVEL), 1, 0.62, 0.45, true)
+		tip:AddLine(string.format(L["A reroll: its points on a bar of its own until level %d. Its boosters go into its chest, which opens at level %d."], RR.LEVEL, RR.LEVEL), 1, 0.62, 0.45, true)
 		tip:AddLine(string.format(L["In its chest: %d boosters, %d cards."], got.boosters, got.cards) .. "  (/curator chest)", 0.8, 0.8, 0.8, true)
 	end
 	local s, inst = R:Target()
+	local nd = not inst and R.NewInstance and R:NewInstance() or nil
 	if dungeon then
 		if inst and R:TooLow(inst) then
 			tip:AddLine(string.format(L["%s: too low for your level, no boosters here."], C:SeriesName(inst)), 1, 0.5, 0.4, true)
 		elseif inst then
 			tip:AddLine(string.format(L["The next booster goes to: %s"], C:SeriesName(s)), 0.55, 0.85, 1, true)
+		elseif nd then
+			-- (1.15.0: a dungeon of WoW Forever this version has no album of: its boosters sealed)
+			tip:AddLine(string.format(L["%s: sealed boosters"], nd.name), 1, 0.5, 0.42, true)
+			tip:AddLine(L["A dungeon new to WoW Forever: its cards come with a later version of Curator. Keep its boosters: they open then."],
+				0.8, 0.8, 0.8, true)
 		else
 			tip:AddLine(L["It fills in the dungeons and the raids."], 0.55, 0.85, 1, true)
 		end
-		local left = R:DailyLeft()
-		tip:AddLine(string.format(L["Today: %d / %d boosters from the dungeons and raids"], R:DailyMax() - left, R:DailyMax()), left > 0 and 0.8 or 1, left > 0 and 0.8 or 0.5, left > 0 and 0.8 or 0.4, true)
+		-- (1.15.1, his words of November 19, 20 h 57: « 45 donjon par semaines, 5 raid par semaine »: each kind its own count)
+		BB:WeekLines(tip)
 	elseif inst then
 		tip:AddLine(L["It fills outside the dungeons and the raids."], 0.55, 0.85, 1, true)
+	elseif s and R:WorldRewards() then
+		-- (1.15.0, at the highest level: a reward to choose among four, Level.lua: LV:AddBarChoice)
+		tip:AddLine(string.format(L["A reward to choose among four: three drawn as for a level, and a booster of %s."], C:SeriesName(s)), 0.55, 0.85, 1, true)
 	elseif s then
 		tip:AddLine(string.format(L["The next booster goes to: %s"], C:SeriesName(s)), 0.55, 0.85, 1, true)
 	else
@@ -720,13 +741,23 @@ function BB:AddLines(tip, kind)
 		end
 	end
 	tip:AddLine(" ")
-	local cap = R:DailyMax()
-	tip:AddLine(dungeon and (cap == R.DAILY and L["Each time it is full: a booster of the album chosen for the place (its own by default), 5 a day at most."]
-		or string.format(L["Each time it is full: a booster of the album chosen for the place (its own by default), %d a day at most."], cap))
+	tip:AddLine(dungeon and string.format(L["Each time it is full: a booster of the album chosen for the place (its own by default), %d a week at most in the dungeons, %d in the raids."], R:WeekMax("dungeon"), R:WeekMax("raid"))
 		or L["Each time it is full: a booster of the album of the place where you are."], 0.8, 0.8, 0.8, true)
 	-- (the other bar keeps its points)
 	local other = math.floor(100 * R:Bar(dungeon and "world" or "dungeon") / ns.PACK_POINTS)
 	tip:AddLine(string.format((dungeon and L["The bar of the world keeps its points: %d%%"] or L["The dungeons and the raids fill a bar of their own: %d%%"]), other), 0.62, 0.62, 0.66, true)
+end
+
+-- (1.15.1) The boosters of the week of the dungeons and of the raids in a tooltip, each its own line (grey while some are
+-- left, red once all are given).
+function BB:WeekLines(tip)
+	local R = ns.Rewards
+	for _, kind in ipairs({ "dungeon", "raid" }) do
+		local max = R:WeekMax(kind)
+		local left = R:WeekLeft(kind)
+		local text = kind == "raid" and L["This week: %d / %d boosters from the raids"] or L["This week: %d / %d boosters from the dungeons"]
+		tip:AddLine(string.format(text, max - left, max), left > 0 and 0.8 or 1, left > 0 and 0.8 or 0.5, left > 0 and 0.8 or 0.4, true)
+	end
 end
 
 -- A gain rises from the end of the fill ("+10"), when it is for the bar shown.
@@ -823,7 +854,7 @@ ns.On("PACK_EARNED", function()
 	Refresh()
 	BB:Full()
 end)
-for _, e in ipairs({ "PLACE_CHANGED", "FARM_CHANGED", "DAILY_LIMIT", "CHANGED", "CHEST_CHANGED", "MAIN_CHANGED" }) do
+for _, e in ipairs({ "PLACE_CHANGED", "FARM_CHANGED", "DUNGEON_LIMIT", "CHANGED", "CHEST_CHANGED", "MAIN_CHANGED" }) do
 	ns.On(e, Refresh)
 end
 -- (1.6.0: the Instinct of the Tracker)

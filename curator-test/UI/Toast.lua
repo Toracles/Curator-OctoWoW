@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 local L = setmetatable({}, { __index = function(_, k) return ns.L[k] end })
 local MEDIA = ns.MEDIA
@@ -254,18 +255,209 @@ local function BuildTrophy(f)
 	return t
 end
 
+-------------------------------------------------------------------------------
+-- (1.15.3, a comment on CurseForge: a player missed the escort quest of Razorfen Kraul, an alert of Curator over the
+-- dialog of the game that asked him to take part; the tickets of players: the pop-ups in the middle of the fights, their
+-- size) What keeps the pop-ups of Curator waiting: a fight, in a dungeon and a raid too; the dialogs of the game (they
+-- show at the top of the screen, where the alerts do); the windows of the game that ask something of the player (a quest,
+-- a merchant, a trade...): an alert waits while it would lie over one of them, a screen over everything (a level, an
+-- album complete) while one of them is open at all. Their switch and their size (the options: db.popups, db.popupScale).
+-------------------------------------------------------------------------------
+local DIALOGS = { "StaticPopup1", "StaticPopup2", "StaticPopup3", "StaticPopup4" }
+local WINDOWS = { "QuestFrame", "GossipFrame", "MerchantFrame", "TradeFrame", "LootFrame", "MailFrame", "BankFrame",
+	"TaxiFrame", "ClassTrainerFrame", "ItemTextFrame", "TabardFrame", "PetitionFrame", "GuildRegistrarFrame", "ReadyCheckFrame",
+	"ImmersionFrame", "DUIQuestFrame" }
+T.DIALOGS, T.WINDOWS = DIALOGS, WINDOWS
+T.SCALE_MIN, T.SCALE_MAX, T.SCALE_STEP = 0.6, 1.5, 0.1
+
+local function Up(name)
+	local w = rawget(_G, name)
+	if type(w) ~= "table" or not w.IsShown then
+		return nil
+	end
+	local ok, shown = pcall(w.IsShown, w)
+	return (ok and shown) and w or nil
+end
+
+-- A frame on the screen, in the units of the screen (its scale applied); wide: as wide and as tall as the alerts can be.
+local function Box(f, wide)
+	local ok, l, b, w, h = pcall(f.GetRect, f)
+	if not (ok and l and b and w and h) then
+		return nil
+	end
+	local k = (f.GetEffectiveScale and CuratorOctoFull.GetEffectiveScale(f)) or 1
+	if wide then
+		local cx, top = l + w / 2, b + h
+		w, h = math.max(w, TROPHY_W), math.max(h, TROPHY_H)
+		l, b = cx - w / 2, top - h
+	end
+	return l * k, b * k, (l + w) * k, (b + h) * k
+end
+
+local function Overlap(a, b)
+	local al, ab, ar, at = Box(a, true)
+	local bl, bb, br, bt = Box(b)
+	if not (al and bl) then
+		return false
+	end
+	return al < br and bl < ar and ab < bt and bb < at
+end
+
+-- Whether the pop-ups wait now (full: a screen over everything; else an alert, where it shows).
+function T:Blocked(full)
+	if (UnitAffectingCombat and UnitAffectingCombat("player")) or (InCombatLockdown and InCombatLockdown()) then
+		return true
+	end
+	for _, n in ipairs(DIALOGS) do
+		if Up(n) then
+			return true
+		end
+	end
+	for _, n in ipairs(WINDOWS) do
+		local w = Up(n)
+		if w and (full or (self.frame and Overlap(self.frame, w))) then
+			return true
+		end
+	end
+	return false
+end
+
+-- The pop-ups on (the options), and their size.
+function T:On()
+	return not (ns.db and ns.db.popups == false)
+end
+
+function T:Scale()
+	local k = tonumber(ns.db and ns.db.popupScale) or 1
+	return math.max(self.SCALE_MIN, math.min(self.SCALE_MAX, k))
+end
+
+function T:SetScale(k)
+	if not ns.db then
+		return
+	end
+	k = math.max(self.SCALE_MIN, math.min(self.SCALE_MAX, math.floor((tonumber(k) or 1) * 10 + 0.5) / 10))
+	ns.db.popupScale = math.abs(k - 1) > 0.001 and k or nil
+	self:Place()
+end
+
+-- Where the alerts show (1.14.3, the players' word: where the player moved them, UI/Live.lua: V:Mover), at their size.
+function T:Place()
+	local f = self.frame
+	if not f then
+		return
+	end
+	local x, y = 0, -110
+	if ns.Live and ns.Live.AlertsAt then
+		x, y = ns.Live:AlertsAt()
+	end
+	local k = self:Scale()
+	f:SetScale(k)
+	f:ClearAllPoints()
+	f:SetPoint("TOP", UIParent, "TOP", x / k, y / k)
+end
+
+-- While pop-ups wait or show: the one shown held back when a fight, a dialog or a window comes, the next one once they
+-- are gone; a level and an album complete that waited, played.
+function T:Watch()
+	local w = self.watcher
+	if not w then
+		w = CreateFrame("Frame")
+		w.t = 0
+		CuratorOctoFull.SetScript(w, "OnUpdate", function(me, elapsed)
+			me.t = me.t + elapsed
+			if me.t < 0.25 then
+				return
+			end
+			me.t = 0
+			if T.current and T.state and T:Blocked() then
+				T:Hold()
+			elseif not T.current and CuratorOctoFull.Length(T.queue) > 0 and not T:Waits() then
+				T:Next()
+			end
+			T:PlayLevelLater()
+			if not T.current and CuratorOctoFull.Length(T.queue) == 0 and not T.levelLater then
+				me:Hide()
+			end
+		end)
+		self.watcher = w
+	end
+	w:Show()
+end
+
+-- (1.15.3) The pop-ups turned off in the options: the one shown and those waiting go (the reminders to save stay, they
+-- have their own switch).
+function T:Clear()
+	local keep = {}
+	for _, it in ipairs(self.queue) do
+		if it.save then
+			keep[CuratorOctoFull.Length(keep) + 1] = it
+		end
+	end
+	self.queue = keep
+	if self.current and not self.current.save and self.frame then
+		ns.CancelOwner(self)
+		self.current, self.state, self.paused = nil, nil, false
+		self.frame:Hide()
+	end
+	self.levelLater = nil
+	self:Resume()
+end
+
+-- (1.15.3) An alert to see their size, from the options (one at a time).
+local PREVIEW = {}
+function T:Preview()
+	if self.previewing or not self:On() then
+		return
+	end
+	self.previewing = true
+	self:Push({
+		title = L["Size of the pop-ups"],
+		name = "Curator",
+		color = { 1, 0.82, 0.2 },
+		line = string.format(("%d%%"), math.floor(self:Scale() * 100 + 0.5)),
+		pack = ns.SeriesByKey and ns.SeriesByKey("elwynn") and ns.SeriesByKey("elwynn").pack or nil,
+		hold = 1.5,
+	})
+	-- (its own owner: the delays of the alerts are cancelled with each new one)
+	ns.Delay(4, function()
+		T.previewing = nil
+	end, PREVIEW)
+end
+
+-- (1.15.3) A level of collector gained during a fight, or while a window of the game asked something: its screen once
+-- they are over.
+function T:LevelLater(before, level)
+	local w = self.levelLater
+	self.levelLater = { from = w and math.min(w.from, before) or before, to = w and math.max(w.to, level) or level }
+	self:Watch()
+end
+
+function T:PlayLevelLater()
+	local w = self.levelLater
+	if not w or self:Blocked(true) or (ns.Complete and ns.Complete:Showing()) or (ns.LevelUp and ns.LevelUp:Showing()) then
+		return
+	end
+	local B = ns.Booster
+	if B and B.Showing and B:Showing() then
+		return
+	end
+	self.levelLater = nil
+	if ns.LevelUp then
+		ns.LevelUp:Play(w.from, w.to)
+	else
+		self:LevelUp(w.to)
+	end
+end
+
 function T:Build()
 	if self.frame then
 		return
 	end
 	local f = CreateFrame("Button", "CuratorToast", UIParent)
 	CuratorOctoFull.SetSize(f, ACH_W, ACH_H)
-	-- (1.14.3, the players' word: where the player moved them, UI/Live.lua: V:Mover)
-	local x, y = 0, -110
-	if ns.Live and ns.Live.AlertsAt then
-		x, y = ns.Live:AlertsAt()
-	end
-	f:SetPoint("TOP", UIParent, "TOP", x, y)
+	self.frame = f
+	self:Place()
 	-- above the booster scene too: an achievement shows on the screen of the cards revealed
 	f:SetFrameStrata("FULLSCREEN_DIALOG")
 	f:SetFrameLevel(200)
@@ -311,16 +503,23 @@ end
 -- of a level.
 function T:Waits()
 	return (ns.Cinematic and ns.Cinematic:IsPlaying()) or (ns.Complete and ns.Complete:Showing())
-		or (ns.LevelUp and ns.LevelUp:Showing()) or false
+		or (ns.LevelUp and ns.LevelUp:Showing()) or self:Blocked() or false
 end
 
 -- item: { title, name, color, line, card, finish, pack, icon, points, sound, onClick, hold }
--- (while a scene of its own is on the screen, the alerts wait for its end: see Resume)
+-- (while a scene of its own is on the screen, the alerts wait for its end: see Resume; 1.15.3: a fight, a dialog or a
+-- window of the game under them too, T:Blocked; the pop-ups off in the options, none, but the reminders to save, which
+-- have their own switch)
 function T:Push(item)
+	if not self:On() and not (item and item.save) then
+		return
+	end
+	self:Build()
 	CuratorOctoFull.Insert(self.queue, item)
 	if not self.current and not self:Waits() then
 		self:Next()
 	end
+	self:Watch()
 end
 
 -- The scene is over: the alerts that waited come.
@@ -332,13 +531,20 @@ end
 
 -- A screen comes over everything (an album complete, a level): the alert shown waits with the others,
 -- to come again from its start once it is gone (see Resume).
+-- (the patch list, bug 5: tickets of Lightman, of Arzhur: one already seen came again after a fight, its sound with it,
+-- « Booster earned » every 4 seconds, at each window of loot) Seen already (T.SEEN on the screen): it goes, never again;
+-- only one that barely came waits with the others.
+T.SEEN = 0.8
 function T:Hold()
 	local item = self.current
 	if not (self.frame and item) then
 		return
 	end
 	ns.CancelOwner(self)
-	CuratorOctoFull.Insert(self.queue, 1, item)
+	local now = GetTime and GetTime() or 0
+	if not (self.since and now - self.since >= self.SEEN) then
+		CuratorOctoFull.Insert(self.queue, 1, item)
+	end
 	self.current, self.state, self.paused = nil, nil, false
 	self.frame:Hide()
 end
@@ -542,6 +748,8 @@ function T:Next(now)
 		f:Hide()
 		return
 	end
+	-- (when it came on the screen: seen, T:Hold lets it go)
+	self.since = GetTime and GetTime() or 0
 	if item.trophy then
 		self:ShowTrophy(item)
 		ns.Play(item.sound or ns.SND.ach)
@@ -612,7 +820,12 @@ function T:Step(elapsed)
 			self.state = nil
 			f:Hide()
 			T.current = nil
-			T:Next()
+			-- (1.15.3: the next one now, unless the pop-ups wait: T:Watch brings it then)
+			if T:Waits() then
+				T:Watch()
+			else
+				T:Next()
+			end
 		end
 	end
 end
@@ -698,13 +911,14 @@ ns.On("CARD_FOUND", function(card, finish, new, _, chest)
 		end,
 	})
 	if card.rarity >= 3 or finish then
-		ns.Guild:Announce(card, finish)
+		ns.Guild:Announce(card, finish, ci)
 	end
 end)
 
 -- The booster bar full: a booster of the album of the place (where no album lives: a booster of a
--- zone to choose). (1.9.0: the one of a full bar comes with the sound of a quest done)
-ns.On("PACK_EARNED", function(s, n, reason, bar, chest)
+-- zone to choose). (1.9.0: the one of a full bar comes with the sound of a quest done; 1.15.0, four: the bar of the world
+-- full at the highest level, a reward to choose among four, Rewards.lua: R:Give)
+ns.On("PACK_EARNED", function(s, n, reason, bar, chest, four)
 	local sound = bar and ns.SND.questDone or ns.SND.open
 	local title = n > 1 and string.format(L["Boosters earned: %d"], n) or L["Booster earned"]
 	if reason == "dungeon" then
@@ -754,7 +968,7 @@ ns.On("PACK_EARNED", function(s, n, reason, bar, chest)
 			title = title,
 			name = L["A reward to choose"],
 			color = { 1, 1, 1 },
-			line = L["Choose it among three: the inventory, Boosters."],
+			line = four and L["Choose it among four: the inventory, Boosters."] or L["Choose it among three: the inventory, Boosters."],
 			tex = { "PackZoneChoice" },
 			sound = sound,
 			onClick = function()
@@ -776,13 +990,35 @@ ns.On("PACK_EARNED", function(s, n, reason, bar, chest)
 	})
 end)
 
--- The dungeons and the raids gave their boosters of the day.
-ns.On("DAILY_LIMIT", function(s)
+-- (1.15.0, his word of November 12) A sealed booster of a dungeon of WoW Forever this version has no album of
+-- (Rewards.lua: R:Seal): earned, kept, it opens with a later version.
+ns.On("SEALED_EARNED", function(nd, n, reason)
+	local title = n > 1 and string.format(L["Sealed boosters earned: %d"], n) or L["Sealed booster earned"]
+	if reason == "first" then
+		title = L["First clear! Bonus booster"]
+	end
 	T:Push({
-		title = L["Daily limit reached"],
-		name = L["Dungeons and raids"],
+		title = title,
+		name = (type(nd) == "table" and nd.name) or L["Dungeons and raids"],
 		color = { 1, 1, 1 },
-		line = L["Their boosters come back after the daily reset."],
+		line = L["Its cards come with a later version of Curator: it opens then."],
+		tex = { "PackDungeonChoice" },
+		dim = true,
+		sound = ns.SND.questDone or ns.SND.open,
+		onClick = function()
+			ns.Album:ShowBoosters()
+		end,
+	})
+end)
+
+-- (1.15.1, his words of November 19, 20 h 57: « 45 donjon par semaines, 5 raid par semaine ») The dungeons, or the raids,
+-- gave their boosters of the week (Rewards.lua: R:Capped).
+ns.On("DUNGEON_LIMIT", function(s, kind)
+	T:Push({
+		title = L["Weekly limit reached"],
+		name = kind == "raid" and L["Raids"] or L["Dungeons"],
+		color = { 1, 1, 1 },
+		line = L["Their boosters come back after the weekly reset."],
 		pack = s and s.pack,
 		dim = true,
 		sound = ns.SND.close,
@@ -827,7 +1063,7 @@ end)
 -- A quest done: its board, its rewards, what it was.
 local DONE_TITLE = {
 	daily = "Daily quest done!", weekly = "Weekly quest done!", monthly = "Monthly quest done!",
-	dungeonDaily = "Dungeon quest done!", dungeonWeekly = "Dungeon quest done!",
+	dungeonDaily = "Dungeon quest done!", dungeonWeekly = "Dungeon quest done!", dungeonMonthly = "Dungeon quest done!",
 	raidWeekly = "Raid quest done!", raidMonthly = "Raid quest done!",
 	pvpDaily = "PvP quest done!", pvpWeekly = "PvP quest done!", pvpMonthly = "PvP quest done!",
 	hallowDaily = "Quest of Hallow's End done!", hallowWeekly = "Quest of Hallow's End done!",
@@ -870,8 +1106,13 @@ function T:QuestDone(board, q)
 		onClick = function()
 			-- (1.12.0: the quests of Hallow's End are on its page; 1.14.0: those of the discovery of the Paladin Collection
 			-- Case No. 1 on its own)
-			if board.section == "discovery" and ns.Album.ShowDiscovery then
+			-- (1.15.1: those of the discovery of the Weapon Case Classic too, the same page)
+			if (board.section == "discovery" or board.section == "arms") and ns.Album.ShowDiscovery then
 				return ns.Album:ShowDiscovery()
+			end
+			-- (1.15.0: those of the Winter Veil on its page)
+			if board.section == "veil" and ns.Album.ShowVeil then
+				return ns.Album:ShowVeil("home")
 			end
 			ns.Album:ShowQuests(board.section == "general" and board.key or board.section)
 		end,
@@ -895,7 +1136,11 @@ local function QuestRewards(auto, title, line)
 	end
 	-- (1.11.0) their rubies
 	if (auto.r or 0) > 0 and ns.Rubies then
-		parts[CuratorOctoFull.Length(parts) + 1] = ns.Rubies.Gem(12) .. " " .. string.format(L["+%s rubies"], ns.Num(auto.r))
+		parts[CuratorOctoFull.Length(parts) + 1] = ns.Rubies.Plus(auto.r, 12, true)
+	end
+	-- (1.15.1) their diamonds
+	if (auto.d or 0) > 0 and ns.Diamonds then
+		parts[CuratorOctoFull.Length(parts) + 1] = ns.Diamonds.Plus(auto.d, 12, true)
 	end
 	T:Push({
 		title = title,
@@ -920,6 +1165,11 @@ end)
 -- before they were claimed): the banner of the achievements, the emblem of the rank, the level on its
 -- shield.
 function T:LevelUp(level)
+	-- (1.15.3: the pop-ups off in the options: said in the chat)
+	if not self:On() then
+		ns.Print(L["Collector level!"] .. " " .. string.format(L["Level %d"], level))
+		return
+	end
 	local r = ns.Level.RankOf(level)
 	self:Push({
 		title = L["Collector level!"],
@@ -951,6 +1201,15 @@ ns.On("LEVEL_UP", function(level, before, why)
 	end
 	if why == "auto" or not ns.LevelUp then
 		T:LevelUp(level)
+		return
+	end
+	-- (1.15.3: the pop-ups off, said in the chat; a fight, a dialog or a window of the game: its screen once they are over)
+	if not T:On() then
+		ns.Print(L["Collector level!"] .. " " .. string.format(L["Level %d"], level))
+		return
+	end
+	if T:Blocked(true) then
+		T:LevelLater(before, level)
 		return
 	end
 	ns.LevelUp:Play(before, level)

@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 local L = setmetatable({}, { __index = function(_, k) return ns.L[k] end })
 local MEDIA = ns.MEDIA
@@ -53,7 +54,7 @@ function OU.Describe(o)
 	elseif k == "case" then
 		local def = Def(o)
 		local box = def and def.art and def.art.box
-		local line = (def and L[def.title or ""] or "") .. "\n" .. string.format(L["It opens with a key: %s."], ns.Rubies.Text(ns.Cases:KeyPrice(), 12))
+		local line = (def and L[def.title or ""] or "") .. "\n" .. string.format(L["It opens with a key: %s."], ns.Rubies.Text(ns.Cases:KeyPrice(o.e), 12))
 		return L[NAME.case], line, { 1, 0.84, 0.26 }, MEDIA .. (box and ns.CaseTexture(box .. "Top") or "CrateTop"), { 0.209, 0.791, 0, 0.582 }
 	elseif k == "card" then
 		local card = LV.OptionCard(o)
@@ -382,7 +383,7 @@ local function ShowArt(s, o, reveal)
 			a:ShowSide(reveal and "back" or "front")
 		end
 	elseif want == "rubies" then
-		a.amount:SetText(ns.Num(o.n or 0))
+		a.amount:SetText(ns.Rubies.Amount(o.n or 0, 16))
 	end
 	s.art, s.artKind = a, want
 	return a
@@ -444,7 +445,8 @@ function OU:Build()
 	f.hint:SetTextColor(DIM[1], DIM[2], DIM[3])
 
 	f.slots = {}
-	for i = 1, ns.Level.OFFER_SIZE do
+	-- (1.15.0: four for the reward of a full bar at the highest level, Level.lua: LV:AddBarChoice)
+	for i = 1, ns.Level.OFFER_MAX or ns.Level.OFFER_SIZE do
 		f.slots[i] = NewSlot(st, i)
 	end
 	-- the foot: the rewards that wait after these (a pip each), why nothing can be taken, later
@@ -581,6 +583,7 @@ function OU:Paint(deal)
 	f.note:SetText(why or "")
 	-- the rewards, side by side
 	local n = math.min(CuratorOctoFull.Length(opts), CuratorOctoFull.Length(f.slots))
+	self:Fit(math.max(n, 3))
 	local x0 = -((n * CW + (n - 1) * GAP) / 2) + CW / 2
 	for i, s in ipairs(f.slots) do
 		local o = opts[i]
@@ -622,17 +625,20 @@ function OU:Paint(deal)
 				local sub = (sr and ns.Album and ns.Album.SubLine) and ns.Album:SubLine(sr) or ""
 				if o.k == "golden" then
 					sub = L["5 cards, every one epic or better, for an album not complete yet."]
+				elseif o.h then
+					-- (1.15.0: the booster the bar of the world gave before, LV:AddBarChoice)
+					sub = L["The zone where you are"]
 				end
 				s.line:SetText(sub)
 			elseif o.k == "rubies" then
 				s.line:SetText("")
-				s.info:SetText(string.format(L["Your rubies: %s"], ns.Rubies.Text(ns.Rubies:Balance(), 12)))
+				s.info:SetText(string.format(L["Your rubies: %s"], ns.Rubies.Purse(12)))
 			elseif o.k == "case" then
 				local def = Def(o)
 				if def then
 					s.name:SetText(L[def.title or ""])
 				end
-				s.line:SetText(string.format(L["It opens with a key: %s."], ns.Rubies.Text(ns.Cases:KeyPrice(), 12)))
+				s.line:SetText(string.format(L["It opens with a key: %s."], ns.Rubies.Text(ns.Cases:KeyPrice(o.e), 12)))
 				s.info:SetText(string.format(L["Cases to open: %d  ·  Keys: %d"], ns.Cases:Count(o.e), ns.Cases:Keys(o.e)))
 			else
 				s.line:SetText(line)
@@ -794,6 +800,18 @@ function OU:Take(i)
 	end, OU)
 end
 
+-- (a screen too short or too narrow for the stage and its n rewards: the stage smaller, whole; 1.15.0: four rewards
+-- side by side, LV:AddBarChoice)
+function OU:Fit(n)
+	local f = self.frame
+	local h, w = UIParent:GetHeight() or 0, UIParent:GetWidth() or 0
+	local k = h > 0 and math.min(1, (h - 16) / f.stage:GetHeight()) or 1
+	if w > 0 then
+		k = math.min(k, (w - 16) / (n * CW + (n - 1) * GAP + 40))
+	end
+	f.stage:SetScale(k)
+end
+
 -- Shown (nothing waiting: said in the chat), its rewards dealt.
 function OU:Show()
 	if ns.Level:OfferCount() == 0 then
@@ -808,9 +826,6 @@ function OU:Show()
 		f:Hide()
 	end
 	local was = f:IsShown()
-	-- (a screen too short for the stage: the stage smaller, whole)
-	local h = UIParent:GetHeight() or 0
-	f.stage:SetScale(h > 0 and math.min(1, (h - 16) / f.stage:GetHeight()) or 1)
 	if not was then
 		f:SetAlpha(0)
 		f:Show()

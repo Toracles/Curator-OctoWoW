@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 
 -------------------------------------------------------------------------------
@@ -49,6 +50,32 @@ local function Rate(base, value, mods)
 end
 RT.Rate = Rate
 
+-- (1.15.0, his word of November 12: « ça serait cool de voir les chances exactes avec les buffs ») The bonuses of the gift
+-- codes under way that count for a use ("pack": the luck in the boosters; "case": in the cases; "xp": the experience;
+-- Gifts.lua, G:BoostsOf): counted in the rates as the draws count them, each a mod of its own ({ gift = true, k, p, left }:
+-- its kind, its percent, its seconds of play left), its line in a tooltip.
+function RT:GiftMods(use)
+	local G = ns.Gifts
+	local out = {}
+	for _, b in ipairs(G and G.BoostsOf and G:BoostsOf(use) or {}) do
+		-- (1.15.1: po, a potion of experience of the masters of the alchemists, Gifts.lua: ns.Potions)
+		out[CuratorOctoFull.Length(out) + 1] = { gift = true, id = "gift", k = b.k, p = tonumber(b.p) or 0, left = tonumber(b.left) or 0, po = b.po }
+	end
+	return out
+end
+
+-- The mods of a rate, those of the gift codes after them (a list each, either nil).
+local function With(mods, more)
+	local out = {}
+	for _, list in ipairs({ mods or {}, more or {} }) do
+		for _, t in ipairs(list) do
+			out[CuratorOctoFull.Length(out) + 1] = t
+		end
+	end
+	return out
+end
+RT.With = With
+
 -- The specialization played and the points of the talents: { key, name, points, spent } (key nil: none chosen yet).
 function RT:Spec()
 	local T = TL()
@@ -62,15 +89,12 @@ end
 -------------------------------------------------------------------------------
 -- The boosters
 -------------------------------------------------------------------------------
--- (1.14.0) The talents that change the chance of each rarity, in a booster (Talents.lua, TL:BoosterMods): Hot Hand, the
--- Gambler's, after an epic card or better.
-RT.RARITY_TALENTS = {
-	[4] = { "hothand" },
-}
--- What else the talents of the Gambler do to the boosters: no chance of a rarity, but a card raised, a booster
--- thunderforged, a bet, a booster of legend.
-RT.BOOSTER_EFFECTS = { "stake", "streak", "jackpot", "loaded", "double", "relance", "highroller", "careful", "nerves", "landplayer", "lairplayer",
-	"grandgame", "displaybox" }
+-- (1.14.0) The talents that change the chance of each rarity, in a booster (Talents.lua, TL:BoosterMods). (1.15.1, the
+-- three trees: none any more, Hot Hand gone.)
+RT.RARITY_TALENTS = {}
+-- What else the talents of the Gambler do to the boosters: no chance of a rarity, but a card raised, a scratch card, a
+-- side bet, a booster thunderforged, a bet. (1.15.1: the trees used at the same time, each learned one counts.)
+RT.BOOSTER_EFFECTS = { "stake", "scratch", "sidebet", "jackpot", "double", "relance", "doublewin" }
 
 -- The kinds of booster the page shows, and the album of each it shows first (the one of this place, else the
 -- last one seen there, else the first of its kind).
@@ -114,16 +138,20 @@ end
 function RT:Booster(s, ctx)
 	local C, T = ns.Collection, TL()
 	ctx = ctx or {}
-	local gambler = T ~= nil and T:Spec() == "gambler"
+	local gambler = T ~= nil
 	local hot = ctx.hot
 	if hot == nil then
 		local st = T and T.State and ns.db and ns.db.talents
 		hot = type(st) == "table" and (tonumber(st.hot) or 0) > 0 or false
 	end
-	-- (the talents of each booster of the day, the first ones: not counted here, they are among its effects)
-	local base, now = C:Odds(s, true), C:Odds(s, false, { hot = hot, first = false, firstFive = false, preview = true })
+	-- (the talents of each booster of the day, the first ones: not counted here, they are among its effects; 1.15.0, his
+	-- word of November 12: the bonus of luck of the gift codes under way, counted, luck)
+	local base, now = C:Odds(s, true), C:Odds(s, false, { hot = hot, first = false, firstFive = false, preview = true, luck = true })
 	local out = { series = s, kind = self:KindOf(s), rows = {}, hot = hot }
 	local rest = s.dungeon and 3 or 1
+	-- (the rare cards and better, times the bonus: Collection.lua, Lucky)
+	local luck = now.luck and self:GiftMods("pack") or {}
+	out.gifts = luck
 	for r = 1, CuratorOctoFull.Length(ns.RARITY) do
 		local b, v = base.rar[r] or 0, now.rar[r] or 0
 		if b > 0 or v > 0 then
@@ -132,6 +160,10 @@ function RT:Booster(s, ctx)
 				if t.id ~= "hothand" or hot then
 					mods[CuratorOctoFull.Length(mods) + 1] = t
 				end
+			end
+			-- (and the rest of the draws: what they take, it gives)
+			if r >= 3 or r == rest then
+				mods = With(mods, luck)
 			end
 			local row = Rate(b, v, mods)
 			row.r, row.rest = r, r == rest
@@ -142,7 +174,7 @@ function RT:Booster(s, ctx)
 	out.cards.whole = base.cards
 	-- (a zone, an event: a rare card or better in so many boosters; a dungeon, a raid: its last boss)
 	if s.dungeon then
-		out.mythic = Rate(base.mythic or 0, now.mythic or 0, {})
+		out.mythic = Rate(base.mythic or 0, now.mythic or 0, With(nil, luck))
 	else
 		local fine = 0
 		for r = 3, CuratorOctoFull.Length(ns.RARITY) do
@@ -152,10 +184,13 @@ function RT:Booster(s, ctx)
 		for _, row in ipairs(out.rows) do
 			if row.r >= 3 then
 				for _, t in ipairs(row.mods) do
-					out.rare.mods[CuratorOctoFull.Length(out.rare.mods) + 1] = t
+					if not t.gift then
+						out.rare.mods[CuratorOctoFull.Length(out.rare.mods) + 1] = t
+					end
 				end
 			end
 		end
+		out.rare.mods = With(out.rare.mods, luck)
 		out.rare.cards = base.cards
 	end
 	-- the finishes of each card (an event: corrupted now and then, never forged). Flourish: the epic cards and better
@@ -168,7 +203,7 @@ function RT:Booster(s, ctx)
 		out.corrupt = Rate(base.corrupt or 0, now.corrupt or 0, {})
 		out.corrupt.pack = Rate(base.corruptPack or 0, now.corruptPack or 0, {})
 	else
-		local flourish = gambler and self:Talent("flourish") or nil
+		local flourish = nil
 		local thunder = Rate(base.shiny, now.shiny + (flourish and flourish.value * epic or 0), flourish and { flourish } or {})
 		local titan = Rate(base.holo, now.holo, {})
 		thunder.key, titan.key = "thunder", "titan"
@@ -180,8 +215,8 @@ function RT:Booster(s, ctx)
 	-- the experience of a booster on average (Level.lua: each card by its rarity, more for its finish; the talents
 	-- of the Gambler: Adrenaline Rush, every card, twice as much for an epic card or better; Thrills, the forged ones)
 	local forged = s.dungeon or s.event
-	local rush = gambler and self:Talent("rush") or nil
-	local thrills = gambler and self:Talent("thrills") or nil
+	-- (1.15.1: Adrenaline Rush and Thrills gone with the trees of before; "rush" is the Gold Rush of the Explorator now)
+	local rush, thrills = nil, nil
 	local function XP(odds, pS, pH, cards, talents)
 		local dS = CardXP(1, forged, "shiny") - CardXP(1, forged, nil)
 		local dH = CardXP(1, forged, "holo") - CardXP(1, forged, nil)
@@ -212,19 +247,23 @@ function RT:Booster(s, ctx)
 		end
 	end
 	local fS, fH = (out.finishes and out.finishes[1].value) or 0, (out.finishes and out.finishes[2].value) or 0
+	-- (1.15.0, his word of November 12: a bonus of experience of the gift codes under way, as Level.lua counts it; its luck,
+	-- the cards it makes rarer)
+	local G = ns.Gifts
+	local xpP = G and G.BoostPct and G:BoostPct("xp") or 0
 	out.xp = Rate(XP(base, (not s.event) and base.shiny or 0, (not s.event) and base.holo or 0, base.cards, false),
-		XP(now, fS, fH, base.cards, true), mods)
+		XP(now, fS, fH, base.cards, true) * (1 + xpP / 100), With(mods, With(luck, self:GiftMods("xp"))))
 	-- (Fresh Ink, the Cartographer's: more for the cards the album of a zone is missing, not counted there)
-	out.fresh = (not s.dungeon and not s.event) and self:Talent("freshink") or nil
+	out.fresh = nil
 	-- what else the talents do to the boosters
 	out.effects = {}
 	for _, t in ipairs(gambler and self:Learned(self.BOOSTER_EFFECTS) or {}) do
-		local skip = (t.id == "lairplayer" and not s.dungeon) or (t.id == "landplayer" and s.dungeon)
+		local skip = t.id == "sidebet" and (s.dungeon or s.event)
 		if not skip then
 			out.effects[CuratorOctoFull.Length(out.effects) + 1] = t
 		end
 	end
-	out.can = { hot = gambler and self:Talent("hothand") ~= nil }
+	out.can = { hot = false }
 	return out
 end
 
@@ -234,14 +273,11 @@ end
 -- The talents that change the chance to find a card (Talents.lua, TL:FindChance), each with what it needs: an elite
 -- or a rare (or a boss), a legendary card or better, a boss of a raid, the creature marked, the first elite of the
 -- hour, a Survey or an Expedition that runs.
+-- (1.15.1, the three trees: Big Game on the bosses, Price on its Head, Survey)
 local FIND_TALENTS = {
-	{ id = "quarry", when = "elite" },
-	{ id = "biggame", when = "legend" },
-	{ id = "bigbore", when = "raidboss" },
+	{ id = "biggame", when = "boss" },
 	{ id = "mark", when = "mark", add = "x3" },
-	{ id = "firstblood", when = "firstblood", add = "x2" },
 	{ id = "survey", when = "survey", add = "x2" },
-	{ id = "expedition", when = "expedition", add = "x3" },
 }
 
 -- The chances to find the card of a creature defeated, by the rarity of its card: a creature of the world (or of a
@@ -250,8 +286,8 @@ local FIND_TALENTS = {
 function RT:Creatures(ctx)
 	local R, T = ns.Rewards, TL()
 	ctx = ctx or {}
-	local spec = T and T:Spec()
-	local hunter, carto = spec == "hunter", spec == "carto"
+	-- (1.15.1: the three trees at once: each talent learned counts, whatever the tree spent in the most)
+	local hunter, carto = T ~= nil, T ~= nil
 	local function On(key, now)
 		if ctx[key] ~= nil then
 			return ctx[key] and true or false
@@ -268,7 +304,7 @@ function RT:Creatures(ctx)
 			return out
 		end
 		for _, x in ipairs(FIND_TALENTS) do
-			local ok = (x.when == "elite" and (elite or rare or boss)) or (x.when == "legend" and r >= 5) or (x.when == "raidboss" and boss and raid)
+			local ok = (x.when == "elite" and (elite or rare or boss)) or (x.when == "boss" and boss) or (x.when == "raidboss" and boss and raid)
 				or (x.when == "mark" and mark) or (x.when == "firstblood" and first and elite and not boss)
 				or (x.when == "survey" and survey) or (x.when == "expedition" and exped)
 			local t = ok and self:Talent(x.id) or nil
@@ -288,7 +324,8 @@ function RT:Creatures(ctx)
 		return T:FindChance(b, { rarity = r }, { elite = ctx.elite or boss, boss = boss, raid = boss and ctx.raid or nil, rare = ctx.rare,
 			mark = mark, firstblood = first, survey = survey, expedition = exped })
 	end
-	local out = { rows = {}, boss = {}, talents = hunter or carto, hunter = hunter, carto = carto }
+	local any = T ~= nil and (T:Has("biggame") or T:Has("mark") or T:Has("survey") or T:Has("mounted") or T:Has("teeth") or T:Has("relics"))
+	local out = { rows = {}, boss = {}, talents = any, hunter = hunter, carto = carto }
 	for r = 1, CuratorOctoFull.Length(ns.RARITY) do
 		local b = R.FIND[r] or 0
 		local row = Rate(b, Chance(b, r, false), Mods(r, false, ctx.elite, ctx.rare))
@@ -318,15 +355,23 @@ function RT:Creatures(ctx)
 				mods[CuratorOctoFull.Length(mods) + 1] = self:Talent("teeth")
 			end
 		end
+		-- (1.15.1: the Necklace of Teeth gives titanforged ones, the thunderforged ones no longer come)
 		local tmods = {}
 		for _, t in ipairs(mods) do
-			if t and t.id ~= "teeth" then
+			if t then
 				tmods[CuratorOctoFull.Length(tmods) + 1] = t
 			end
 		end
 		if hunter and fctx.boss and fctx.raid then
 			tmods[CuratorOctoFull.Length(tmods) + 1] = self:Talent("relics")
 		end
+		local smods = {}
+		for _, t in ipairs(mods) do
+			if t and t.id ~= "teeth" then
+				smods[CuratorOctoFull.Length(smods) + 1] = t
+			end
+		end
+		mods = smods
 		local function Clean(list)
 			local o = {}
 			for _, t in ipairs(list) do
@@ -344,22 +389,22 @@ function RT:Creatures(ctx)
 	}
 	-- the summits that give a card, the Contract of the Day and its target
 	out.gifts = {}
-	for _, id in ipairs({ "terra", "dailyhead", "legendhead", "finds", "blanks" }) do
+	for _, id in ipairs({ "terra", "legendhead", "finds", "halali" }) do
 		local t = self:Talent(id)
 		if t then
 			out.gifts[CuratorOctoFull.Length(out.gifts) + 1] = t
 		end
 	end
-	out.target = hunter and T:Has("dailyhead") and T:Ready("dailyhead") and T:DailyTarget() or nil
+	out.target = nil
 	-- the toggles of the page: the situations a talent learned makes a difference in
 	out.can = {
-		elite = hunter and (self:Talent("quarry") ~= nil or self:Talent("mounted") ~= nil or self:Talent("firstblood") ~= nil),
-		rare = hunter and self:Talent("quarry") ~= nil,
-		raid = hunter and (self:Talent("bigbore") ~= nil or self:Talent("relics") ~= nil),
-		mark = hunter and self:Talent("mark") ~= nil,
-		firstblood = hunter and self:Talent("firstblood") ~= nil,
-		survey = carto and self:Talent("survey") ~= nil,
-		expedition = carto and self:Talent("expedition") ~= nil,
+		elite = self:Talent("mounted") ~= nil,
+		rare = false,
+		raid = self:Talent("relics") ~= nil,
+		mark = self:Talent("mark") ~= nil,
+		firstblood = false,
+		survey = self:Talent("survey") ~= nil,
+		expedition = false,
 	}
 	out.on = { mark = mark, firstblood = first, survey = survey, expedition = exped }
 	-- (1.12.0: Hallow's End, while it lasted, the card of its album of a creature; 1.14.0, his word: no more here)
@@ -376,7 +421,7 @@ function RT:Bars(ctx)
 	local P = R.POINTS
 	ctx = ctx or {}
 	local spec = T and T:Spec()
-	local carto, hunter = spec == "carto", spec == "hunter"
+	local carto, hunter = T ~= nil, T ~= nil
 	local group = ctx.group
 	if group == nil then
 		group = T and T.InGroup and T.InGroup() or false
@@ -394,7 +439,7 @@ function RT:Bars(ctx)
 		return T:BarPoints(points, reason, kind, c)
 	end
 	-- (the talents of the bar of the world that count everything the player does there, and those of a reason)
-	local WORLD = { "trails", "homeland", "nomad", "dew", "starry" }
+	local WORLD = { "trails", "homeland", "nomad", "dew" }
 	local function Mods(kind, ids)
 		local out = {}
 		if not spec then
@@ -440,8 +485,8 @@ function RT:Bars(ctx)
 	local world = {
 		Row("kill", P.kill, Bar(P.kill, "kill", "world", { level = me }), Mods("world", carto and { "seasoned" } or nil)),
 	}
-	if hunter then
-		world[CuratorOctoFull.Length(world) + 1] = Row("elite", P.kill, Bar(P.kill, "kill", "world", { elite = true }), Mods("world", { "beat", "stalker" }))
+	if self:Talent("beat") then
+		world[CuratorOctoFull.Length(world) + 1] = Row("elite", P.kill, Bar(P.kill, "kill", "world", { elite = true }), Mods("world", { "beat" }))
 	end
 	world[CuratorOctoFull.Length(world) + 1] = Row("objective", P.objective, Bar(P.objective, "objective", "world"), Mods("world", { "fieldbook" }))
 	world[CuratorOctoFull.Length(world) + 1] = Row("quest", P.quest, Bar(P.quest, "quest", "world"), Mods("world", { "fieldbook" }))
@@ -452,12 +497,9 @@ function RT:Bars(ctx)
 	if forage then
 		world[CuratorOctoFull.Length(world) + 1] = Row("gather", 0, Bar(forage.value, "gather", "world"), { forage })
 	end
-	local pelts = hunter and self:Talent("pelts") or nil
-	if pelts then
-		world[CuratorOctoFull.Length(world) + 1] = Row("rare", 0, Bar(pelts.value, "kill", "world"), { pelts })
-	end
+
 	local dmods = hunter and self:Learned({ "deep" }) or {}
-	local bmods = hunter and self:Learned({ "tally", "delver" }) or {}
+	local bmods = hunter and self:Learned({ "tally" }) or {}
 	for _, t in ipairs(hunter and self:Learned({ "beat" }) or {}) do
 		if group then
 			dmods[CuratorOctoFull.Length(dmods) + 1] = t
@@ -470,10 +512,14 @@ function RT:Bars(ctx)
 		Row("boss", P.boss, Bar(T and T:BossPoints(P.boss) or P.boss, "boss", "dungeon", { boss = true }), bmods),
 		Row("final", P.final, Bar(T and T:FinalPoints(P.final) or P.final, "dungeon", "dungeon", { boss = true }), bmods),
 	}
-	local daily = Rate(R.DAILY, T and T:DailyMax(R.DAILY) or R.DAILY, {})
+	-- (1.15.1, his words of November 19, 20 h 57: « 45 donjon par semaines, 5 raid par semaine ») the boosters a week of
+	-- each kind of place, Dungeon Raider in them (Rewards.lua: R:WeekMax)
+	local week = Rate(R.WEEK.dungeon, R:WeekMax("dungeon"), {})
+	local weekRaid = Rate(R.WEEK.raid, R:WeekMax("raid"), {})
 	-- what else the talents do to the bars
-	local effects = self:Learned({ "roadbook", "dragonslayer", "raider", "sweep", "handshake", "philanthropist" })
-	return { world = world, dungeon = dungeon, daily = daily, per = ns.PACK_POINTS, effects = effects, zone = zone,
+	local effects = self:Learned({ "roadbook", "apprentice", "craftsman", "mastercraft", "bountiful", "rush", "hotblood", "gladiator", "spoils",
+		"plunder" })
+	return { world = world, dungeon = dungeon, week = week, weekRaid = weekRaid, per = ns.PACK_POINTS, effects = effects, zone = zone,
 		can = { group = hunter and self:Talent("beat") ~= nil },
 		reroll = ns.Reroll and ns.Reroll.IsReroll and ns.Reroll:IsReroll() or false }
 end
@@ -487,7 +533,7 @@ RT.CONTRACT_EFFECTS = { "paperwork", "forger", "goldcontract", "fineprint", "lio
 -- The copies a contract takes, by their rarity (normal ones, then forged ones), and how many go at once.
 function RT:Contracts()
 	local K, T = ns.Contract, TL()
-	local smuggler = T ~= nil and T:Spec() == "smuggler"
+	local smuggler = false
 	local rows = {}
 	for r = 1, K.LAST do
 		local row = Rate(K.SIZE, K:SizeOf(r, "normal"), {})
@@ -549,8 +595,7 @@ function RT:Expertise()
 			out.seals[CuratorOctoFull.Length(out.seals) + 1] = row
 		end
 	end
-	out.effects = self:Learned({ "steady", "glance", "glance3", "conservator", "favored", "colleague", "pact", "weekpact", "familyseal", "goldloupe",
-		"masterpiece", "restorer", "goldfinger", "patience" })
+	out.effects = self:Learned({ "wager" })
 	return out
 end
 
@@ -577,9 +622,12 @@ end
 -------------------------------------------------------------------------------
 -- (1.14.0) The cases (Cases.lua): where they come from (a reroll: a quarter of the chance, into its chest), what a case
 -- gives (the chance of each rank, of each finish, of each condition: the draws' own, CS:Odds), its key. No talent
--- changes them.
+-- changes them. (1.15.0, his word of November 12: where they come from, edition by edition, CS.DROPS: drops = { { case,
+-- kill, quest (their chances), week, stamp, boss (the cases they give), key (its price) } }; kill, quest and key: those
+-- of the edition of now.) (1.15.1, his word of November 19: the page shows one edition at a time, UI/Rates.lua) case:
+-- what a case of that edition gives, its own ranks and finishes (nil: the edition of now).
 -------------------------------------------------------------------------------
-function RT:Cases()
+function RT:Cases(case)
 	local CS = ns.Cases
 	if not (CS and CS.Odds) then
 		return nil
@@ -589,13 +637,38 @@ function RT:Cases()
 	local function Drop(p)
 		return Rate(p, reroll and RR:Points(p) or p, {})
 	end
-	local tiers, finishes, grades = CS:Odds()
-	local out = { kill = Drop(CS.KILL), quest = Drop(CS.QUEST), reroll = reroll, key = CS:KeyPrice(), ranks = {}, finishes = {},
-		conditions = {} }
-	for _, t in ipairs(tiers) do
-		local row = Rate(t[2], t[2], {})
+	local tiers, finishes, grades = CS:Odds(case)
+	local out = { drops = {}, reroll = reroll, ranks = {}, finishes = {}, conditions = {} }
+	for _, d in ipairs(CS.DROPS or {}) do
+		if CS:Known(d.case) then
+			local key = (CS.KEY_PRICES and CS.KEY_PRICES[d.case]) or CS.KEY_PRICE
+			-- (1.15.1, his words of November 18: their chance among the rewards of a level, the masters of the rogues who sell
+			-- them, a key not on sale yet, the cases that open later)
+			out.drops[CuratorOctoFull.Length(out.drops) + 1] = { case = d.case, kill = Drop(d.kill or 0), quest = Drop(d.quest or 0), week = d.week or 0,
+				stamp = d.stamp or 0, boss = d.boss or 0, key = key, level = Rate(d.level or 0, d.level or 0, {}),
+				rogue = CS.MasterPrice and CS:MasterPrice("rogue", d.case) or nil, onSale = not CS.KeyOnSale or CS:KeyOnSale(d.case),
+				later = CS.OpensLater and CS:OpensLater(d.case) or false }
+			if d.case == CS.EDITION then
+				out.kill, out.quest, out.key = out.drops[CuratorOctoFull.Length(out.drops)].kill, out.drops[CuratorOctoFull.Length(out.drops)].quest, key
+			end
+		end
+	end
+	-- (1.15.0, his word of November 12: the bonus of luck of the gift codes under way, as a case draws its rank: Cases.lua,
+	-- CS.Lucky; the ranks above the first, the first what they leave)
+	local lucky = (CS.Lucky and CS.Lucky(tiers)) or tiers
+	local luck = lucky ~= tiers and self:GiftMods("case") or {}
+	out.gifts = luck
+	for i, t in ipairs(tiers) do
+		local row = Rate(t[2], lucky[i] and lucky[i][2] or t[2], With(nil, luck))
 		row.r = t[1]
 		out.ranks[CuratorOctoFull.Length(out.ranks) + 1] = row
+	end
+	-- (1.15.0, his word: frosted by Jaina, whatever its forged finish, a case that has it: first)
+	local frost = CS.FrostChance and CS:FrostChance(case)
+	if frost then
+		local row = Rate(frost, frost, {})
+		row.key = "frost"
+		out.finishes[CuratorOctoFull.Length(out.finishes) + 1] = row
 	end
 	for _, f in ipairs(finishes) do
 		local row = Rate(f[2], f[2], {})

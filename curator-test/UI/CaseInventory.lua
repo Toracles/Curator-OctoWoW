@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 local L = setmetatable({}, { __index = function(_, k) return ns.L[k] end })
 local MEDIA = ns.MEDIA
@@ -22,6 +23,8 @@ local ARM = 3
 -- (the rarity of the albums a card of a case sorts with, by its rank: a rare card of a case with the rare cards of the
 -- albums, a priceless one above the mythic ones)
 local SORT_RARITY = { 3, 4, 5, 6, 7 }
+-- (1.16.0: the industrial rank, with the uncommon cards of the albums)
+SORT_RARITY[0] = 2
 -- the ink of its plate: its finish; appraised
 local INK = { thunder = { 0.55, 0.78, 1 }, titan = { 1, 0.8, 0.42 } }
 local INK_GRADED = { 1, 0.93, 0.72 }
@@ -40,6 +43,11 @@ local function Wants(filter, w)
 		return w.ap == true
 	elseif filter == "forged" then
 		return w.f == "thunder" or w.f == "titan"
+	-- (1.15.1, his words of November 20: the titanforged and the thunderforged ones, a tab each)
+	elseif filter == "titan" then
+		return w.f == "titan"
+	elseif filter == "thunder" then
+		return w.f == "thunder"
 	elseif filter == "certified" then
 		-- (1 November: titanforged, certified by a master of the mages, Mages.lua)
 		return w.f == "titan" and ns.Mages ~= nil and ns.Mages.Of(w) ~= nil
@@ -93,7 +101,7 @@ function IU:AddCases(lines, chips, filter, rarity, only, sell, dupes)
 		local key = CD and CD.DescOf(w).key
 		local dupe = key ~= nil and keeper[key] ~= nil and keeper[key].i ~= w.i
 		if not dupes or dupe then
-			for _, k in ipairs({ "all", "graded", "forged", "certified" }) do
+			for _, k in ipairs({ "all", "graded", "titan", "thunder", "certified" }) do
 				if Wants(k, w) then
 					chips[k] = (chips[k] or 0) + 1
 				end
@@ -118,7 +126,10 @@ end
 -- (IU:Counts) The cases to open, their keys; the cards of the cases among the copies of the bar over the boosters.
 function IU:CaseCounts(chips)
 	local CS = ns.Cases
-	chips.cases = CS and CS:Total() or 0
+	-- (1.15.1: its pallets on the page of the cases too, Pallets.lua)
+	chips.cases = (CS and CS:Total() or 0) + (ns.Pallets and ns.Pallets:Total() or 0)
+	-- (1.15.4: the souvenir packages too, in one slot, UI/CrateSouvenir.lua)
+		+ ((ns.Souvenirs and ns.Souvenirs:Count() > 0) and 1 or 0)
 	local keys = 0
 	for _, k in ipairs(CS and CS:Editions() or {}) do
 		keys = keys + CS:Keys(k)
@@ -126,7 +137,7 @@ function IU:CaseCounts(chips)
 	chips.keys = keys
 	if CS and not chips.__cases then
 		for _, w in ipairs(CS:Won()) do
-			for _, key in ipairs({ "all", "graded", "forged", "certified" }) do
+			for _, key in ipairs({ "all", "graded", "titan", "thunder", "certified" }) do
 				if Wants(key, w) then
 					chips[key] = (chips[key] or 0) + 1
 				end
@@ -436,6 +447,11 @@ function IU:CaseTooltip(cell, x)
 	elseif type(w.rr) == "table" and CuratorOctoFull.Length(w.rr) > 0 then
 		GameTooltip:AddLine(CuratorOctoFull.Length(w.rr) == 1 and L["Restored once"] or string.format(L["Restored %d times"], CuratorOctoFull.Length(w.rr)), 0.82, 0.78, 1)
 	end
+	-- (1.15.0: frosted by Jaina, its share, first)
+	local fz = CS.Frost and CS.Frost(w)
+	if fz then
+		GameTooltip:AddLine(string.format(L["Frosted by Jaina: %d %%"], fz), CR.FROST_INK[1], CR.FROST_INK[2], CR.FROST_INK[3])
+	end
 	if w.f and CR.FINISH_NAME[w.f] then
 		local ink = INK[w.f]
 		GameTooltip:AddLine(L[CR.FINISH_NAME[w.f]] .. (ns.Mages and ns.Mages.Tag(w, true, true) and ("  ·  " .. ns.Mages.Tag(w, true, true)) or ""), ink[1], ink[2], ink[3])
@@ -449,6 +465,11 @@ function IU:CaseTooltip(cell, x)
 	if w.t then
 		GameTooltip:AddLine(date("%d/%m/%Y %H:%M", w.t), 0.5, 0.5, 0.55)
 	end
+	-- (1.15.0, his word of November 12, 23 h 41: came in a trade, its quarantine, Trade.lua)
+	if not x.theirs and CS.Held and CS.Held(w) == "locked" then
+		GameTooltip:AddLine(string.format(L["Came in a trade: it waits %s more before it can go into a contract, the Exchange, the reseller or another trade."]
+			, ns.Duration(math.max(60, (tonumber(w.tq) or 0) - CuratorOctoFull.ServerTime()))), 1, 0.8, 0.45, true)
+	end
 	-- (1.14.0, a player's word: at the reseller, what it brings, its last copy said)
 	if self.sell then
 		GameTooltip:AddLine(" ")
@@ -459,11 +480,20 @@ function IU:CaseTooltip(cell, x)
 			end
 			GameTooltip:AddLine(self:LineTicked(x) and L["Click: untick it"] or L["Click: tick it"], 0.3, 1, 0.3)
 		else
-			GameTooltip:AddLine(L["Bought at the Exchange not long ago: it waits for the end of its quarantine."], 1, 0.45, 0.4, true)
+			-- (1.15.0: why he leaves it, Cases.lua: CS.Held; came in a trade, it says so above)
+			local held = CS.Held and CS.Held(w)
+			if held == "away" then
+				GameTooltip:AddLine(L["At an enchanter: it cannot leave your album until it is back."], 1, 0.45, 0.4, true)
+			elseif held ~= "locked" then
+				GameTooltip:AddLine(L["Bought at the Exchange not long ago: it waits for the end of its quarantine."], 1, 0.45, 0.4, true)
+			end
 		end
 		GameTooltip:AddLine(L["Right click: show this copy"], 0.62, 0.62, 0.66)
 	elseif not x.theirs then
 		GameTooltip:AddLine(L["Click: show this copy"], 0.4, 1, 0.4)
+	else
+		-- (1.15.0: another player's, inspected)
+		GameTooltip:AddLine(L["Click: inspect it"], 0.4, 1, 0.4)
 	end
 	GameTooltip:Show()
 end
@@ -474,8 +504,15 @@ function IU:ClickCase(cell, x)
 	if K and K.InsertCase and K:Modified() then
 		return K:InsertCase(x.case)
 	end
-	-- (1.14.3: a card of another player's inventory: shown on their page only)
+	-- (1.14.3: a card of another player's inventory: shown on their page only. 1.15.0, his word of November 10: inspected,
+	-- as their page shows it, whose said: UI/Inspect.lua, ns.Viewer)
 	if x.theirs then
+		self:LeaveCase(cell)
+		GameTooltip:Hide()
+		local who = self:Who()
+		if ns.Viewer and cell.crate then
+			ns.Viewer:OpenFrom(cell.crate, { owner = who and ns.Guild:Short(who) or nil })
+		end
 		return
 	end
 	ns.Play(ns.SND.cardFlip)
@@ -497,6 +534,8 @@ local SLOT_W = SW * K
 local SLOT_TEX, SLOT_U = MEDIA .. "InvSlot", 183 / 256
 -- (the frame of a case in 3D, the case itself 0.62 of it; its middle a little over the middle of its slot)
 local BOX_W, BOX_DY = 132, 6
+-- (1.15.4: the souvenir case, longer: its frame smaller, the case as wide as a case of always, UI/CrateBox.lua)
+local SOUV_BOX_W = 96
 local KEY_SIZE, KEY_LIFT = 58, 1.14
 -- (the medallion of an edition: the middle of the lid of its case, Media/<art>Top)
 local MEDAL_UV = { 0.369, 0.631, 0.125, 0.387 }
@@ -513,6 +552,21 @@ function IU:ItemLines(kind)
 	end
 	local key = kind == "keys"
 	local open = self.sell ~= nil and RV ~= nil and RV:Open()
+	-- (1.15.4: the souvenir packages of the lives of Hudson, all in one slot, first; the reseller buys none)
+	local SVp = ns.Souvenirs
+	-- (1.15.6 kept them off the page another player sees; 28 November: on it again, UI/Inventory.lua: IU:Remote)
+	if not key and self.sell == nil and SVp and SVp:Count() > 0 then
+		out[CuratorOctoFull.Length(out) + 1] = { item = "souvenir", n = 1, of = SVp:Count(), stack = true }
+	end
+	-- (1.15.1: the pallets of the cases first, one by one, Pallets.lua; the reseller buys none back)
+	local PL = ns.Pallets
+	if not key and self.sell == nil and PL then
+		for _, p in ipairs(PL:All()) do
+			for i = 1, p.n do
+				out[CuratorOctoFull.Length(out) + 1] = { item = "pallet", ed = p.ed, n = i, of = p.n }
+			end
+		end
+	end
 	for _, ed in ipairs(CS:Editions()) do
 		local n = key and CS:Keys(ed) or CS:Count(ed)
 		local free = open and (key and RV:FreeKeys(ed) or RV:FreeCases(ed)) or 0
@@ -555,8 +609,24 @@ function IU:AllItems(series, sell)
 		end
 		return out
 	end
+	-- (1.15.1, his words of November 20, 11 h 58: « le "récompenses à choisir" j'aimerai que ça soit un item dans
+	-- "Inventaire" dans "Tout" sinon les gens seront perdu »: the rewards to choose that wait, Level.lua: LV:Offers, the
+	-- very first, all of them in one slot; a click shows them, UI/Offers.lua)
+	local LV = ns.Level
+	if LV and LV.OfferCount and not series then
+		local n = LV:OfferCount()
+		if n > 0 then
+			out[CuratorOctoFull.Length(out) + 1] = { item = "offer", n = 1, of = n, stack = true }
+		end
+	end
+	-- (1.15.4: the souvenir packages of the lives of Hudson, all of them in one slot; a click shows them, UI/CrateSouvenir.lua)
+	local SVp = ns.Souvenirs
+	-- (1.15.6 kept them off the page another player sees; 28 November: on it again, UI/Inventory.lua: IU:Remote)
+	if SVp and not series and SVp:Count() > 0 then
+		out[CuratorOctoFull.Length(out) + 1] = { item = "souvenir", n = 1, of = SVp:Count(), stack = true }
+	end
 	-- (1.14.2, his word: « Les boosters "Booster en or" il faut qu'ils soit aussi dans l'inventaire »: the golden boosters
-	-- first, one slot for those of each album, in the order they came; a click opens one, Golden.lua)
+	-- then, one slot for those of each album, in the order they came; a click opens one, Golden.lua)
 	local GQ = ns.Golden
 	for _, g in ipairs(GQ and GQ.PacksByAlbum and GQ:PacksByAlbum(series) or {}) do
 		out[CuratorOctoFull.Length(out) + 1] = { item = "golden", s = g.s, n = 1, of = g.n, stack = true }
@@ -583,6 +653,13 @@ function IU:AllItems(series, sell)
 				cased = d.casedDisplays, stack = true }
 		end
 	end
+	-- (1.15.1: the pallets of the cases, Pallets.lua)
+	local PL = ns.Pallets
+	if PL and not series then
+		for _, p in ipairs(PL:All()) do
+			out[CuratorOctoFull.Length(out) + 1] = { item = "pallet", ed = p.ed, n = 1, of = p.n, stack = true }
+		end
+	end
 	if CS and not series then
 		for _, ed in ipairs(CS:Editions()) do
 			local n = CS:Count(ed)
@@ -595,6 +672,22 @@ function IU:AllItems(series, sell)
 			if n > 0 then
 				out[CuratorOctoFull.Length(out) + 1] = { item = "key", ed = ed, n = 1, of = n, stack = true }
 			end
+		end
+	end
+	-- (1.15.1, his words of November 20, 1 h 54: « qui sera dans l'inventaire et avec clique droit l'utiliser ») the potions
+	-- of experience of the masters of the alchemists, Gifts.lua: ns.Potions; a right click drinks one
+	local PO = ns.Potions
+	if PO and not series then
+		for _, p in ipairs(PO:All()) do
+			out[CuratorOctoFull.Length(out) + 1] = { item = "potion", po = p.kind, n = 1, of = p.n, stack = true }
+		end
+	end
+	-- (1.15.3, his words of November 23, 13 h 09: « Il faut que ca soit de trucs dans l'inventaire a activer comme un objet »)
+	-- the buffs of the Winter Veil given by friends, Discovery.lua: V:Bag; a right click uses one
+	local V = ns.Veil
+	if V and V.Bag and not series then
+		for _, e in ipairs(V:Bag()) do
+			out[CuratorOctoFull.Length(out) + 1] = { item = "veilbuff", vb = e.id, n = 1, of = e.n, stack = true }
 		end
 	end
 	return out
@@ -730,6 +823,19 @@ local function SlotDisplay(s)
 	return b
 end
 
+-- (1.15.1) A pallet of the cases in a slot, in 3D (UI/Pallet.lua), made the first time.
+local PAL_W = 112
+local function SlotPallet(s)
+	local p = s.pal
+	if not p then
+		p = ns.Pallet3D.New(s, PAL_W, "low")
+		p:SetPoint("CENTER", s, "CENTER", 0, BOX_DY + 4)
+		p:SetFrameLevel(s:GetFrameLevel() + 2)
+		s.pal = p
+	end
+	return p
+end
+
 -- Its slot put away (a copy there now, or nothing).
 function IU:HideSlot(cell)
 	if self.itemHover == cell then
@@ -739,6 +845,12 @@ function IU:HideSlot(cell)
 	if s then
 		if s.box then
 			s.box:SetIdle(false)
+		end
+		if s.sbox then
+			s.sbox:SetIdle(false)
+		end
+		if s.pal then
+			s.pal:SetIdle(false)
 		end
 		s:Hide()
 	end
@@ -759,7 +871,7 @@ function IU:PaintItemCell(cell, x)
 	cell.ticked = false
 	cell.alpha, cell.takes, cell.why = 1, nil, nil
 	local s = Slot(cell)
-	local sig = x.item .. ":" .. tostring(x.ed or (x.s and x.s.key)) .. ":" .. x.n .. ":" .. tostring(x.stack and x.of or "")
+	local sig = x.item .. ":" .. tostring(x.ed or x.po or x.vb or (x.s and x.s.key)) .. ":" .. x.n .. ":" .. tostring(x.stack and x.of or "")
 	local moved = cell.itemSig ~= sig
 	if moved and self.itemHover == cell then
 		self:LeaveItem(cell)
@@ -781,6 +893,33 @@ function IU:PaintItemCell(cell, x)
 	end
 	if s.aura then
 		CuratorOctoFull.SetShown(s.aura, x.item == "golden")
+	end
+	-- (1.15.4: the souvenir case, its own)
+	if s.sbox and x.item ~= "souvenir" then
+		s.sbox:SetIdle(false)
+		s.sbox:Hide()
+	end
+	-- (1.15.1: a pallet of the cases)
+	if s.pal then
+		CuratorOctoFull.SetShown(s.pal, x.item == "pallet")
+		if x.item ~= "pallet" then
+			s.pal:SetIdle(false)
+		end
+	end
+	if x.item == "pallet" then
+		return self:PaintPalletItem(cell, s, x, moved)
+	end
+	if x.item == "potion" then
+		return self:PaintPotionItem(cell, s, x, moved)
+	end
+	if x.item == "veilbuff" then
+		return self:PaintVeilBuffItem(cell, s, x, moved)
+	end
+	if x.item == "offer" then
+		return self:PaintOfferItem(cell, s, x, moved)
+	end
+	if x.item == "souvenir" then
+		return self:PaintSouvenirItem(cell, s, x, moved)
 	end
 	if album then
 		return self:PaintAlbumItem(cell, s, x, moved)
@@ -808,8 +947,15 @@ function IU:PaintItemCell(cell, x)
 			s.box:Hide()
 		end
 		s.key:SetTexture((def and def.keyIcon) or KEY_ICON)
+		s.key:SetVertexColor(1, 1, 1)
+		if s.ring.SetDesaturated then
+			CuratorOctoFull.SetDesaturated(s.ring, false)
+		end
+		s.ring:SetVertexColor(1, 0.84, 0.4)
 		s.medal:SetTexture(MEDIA .. ns.CaseTexture((art or "Crate") .. "Top"))
-		s.medal:SetTexCoord(MEDAL_UV[1], MEDAL_UV[2], MEDAL_UV[3], MEDAL_UV[4])
+		-- (1.15.1: the medallion of a lid of its own, Data/CrateWeapon.lua: art.lidMedal)
+		local uv = (def and def.art and def.art.lidMedal) or MEDAL_UV
+		s.medal:SetTexCoord(uv[1], uv[2], uv[3], uv[4])
 	end
 	-- its plate: its edition
 	local plate = cell.plate
@@ -847,6 +993,268 @@ function IU:PaintItemCell(cell, x)
 	-- (another item under the mouse where the one before was: it is lit in its turn)
 	if moved and cell:IsShown() and cell:IsMouseOver() then
 		self:EnterItem(cell, x)
+	end
+end
+
+-- (1.15.1) A potion of experience in its slot of Everything: its icon round in its ring, as a key, the ring in the
+-- colour of its quality; its name on its plate; red when its collector level is not reached, as the bags of the game show
+-- an item that cannot be used.
+function IU:PaintPotionItem(cell, s, x, moved)
+	local PO = ns.Potions
+	local d = PO and PO:Def(x.po)
+	if s.box then
+		s.box:SetIdle(false)
+		s.box:Hide()
+	end
+	s.medal:Hide()
+	s.medalRing:Hide()
+	s.key:Show()
+	s.ring:Show()
+	s.key:SetTexture((d and d.icon) or KEY_ICON)
+	local c = d and PO:Color(d) or INK_KEY
+	-- (its ring in the colour of its quality: the gold of the ring made grey first, else a blue ring would turn green)
+	if s.ring.SetDesaturated then
+		CuratorOctoFull.SetDesaturated(s.ring, true)
+	end
+	s.ring:SetVertexColor(c[1], c[2], c[3])
+	local low = not (d and PO:LevelOk(d))
+	s.key:SetVertexColor(1, low and 0.25 or 1, low and 0.25 or 1)
+	local plate = cell.plate
+	plate.why:Hide()
+	if plate.tag then
+		plate.tag:Hide()
+	end
+	plate.gem:Hide()
+	plate.label:Show()
+	cell.takes, cell.edgeCol = nil, nil
+	plate.label:SetTextColor(c[1], c[2], c[3])
+	plate.label:ClearAllPoints()
+	S.Fit(plate.label, d and L[d.short] or "", SLOT_W - 8, 10, 7.5)
+	plate.label:SetPoint("CENTER", plate, "CENTER", 0, 0)
+	CuratorOctoFull.ColorTexture(plate.edge, 0.62, 0.48, 0.2, 0.9)
+	plate:SetAlpha(1)
+	s:SetAlpha(1)
+	self:PaintTick(cell)
+	if moved and cell:IsShown() and cell:IsMouseOver() then
+		self:EnterItem(cell, x)
+	end
+end
+
+-- (1.15.3) A buff of the Winter Veil in its slot of Everything: the icon of its kind round in its ring, as a potion, the
+-- ring in the colour of its kind; its percent and its time on its plate.
+function IU:PaintVeilBuffItem(cell, s, x, moved)
+	local V, G = ns.Veil, ns.Gifts
+	local d = V and V.BUFF[x.vb]
+	if s.box then
+		s.box:SetIdle(false)
+		s.box:Hide()
+	end
+	s.medal:Hide()
+	s.medalRing:Hide()
+	s.key:Show()
+	s.ring:Show()
+	s.key:SetTexture((d and G and G.BOOST_ICON[d.kind]) or KEY_ICON)
+	s.key:SetVertexColor(1, 1, 1)
+	local c = (d and A.VeilBuffColor and A.VeilBuffColor(d)) or INK_KEY
+	if s.ring.SetDesaturated then
+		CuratorOctoFull.SetDesaturated(s.ring, true)
+	end
+	s.ring:SetVertexColor(c[1], c[2], c[3])
+	local plate = cell.plate
+	plate.why:Hide()
+	if plate.tag then
+		plate.tag:Hide()
+	end
+	plate.gem:Hide()
+	plate.label:Show()
+	cell.takes, cell.edgeCol = nil, nil
+	plate.label:SetTextColor(c[1], c[2], c[3])
+	plate.label:ClearAllPoints()
+	S.Fit(plate.label, (d and G) and (string.format(L["+%d%%"], d.p) .. " · " .. G.PlayTime(d.sec)) or "", SLOT_W - 8, 10, 7.5)
+	plate.label:SetPoint("CENTER", plate, "CENTER", 0, 0)
+	CuratorOctoFull.ColorTexture(plate.edge, 0.62, 0.48, 0.2, 0.9)
+	plate:SetAlpha(1)
+	s:SetAlpha(1)
+	self:PaintTick(cell)
+	if moved and cell:IsShown() and cell:IsMouseOver() then
+		self:EnterItem(cell, x)
+	end
+end
+
+-- (1.15.3) A buff of the Winter Veil under the mouse: its kind, what it does and for how long, how far (the rubies more,
+-- the boosters or the cases), who gave it, how it is used.
+function IU:VeilBuffTooltip(cell, x)
+	local V, G = ns.Veil, ns.Gifts
+	local d = V and V.BUFF[x.vb]
+	if not (d and G) then
+		return
+	end
+	GameTooltip:SetOwner(cell, (cell.col or 0) >= 4 and "ANCHOR_LEFT" or "ANCHOR_RIGHT")
+	local c = (A.VeilBuffColor and A.VeilBuffColor(d)) or GOLD
+	GameTooltip:AddLine(L[G.BOOST_NAME[d.kind]], c[1], c[2], c[3])
+	GameTooltip:AddLine(G:BoostLine(d.kind, d.p, d.sec), 1, 1, 1, true)
+	if d.cap then
+		GameTooltip:AddLine(string.format(L["Up to %s more rubies, then it is over."], ns.Num(d.cap)), 1, 0.6, 0.6, true)
+	end
+	if d.n and G.OPENS_MAX and G.OPENS_MAX[d.kind] then
+		GameTooltip:AddLine(string.format(L[G.OPENS_MAX[d.kind]], d.n), 0.6, 1, 0.68, true)
+	end
+	if d.kind == "pack" or d.kind == "luck" then
+		GameTooltip:AddLine(L["Never on the golden boosters."], 0.85, 0.85, 0.88, true)
+	end
+	local e
+	for _, b in ipairs(V:Bag()) do
+		if b.id == x.vb then
+			e = b
+		end
+	end
+	if e and e.fr then
+		GameTooltip:AddLine(string.format(L["A buff of the Winter Veil from %s."], V.Show(e.fr) or e.fr), 0.84, 0.95, 1, true)
+	end
+	GameTooltip:AddLine(L["Its time goes by only while you play; two of the same kind follow each other."], 0.7, 0.74, 0.8, true)
+	GameTooltip:AddLine(L["Right click: use it"], 0.3, 1, 0.3)
+	GameTooltip:Show()
+end
+
+-- (1.15.1, his words of November 20, 11 h 58) The rewards to choose in their slot of Everything: the icon of a reward of
+-- a level (UI/Hud.lua: H.PackIcon("offer")) round in its ring of gold, as a key; how many on it; « Rewards to choose » on
+-- its plate. A reroll chooses none (Reroll.lua: RR:Blocks): red, as the bags of the game show an item that cannot be used.
+local function OfferBlocked()
+	local RR = ns.Reroll
+	return RR ~= nil and RR.Blocks ~= nil and RR:Blocks("choice")
+end
+local function OfferWhy()
+	return string.format(L["This character is a reroll: until level %d, it chooses no reward. Choose them with your main character."], (ns.Reroll and ns.Reroll.LEVEL) or 15)
+end
+function IU:PaintOfferItem(cell, s, x, moved)
+	if s.box then
+		s.box:SetIdle(false)
+		s.box:Hide()
+	end
+	s.medal:Hide()
+	s.medalRing:Hide()
+	s.key:Show()
+	s.ring:Show()
+	s.key:SetTexture(ns.Hud.PackIcon("offer"))
+	local low = OfferBlocked()
+	s.key:SetVertexColor(1, low and 0.25 or 1, low and 0.25 or 1)
+	if s.ring.SetDesaturated then
+		CuratorOctoFull.SetDesaturated(s.ring, false)
+	end
+	s.ring:SetVertexColor(1, 0.84, 0.4)
+	local plate = cell.plate
+	plate.why:Hide()
+	if plate.tag then
+		plate.tag:Hide()
+	end
+	plate.gem:Hide()
+	plate.label:Show()
+	cell.takes, cell.edgeCol = nil, nil
+	plate.label:SetTextColor(INK_CASE[1], INK_CASE[2], INK_CASE[3])
+	plate.label:ClearAllPoints()
+	S.Fit(plate.label, L["Rewards to choose"], SLOT_W - 8, 10, 7.5)
+	plate.label:SetPoint("CENTER", plate, "CENTER", 0, 0)
+	CuratorOctoFull.ColorTexture(plate.edge, 0.62, 0.48, 0.2, 0.9)
+	plate:SetAlpha(1)
+	s:SetAlpha(1)
+	self:PaintTick(cell)
+	if moved and cell:IsShown() and cell:IsMouseOver() then
+		self:EnterItem(cell, x)
+	end
+end
+
+-- (1.15.4) The souvenir packages of the lives of Hudson in their slot: the souvenir case in 3D (his word of November 23,
+-- 23 h 14: as those of CS2; UI/CrateBox.lua, UI/CrateSouvenir.lua), its name on its plate, how many.
+function IU:PaintSouvenirItem(cell, s, x, moved)
+	if s.box then
+		s.box:SetIdle(false)
+		s.box:Hide()
+	end
+	s.medal:Hide()
+	s.medalRing:Hide()
+	s.key:Hide()
+	s.ring:Hide()
+	local b = s.sbox
+	if not b then
+		b = ns.CrateBox.New(s, SOUV_BOX_W)
+		b:SetPoint("CENTER", s, "CENTER", 0, BOX_DY)
+		b:SetFrameLevel(s:GetFrameLevel() + 2)
+		s.sbox = b
+	end
+	b:SetArt((ns.SouvenirCrate and ns.SouvenirCrate.ART) or "CrateSouv1")
+	b:Show()
+	local plate = cell.plate
+	plate.why:Hide()
+	if plate.tag then
+		plate.tag:Hide()
+	end
+	plate.gem:Hide()
+	plate.label:Show()
+	cell.takes, cell.edgeCol = nil, nil
+	plate.label:SetTextColor(INK_CASE[1], INK_CASE[2], INK_CASE[3])
+	plate.label:ClearAllPoints()
+	S.Fit(plate.label, L["Souvenir Packages"], SLOT_W - 8, 10, 7.5)
+	plate.label:SetPoint("CENTER", plate, "CENTER", 0, 0)
+	CuratorOctoFull.ColorTexture(plate.edge, 0.72, 0.18, 0.16, 0.9)
+	plate:SetAlpha(1)
+	s:SetAlpha(1)
+	self:PaintTick(cell)
+	if moved and cell:IsShown() and cell:IsMouseOver() then
+		self:EnterItem(cell, x)
+	end
+end
+
+function IU:SouvenirTooltip(cell, x)
+	local SVp = ns.Souvenirs
+	local n = SVp and SVp:Count() or (x.of or 0)
+	GameTooltip:SetOwner(cell, (cell.col or 0) >= 4 and "ANCHOR_LEFT" or "ANCHOR_RIGHT")
+	GameTooltip:AddLine(L["Souvenir Packages"], GOLD[1], GOLD[2], GOLD[3])
+	GameTooltip:AddLine(n == 1 and L["1 package to open"] or string.format(L["%d packages to open"], n), 1, 1, 1)
+	-- (1.15.6 said nothing of where it comes from nor of what it gives. 28 November, his words: « je ne vais pas écouter les
+	-- rageux! », « faire comme avant »: what 1.15.5 said, Locale1154.lua; the souvenirs a right click away once one is mine,
+	-- their tab of the album shown then, UI/Album.lua: A:TocTabs)
+	GameTooltip:AddLine(L["The drops of the lives of Hudson on Twitch: a package of the month of the live, opened without a key. One card in it, titanforged, the date of its live on it."],
+		0.8, 0.8, 0.8, true)
+	GameTooltip:AddLine(L["Click: open them."], 0.45, 1, 0.45)
+	if SVp and SVp:WonCount() > 0 and A.ShowSouvenirs then
+		GameTooltip:AddLine(L["Right click: your souvenirs"], 0.45, 1, 0.45)
+	end
+	GameTooltip:Show()
+end
+
+-- Its tooltip: how many wait, where they come from, what a click does; on a reroll why it chooses none (as on the page of
+-- the boosters, UI/Boosters.lua: A:StockTooltip).
+function IU:OfferTooltip(cell, x)
+	local LV = ns.Level
+	local n = (LV and LV.OfferCount) and LV:OfferCount() or (x.of or 0)
+	GameTooltip:SetOwner(cell, (cell.col or 0) >= 4 and "ANCHOR_LEFT" or "ANCHOR_RIGHT")
+	GameTooltip:AddLine(L["Rewards to choose"], GOLD[1], GOLD[2], GOLD[3])
+	GameTooltip:AddLine(n == 1 and L["1 reward to choose"] or string.format(L["%d rewards to choose"], n), 1, 1, 1)
+	GameTooltip:AddLine(L["Each level reached and many quests give a reward to choose among three."], 0.8, 0.8, 0.8, true)
+	if OfferBlocked() then
+		GameTooltip:AddLine(OfferWhy(), 1, 0.62, 0.45, true)
+	else
+		GameTooltip:AddLine(L["Click: choose"], 0.4, 1, 0.4)
+	end
+	GameTooltip:Show()
+end
+
+-- A click (either button): they are shown (UI/Offers.lua); on a reroll, why not, in red at the top of the screen as the
+-- game says it (UI/Merchant.lua: M.Say), its tooltip again.
+function IU:ClickOffer(cell, x)
+	if OfferBlocked() then
+		local MC = ns.Merchant
+		if MC and MC.Say then
+			MC.Say(OfferWhy())
+		else
+			ns.Print(OfferWhy())
+		end
+		ns.Play(ns.SND.close)
+		return self:EnterItem(cell, x)
+	end
+	ns.Play(ns.SND.click)
+	if ns.OffersUI then
+		ns.OffersUI:Show()
 	end
 end
 
@@ -917,6 +1325,40 @@ function IU:PaintAlbumItem(cell, s, x, moved)
 	end
 end
 
+-- (1.15.1) A pallet of the cases in its slot: standing in it, in 3D, its name on its plate, how many over it.
+function IU:PaintPalletItem(cell, s, x, moved)
+	s.key:Hide()
+	s.ring:Hide()
+	s.medal:Hide()
+	s.medalRing:Hide()
+	if s.box then
+		s.box:SetIdle(false)
+		s.box:Hide()
+	end
+	local p = SlotPallet(s)
+	p:SetEdition(x.ed)
+	p:Show()
+	local plate = cell.plate
+	plate.why:Hide()
+	if plate.tag then
+		plate.tag:Hide()
+	end
+	plate.gem:Hide()
+	plate.label:Show()
+	cell.takes, cell.edgeCol = nil, nil
+	plate.label:SetTextColor(0.62, 0.9, 1)
+	plate.label:ClearAllPoints()
+	S.Fit(plate.label, ns.Pallets:Name(x.ed), SLOT_W - 8, 10, 7)
+	plate.label:SetPoint("CENTER", plate, "CENTER", 0, 0)
+	CuratorOctoFull.ColorTexture(plate.edge, 0.45, 0.66, 0.85, 0.9)
+	plate:SetAlpha(1)
+	s:SetAlpha(1)
+	self:PaintTick(cell)
+	if moved and cell:IsShown() and cell:IsMouseOver() then
+		self:EnterItem(cell, x)
+	end
+end
+
 function IU:EnterItem(cell, x)
 	local s = cell.slot
 	if not s then
@@ -936,7 +1378,7 @@ function IU:EnterItem(cell, x)
 		ns.CancelTween(s.litTw)
 	end
 	local isCase = x.item == "case"
-	local isKey = x.item == "key"
+	local isKey = x.item == "key" or x.item == "potion" or x.item == "offer" or x.item == "veilbuff"
 	s.litTw = ns.Tween(0.16, function(e)
 		s.lit:SetAlpha(0.42 * e)
 		if isKey then
@@ -959,6 +1401,17 @@ function IU:EnterItem(cell, x)
 		s.box:SetIdle(true)
 		s.box:Glint(1.1)
 	end
+	-- (1.15.4: the souvenir case the same)
+	if x.item == "souvenir" and s.sbox then
+		s.sbox.t, s.sbox.nextGlint = 0, 5.5
+		s.sbox:SetIdle(true)
+		s.sbox:Glint(1.1)
+	end
+	-- (1.15.1: a pallet turns by itself)
+	if x.item == "pallet" and s.pal then
+		s.pal.baseYaw, s.pal.basePitch, s.pal.t = ns.Pallet3D.YAW, ns.Pallet3D.PITCH, 0
+		s.pal:SetIdle(true)
+	end
 	self:ItemTooltip(cell, x)
 end
 
@@ -979,11 +1432,17 @@ function IU:LeaveItem(cell)
 	if s.pack and ((s.pack.lift or 0) ~= 0 or s.pack.liftTw) and A.LiftPack then
 		A:LiftPack(s.pack, 0)
 	end
-	local b = s.box
-	if b and b.idle then
-		b:SetIdle(false)
-		b.lift, b.kick, b.dragOff, b.tiltOff = 0, 0, 0, 0
-		b:SetView(ns.CrateBox.YAW, ns.CrateBox.PITCH)
+	for _, b in ipairs({ s.box or false, s.sbox or false }) do
+		if b and b.idle then
+			b:SetIdle(false)
+			b.lift, b.kick, b.dragOff, b.tiltOff = 0, 0, 0, 0
+			b:SetView(ns.CrateBox.YAW, ns.CrateBox.PITCH)
+		end
+	end
+	local p = s.pal
+	if p and p.idle then
+		p:SetIdle(false)
+		p:SetView(ns.Pallet3D.YAW, ns.Pallet3D.PITCH)
 	end
 end
 
@@ -997,6 +1456,10 @@ function IU:TheirItemTooltip(cell, x)
 		GameTooltip:AddLine(x.item == "key" and string.format(L["A key of the %s"], EdName(x.ed)) or EdName(x.ed), 1, 0.84, 0.26)
 		if coll then
 			GameTooltip:AddLine(L[coll], 0.7, 0.7, 0.72)
+		end
+		-- (1.15.1: a Limited Edition)
+		if CS and CS.Limited and CS:Limited(x.ed) then
+			GameTooltip:AddLine(L["Limited Edition"], 1, 0.79, 0.29)
 		end
 		GameTooltip:AddLine(string.format((x.item == "key" and L["Keys: %d"] or L["Cases to open: %d"]), n), 1, 1, 1)
 	else
@@ -1041,6 +1504,31 @@ function IU:ItemTooltip(cell, x)
 	if x.item == "golden" then
 		return self:GoldenTooltip(cell, x)
 	end
+	if x.item == "pallet" then
+		return self:PalletTooltip(cell, x)
+	end
+	-- (1.15.1: a potion of experience, as the merchant shows it, and how it is drunk)
+	if x.item == "potion" then
+		local MC = ns.Merchant
+		if MC and MC.PotionTip then
+			MC.PotionTip(cell, x.po, (cell.col or 0) >= 4 and "ANCHOR_LEFT" or "ANCHOR_RIGHT", function()
+				GameTooltip:AddLine(L["Right click: drink it"], 0.3, 1, 0.3)
+			end)
+		end
+		return
+	end
+	-- (1.15.1, his words of November 20, 11 h 58: the rewards to choose)
+	if x.item == "offer" then
+		return self:OfferTooltip(cell, x)
+	end
+	-- (1.15.4: the souvenir packages)
+	if x.item == "souvenir" then
+		return self:SouvenirTooltip(cell, x)
+	end
+	-- (1.15.3: a buff of the Winter Veil given by a friend)
+	if x.item == "veilbuff" then
+		return self:VeilBuffTooltip(cell, x)
+	end
 	GameTooltip:SetOwner(cell, (cell.col or 0) >= 4 and "ANCHOR_LEFT" or "ANCHOR_RIGHT")
 	local coll = CS.COLLECTION and CS.COLLECTION[x.ed]
 	if x.item == "case" then
@@ -1048,6 +1536,13 @@ function IU:ItemTooltip(cell, x)
 		GameTooltip:AddLine(EdName(x.ed), 1, 0.84, 0.26)
 		if coll then
 			GameTooltip:AddLine(L[coll], 0.7, 0.7, 0.72)
+		end
+		-- (1.15.1, his words of November 18, 23 h 59: « bien mettre "Limited édition" »; its time over, those left still open)
+		if CS.Limited and CS:Limited(x.ed) then
+			GameTooltip:AddLine(L["Limited Edition"], 1, 0.79, 0.29)
+			if CS:LimitedOver(x.ed) then
+				GameTooltip:AddLine(L["Limited Edition: its cases drop no more. A key of its edition still opens those left."], 0.8, 0.8, 0.8, true)
+			end
 		end
 		GameTooltip:AddLine(string.format(L["Cases to open: %d"], CS:Count(x.ed)), 1, 1, 1)
 		GameTooltip:AddLine(string.format(L["Keys: %d"], keys), keys > 0 and 1 or 0.6, keys > 0 and 0.86 or 0.6, keys > 0 and 0.4 or 0.62)
@@ -1117,6 +1612,31 @@ function IU:DisplayTooltip(cell, x)
 	GameTooltip:Show()
 end
 
+-- (1.15.1) A pallet of the cases: its edition, what it holds, how many to unpack; a click inspects one (UI/Pallet.lua),
+-- or why it cannot.
+function IU:PalletTooltip(cell, x)
+	local PL, CS, DU = ns.Pallets, ns.Cases, ns.DisplaysUI
+	GameTooltip:SetOwner(cell, (cell.col or 0) >= 4 and "ANCHOR_LEFT" or "ANCHOR_RIGHT")
+	GameTooltip:AddLine(PL:Name(x.ed), 0.62, 0.9, 1)
+	local coll = CS and CS.COLLECTION and CS.COLLECTION[x.ed]
+	if coll then
+		GameTooltip:AddLine(L[coll], 0.7, 0.7, 0.72)
+	end
+	if CS and CS.Limited and CS:Limited(x.ed) then
+		GameTooltip:AddLine(L["Limited Edition"], 1, 0.79, 0.29)
+	end
+	local n = PL:Count(x.ed)
+	GameTooltip:AddLine(n == 1 and L["1 pallet to unpack"] or string.format(L["%d pallets to unpack"], n), 1, 0.92, 0.75)
+	GameTooltip:AddLine(L["Unpacked: its 16 cases go among your cases to open, with a key of their edition each."], 0.85, 0.85, 0.85, true)
+	local ok, why = PL:CanOpen(x.ed)
+	if ok then
+		GameTooltip:AddLine(L["Click: inspect it"], 0.4, 1, 0.4)
+	elseif why and DU and DU.WHY and DU.WHY[why] then
+		GameTooltip:AddLine(L[DU.WHY[why]], 1, 0.45, 0.4, true)
+	end
+	GameTooltip:Show()
+end
+
 function IU:ClickItem(cell, x, button)
 	-- (1.14.3: another player's: theirs to open, never mine)
 	if x.theirs then
@@ -1141,12 +1661,107 @@ function IU:ClickItem(cell, x, button)
 		end
 		return
 	end
+	-- (1.15.1: a pallet inspected, UI/Pallet.lua)
+	if x.item == "pallet" then
+		local ok = ns.PalletUI and ns.PalletUI:Inspect(x.ed)
+		if not ok then
+			self:PalletTooltip(cell, x)
+		end
+		return
+	end
+	-- (1.15.1, his words of November 20, 1 h 54: « avec clique droit l'utiliser ») a potion: a right click drinks it, as an
+	-- item of the bags; a click, what it is
+	if x.item == "potion" then
+		if button == "RightButton" then
+			return self:DrinkPotion(x.po)
+		end
+		return self:EnterItem(cell, x)
+	end
+	-- (1.15.3, his words of November 23, 13 h 09: « a activer comme un objet ») a buff of the Winter Veil: a right click uses
+	-- it, as a potion is drunk; a click, what it is
+	if x.item == "veilbuff" then
+		if button == "RightButton" then
+			return self:UseVeilBuff(x.vb)
+		end
+		return self:EnterItem(cell, x)
+	end
+	-- (1.15.1, his words of November 20, 11 h 58: the rewards to choose shown, UI/Offers.lua)
+	if x.item == "offer" then
+		return self:ClickOffer(cell, x)
+	end
+	-- (1.15.4: the souvenir packages opened as the cases are, UI/CrateSouvenir.lua; 1.15.6: their album gone, no right
+	-- click; 28 November: a right click, the souvenirs in the album once one is mine)
+	if x.item == "souvenir" then
+		local SVp = ns.Souvenirs
+		if button == "RightButton" and SVp and SVp:WonCount() > 0 and A.ShowSouvenirs then
+			ns.Play(ns.SND.page)
+			return A:ShowSouvenirs()
+		end
+		ns.Play(ns.SND.click)
+		if CR.ShowSouvenir then
+			CR:ShowSouvenir()
+		end
+		return
+	end
 	if button == "RightButton" and x.item == "case" and A.ShowCases then
 		ns.Play(ns.SND.page)
 		return A:ShowCases(x.ed, "collection")
 	end
 	ns.Play(ns.SND.click)
 	CR:Show(x.ed)
+end
+
+-- (1.15.1) A potion drunk (Gifts.lua: PO:Drink): the drinking of the game, then the chime; else why not, in red at the top
+-- of the screen as the game says it (a stronger one under way: the words of the game).
+local DRINK_WHY = {
+	none = "You have none left.",
+	level = "Your collector level is too low.",
+	reroll = "Your main character drinks it: on a reroll, its time would wait.",
+	closed = "Curator is closed.",
+}
+function IU:DrinkPotion(kind)
+	local PO, MC, G = ns.Potions, ns.Merchant, ns.Gifts
+	if not PO then
+		return false
+	end
+	local ok, why = PO:Drink(kind)
+	if not ok then
+		local msg = (why == "bounced") and PO.Bounced() or L[DRINK_WHY[why] or DRINK_WHY.closed]
+		if MC and MC.Say then
+			MC.Say(msg)
+		else
+			ns.Print(msg)
+		end
+		return false
+	end
+	ns.PlayFor(ns.SND.potion, 1.6, IU)
+	ns.Delay(0.45, function()
+		ns.Play(ns.SND.potionChime)
+	end, IU)
+	local d = PO:Def(kind)
+	ns.Print(L["%s: %s."], L[d.name], G and G:BoostLine("xp", d.p, d.sec) or "")
+	return true
+end
+
+-- (1.15.3) A buff of the Winter Veil used (Discovery.lua: V:UseBuff): the chime of the potions; under way, or waiting its
+-- turn behind another of its kind (said in the chat); else why not, at the top of the screen.
+function IU:UseVeilBuff(id)
+	local V, MC = ns.Veil, ns.Merchant
+	if not (V and V.UseBuff) then
+		return false
+	end
+	local ok, why = V:UseBuff(id)
+	if not ok then
+		local msg = L[(why == "reroll" and "Your main character uses it: on a reroll, its time would wait.") or DRINK_WHY[why] or DRINK_WHY.closed]
+		if MC and MC.Say then
+			MC.Say(msg)
+		else
+			ns.Print(msg)
+		end
+		return false
+	end
+	ns.Play(ns.SND.potionChime)
+	return true
 end
 
 -- Under the items, as under the copies: on the left (where the album of the copies is chosen) the collection (the
@@ -1191,11 +1806,17 @@ function IU:PaintCasesPage(page, kind)
 	if b.armedCase ~= ed then
 		b.armed = nil
 	end
-	if Armed(b) then
+	-- (1.15.1, his words of November 18: the keys of the Winter Veil from December 1 only, its case seen before)
+	local onSale = not (ed and CS.KeyOnSale) or CS:KeyOnSale(ed)
+	if not onSale then
+		b.armed = nil
+		b:SetText((CS.OpensLater and CS:OpensLater(ed)) and L["Keys from December 1"] or L["Buy a key"])
+	elseif Armed(b) then
 		b:SetText(L["Confirm"])
 	else
-		b:SetText(L["Buy a key"] .. "  " .. (RB and RB.Text(CS:KeyPrice(), 13) or tostring(CS:KeyPrice())))
+		b:SetText(L["Buy a key"] .. "  " .. (RB and RB.Text(CS:KeyPrice(ed), 13) or tostring(CS:KeyPrice(ed))))
 	end
+	CuratorOctoFull.SetEnabled(b, onSale)
 	Fit(b, 150)
 	CuratorOctoFull.SetScript(b, "OnClick", function()
 		IU:BuyKey(b, ed)
@@ -1204,8 +1825,13 @@ function IU:PaintCasesPage(page, kind)
 		GameTooltip:SetOwner(b, "ANCHOR_TOP")
 		GameTooltip:AddLine(string.format(L["A key of the %s"], title), 1, 0.84, 0.26)
 		GameTooltip:AddLine(L["One key opens one case of its edition."], 1, 1, 1, true)
-		GameTooltip:AddLine(string.format(L["Price: %s"], RB.Text(CS:KeyPrice(), 13)), 1, 0.82, 0.25)
-		GameTooltip:AddLine(string.format(L["Your rubies: %s"], RB.Text(RB:Balance(), 13)), 0.85, 0.85, 0.88)
+		if not onSale then
+			GameTooltip:AddLine((CS.OPENS_SAY and CS.OPENS_SAY[ed] and L[CS.OPENS_SAY[ed]]) or L["The keys of this edition are not on sale now."], 1, 0.6, 0.4, true)
+			GameTooltip:Show()
+			return
+		end
+		GameTooltip:AddLine(string.format(L["Price: %s"], RB.Text(CS:KeyPrice(ed), 13)), 1, 0.82, 0.25)
+		GameTooltip:AddLine(string.format(L["Your rubies: %s"], RB.Purse(13)), 0.85, 0.85, 0.88)
 		GameTooltip:AddLine(Armed(b) and L["Click again to confirm."] or L["Click, then click again to confirm."], 0.3, 1, 0.3)
 		GameTooltip:Show()
 	end)
@@ -1228,11 +1854,18 @@ function IU:PaintCasesPage(page, kind)
 		self:PaintSell()
 	end
 	-- (none: where they come from, what a key does)
-	if kind == "cases" then
-		page.empty:SetText(L["No case yet."] .. "\n\n" .. L["The cases come from the creatures that give experience (1 in 100) and the quests turned in (4 in 100)."])
-	else
-		page.empty:SetText(L["No key yet."] .. "\n\n" .. string.format(L["A key of its edition opens a case: %s each, none given."], RB and RB.Text(CS:KeyPrice(), 12) or ""))
+	-- (1.15.0: edition by edition, those that drop; Cases.lua, CS.DROPS)
+	local words = { kind == "cases" and L["No case yet."] or L["No key yet."] }
+	for _, d in ipairs(CS.DROPS or {}) do
+		local say
+		if kind == "cases" then
+			say = CS.WhereFrom and CS:WhereFrom(d.case) or ""
+		else
+			say = string.format(L["A key of its edition opens a case: %s each, none given."], RB and RB.Text(CS:KeyPrice(d.case), 12) or "")
+		end
+		words[CuratorOctoFull.Length(words) + 1] = "|cffffd65a" .. EdName(d.case) .. "|r\n" .. say
 	end
+	page.empty:SetText(table.concat(words, "\n\n"))
 	if not self.sell then
 		if kind == "cases" then
 			A:SetTitle(L["Inventory"], string.format(L["Cases to open: %d"], CS:Total()))
@@ -1250,6 +1883,92 @@ function IU:HideCasesPage(page)
 	if page.itemHead then
 		page.itemHead:Hide()
 	end
+end
+
+-- (1.15.1, his words of November 20: « Dans le "Booster" onglet je veux que ça affiche juste les boosters comme pour les
+-- caisses. Comme l'inventaire. ») The boosters of the inventory: what Everything shows of them (the golden boosters, the
+-- boosters of each album, the displays; each in one slot, how many on it), the same clicks (a booster opened, a right
+-- click all of its album; a display inspected).
+function IU:PackLines()
+	local out = {}
+	for _, x in ipairs(self:AllItems(nil, false)) do
+		if x.item == "golden" or x.item == "pack" or x.item == "display" then
+			out[CuratorOctoFull.Length(out) + 1] = x
+		end
+	end
+	return out
+end
+
+-- Their page: the items in the grid of the copies; under them, as under the cases, on the left the rewards to choose
+-- that wait (UI/Offers.lua), on the right a gift code (UI/Gift.lua): the page of the boosters had them, it stays, from
+-- the booster bar and /curator boosters.
+function IU:PaintPacksPage(page)
+	if self.lensCell then
+		self:Leave(self.lensCell)
+	end
+	if self.caseLensCell then
+		self:LeaveCase(self.caseLensCell)
+	end
+	page.sort:Hide()
+	page.only:Hide()
+	local h = Head(page)
+	h:Show()
+	local LV = ns.Level
+	local n = (LV and LV.OfferCount) and LV:OfferCount() or 0
+	local blocked = ns.Reroll ~= nil and ns.Reroll.Blocks ~= nil and ns.Reroll:Blocks("choice")
+	local c = h.coll
+	c:SetText(string.format(L["Choose (%d)"], n))
+	Fit(c, 150)
+	CuratorOctoFull.SetShown(c, n > 0 and not blocked)
+	CuratorOctoFull.SetScript(c, "OnClick", function()
+		ns.Play(ns.SND.click)
+		if ns.OffersUI then
+			ns.OffersUI:Show()
+		end
+	end)
+	local b = h.buy
+	b.armed, b.armedCase = nil, nil
+	b:SetText(L["Gift code"])
+	CuratorOctoFull.SetEnabled(b, true)
+	Fit(b, 150)
+	CuratorOctoFull.SetShown(b, ns.GiftUI ~= nil)
+	CuratorOctoFull.SetScript(b, "OnClick", function()
+		ns.Play(ns.SND.click)
+		GameTooltip:Hide()
+		if ns.GiftUI then
+			ns.GiftUI:Show()
+		end
+	end)
+	CuratorOctoFull.SetScript(b, "OnEnter", function()
+		GameTooltip:SetOwner(b, "ANCHOR_TOP")
+		GameTooltip:AddLine(L["Gift code"], 1, 1, 1)
+		GameTooltip:AddLine(L["Redeem a code the author of Curator gave you: rewards to choose, rubies."], 1, 0.82, 0.25, true)
+		GameTooltip:Show()
+	end)
+	CuratorOctoFull.SetScript(b, "OnLeave", function()
+		GameTooltip:Hide()
+	end)
+	local lines = self:PackLines()
+	self.lines = lines
+	self:PaintGrid(page, lines)
+	-- (none: where they come from, as the page of the boosters says it)
+	local words = { L["No booster to open"] }
+	local R = ns.Rewards
+	if R and R.Bar and R.WeekMax and ns.PACK_POINTS then
+		words[CuratorOctoFull.Length(words) + 1] = string.format(L["Your bar of the world fills with all you do where an album lives: each time it is full, a booster of that album (%d%% now)."], math.floor(100 * R:Bar("world") / ns.PACK_POINTS))
+		words[CuratorOctoFull.Length(words) + 1] = string.format(L["In the dungeons and the raids, a bar of their own: %d boosters a week at most in the dungeons, %d in the raids, their album yours to choose."], R:WeekMax("dungeon"), R:WeekMax("raid"))
+	end
+	words[CuratorOctoFull.Length(words) + 1] = L["Each collector level: a reward to choose among three."]
+	words[CuratorOctoFull.Length(words) + 1] = L["The quests of the collector: rewards to choose, experience and rubies."]
+	words[CuratorOctoFull.Length(words) + 1] = L["The reseller of the vendors of general goods sells displays: 16 boosters of an album."]
+	page.empty:SetText(table.concat(words, "\n\n"))
+	local packs, displays = ns.TotalPacks() + self.GoldenCount(), 0
+	for _, x in ipairs(lines) do
+		if x.item == "display" then
+			displays = displays + (x.of or 0)
+		end
+	end
+	A:SetTitle(L["Inventory"], string.format(L["Boosters: %d"], packs) .. "  ·  " .. string.format(L["Displays: %d"], displays))
 end
 
 -- A key bought over the cases or the keys: a first click arms the button, a second within its seconds pays.
@@ -1281,6 +2000,6 @@ function IU:BuyKey(b, case)
 	ns.Play(ns.SND.coins)
 	ns.Play(ns.SND.claim)
 	local def = ns.Crates and ns.Crates[case]
-	ns.Print(L["A key of the %s, for %s."], L[(def and def.title) or "Test case"], ns.Rubies.Text(CS:KeyPrice()))
+	ns.Print(L["A key of the %s, for %s."], L[(def and def.title) or "Test case"], ns.Rubies.Text(CS:KeyPrice(case)))
 	A:Refresh()
 end

@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 local L = setmetatable({}, { __index = function(_, k) return ns.L[k] end })
 local MEDIA = ns.MEDIA
@@ -451,5 +452,224 @@ end
 ns.On("TALENTS_CHANGED", function()
 	if WU.frame and WU.frame:IsShown() and not (ns.Talents and ns.Talents:Has("wheel")) then
 		WU.frame:Hide()
+	end
+end)
+
+-------------------------------------------------------------------------------
+-- (1.15.1, the trees of the talents redone, his word of November 19: « il faut vraiment jouer sur le côté gambling ») All
+-- In, a talent of the Gambler (Talents.lua: TL:AllIn), on the screen: once a week, a stake of rubies (a part of the
+-- most it can bet: a tenth of the purse, 50 000 at most), doubled or lost. The coin is tossed when the button is clicked
+-- (its rubies moved at once: closed while it spins, nothing is lost); it spins, then falls on its side.
+-------------------------------------------------------------------------------
+local AU = {}
+ns.AllInUI = AU
+local AW, AH = 380, 330
+local SHARES = { 0.25, 0.5, 0.75, 1 }
+local COIN = "Interface\\Icons\\INV_Misc_Coin_09"
+
+function AU:Build()
+	if self.frame then
+		return self.frame
+	end
+	local f = S.Window("CuratorAllIn", AW, AH)
+	tinsert(UISpecialFrames, "CuratorAllIn")
+	f:SetFrameStrata("HIGH")
+	f:SetToplevel(true)
+	f:EnableMouse(true)
+	f:SetPoint("CENTER", UIParent, "CENTER", 0, 40)
+	f:Hide()
+	if f.SetPortraitToAsset then
+		f:SetPortraitToAsset(COIN)
+	end
+	f.drag = S.DragBar(f, 22)
+	if f.CloseButton then
+		CuratorOctoFull.SetScript(f.CloseButton, "OnClick", function()
+			AU:Hide()
+		end)
+	end
+	f.say = S.Text(f, "GameFontHighlightSmall")
+	f.say:SetPoint("TOP", 20, -32)
+	f.say:SetWidth(AW - 110)
+	CuratorOctoFull.SetWordWrap(f.say, true)
+	f.say:SetTextColor(0.9, 0.84, 0.7)
+	-- the coin
+	f.coin = f:CreateTexture(nil, "ARTWORK")
+	f.coin:SetTexture(COIN)
+	CuratorOctoFull.SetSize(f.coin, 72, 72)
+	f.coin:SetPoint("TOP", 0, -92)
+	f.glow = f:CreateTexture(nil, "BACKGROUND")
+	f.glow:SetTexture(MEDIA .. "Glow")
+	f.glow:SetBlendMode("ADD")
+	f.glow:SetPoint("CENTER", f.coin, "CENTER")
+	CuratorOctoFull.SetSize(f.glow, 180, 180)
+	f.glow:SetVertexColor(1, 0.8, 0.3)
+	f.glow:SetAlpha(0.25)
+	-- the stake: its parts of the most it can bet
+	f.stake = S.Text(f, "GameFontNormalLarge")
+	f.stake:SetPoint("TOP", f.coin, "BOTTOM", 0, -14)
+	f.parts = {}
+	local bw = 70
+	for i, k in ipairs(SHARES) do
+		local i, k = i, k; local b = S.Button(f, string.format(("%d %%"), k * 100), bw, 22)
+		b:SetPoint("TOP", f.stake, "BOTTOM", (i - (CuratorOctoFull.Length(SHARES) + 1) / 2) * (bw + 6), -10)
+		CuratorOctoFull.SetScript(b, "OnClick", function()
+			AU.share = k
+			AU.armed = nil
+			ns.Play(ns.SND.click)
+			AU:Paint()
+		end)
+		f.parts[i] = b
+	end
+	f.result = S.Text(f, "GameFontNormal")
+	f.result:SetPoint("TOP", f.stake, "BOTTOM", 0, -46)
+	f.result:SetWidth(AW - 40)
+	CuratorOctoFull.SetWordWrap(f.result, true)
+	f.bet = S.Button(f, "", 200, 26)
+	f.bet:SetPoint("BOTTOM", 0, 18)
+	if f.bet.SetMotionScriptsWhileDisabled then
+		CuratorOctoFull.SetMotionScriptsWhileDisabled(f.bet, true)
+	end
+	CuratorOctoFull.SetScript(f.bet, "OnClick", function()
+		AU:BetClick()
+	end)
+	CuratorOctoFull.SetScript(f, "OnUpdate", function(_, elapsed)
+		AU:Tick(elapsed)
+	end)
+	self.frame = f
+	self.share = self.share or 0.5
+	return f
+end
+
+function AU:Open()
+	local T = TL()
+	if not (T and T:Has("allin")) then
+		return false
+	end
+	local f = self:Build()
+	f:SetTitle(T:Name("allin"))
+	f:Show()
+	f:Raise()
+	ns.Play(ns.SND.open)
+	self:Paint()
+	return true
+end
+
+function AU:Hide()
+	if self.frame and self.frame:IsShown() then
+		self.frame:Hide()
+		ns.Play(ns.SND.close)
+	end
+end
+
+-- The stake of the part chosen (1 at least).
+function AU:Stake()
+	local T = TL()
+	local most = T and T:AllInMax() or 0
+	return math.max(1, math.floor(most * (self.share or 0.5)))
+end
+
+function AU:Paint()
+	local f = self.frame
+	if not (f and f:IsShown()) then
+		return
+	end
+	local T = TL()
+	local RB = ns.Rubies
+	f.say:SetText(L["Once a week, all in: up to a tenth of your rubies, 50 000 at most. 45 % to double your stake; else, it is lost."])
+	if self.anim then
+		return
+	end
+	local ready = T and T:Ready("allin")
+	local most = ready and T:AllInMax() or 0
+	for i, b in ipairs(f.parts) do
+		CuratorOctoFull.SetShown(b, ready and most > 0)
+		CuratorOctoFull.SetEnabled(b, SHARES[i] ~= self.share)
+	end
+	if ready and most > 0 then
+		f.stake:SetText(string.format(L["Your stake: %s"], RB.Text(self:Stake(), 16)))
+		CuratorOctoFull.SetDesaturated(f.coin, false)
+		local armed = self.armed and GetTime() - self.armed < 3
+		f.bet:SetLabel(armed and L["Confirm"] or L["All in!"])
+		CuratorOctoFull.SetEnabled(f.bet, true)
+		if not self.last then
+			f.result:SetText("")
+		end
+	else
+		f.stake:SetText(ready and L["Not a ruby to bet."] or "")
+		CuratorOctoFull.SetDesaturated(f.coin, true)
+		f.bet:SetLabel(ready and L["All in!"] or string.format(L["Again in %s"], ns.Duration(T and T:Left("allin") or 0)))
+		CuratorOctoFull.SetEnabled(f.bet, false)
+	end
+	if self.last then
+		local x = self.last
+		if x.won then
+			f.result:SetText(string.format(L["Won! Your stake doubled: %s."], RB.Text(2 * x.stake, 13)))
+			f.result:SetTextColor(1, 0.82, 0.3)
+		else
+			f.result:SetText(string.format(L["Lost: %s stay with the house."], RB.Text(x.stake, 13)))
+			f.result:SetTextColor(0.8, 0.78, 0.86)
+		end
+	end
+end
+
+function AU:BetClick()
+	local T = TL()
+	if not T or self.anim or (ns.Beta and ns.Beta.Blocked and ns.Beta:Blocked()) then
+		return
+	end
+	if not (self.armed and GetTime() - self.armed < 3) then
+		self.armed = GetTime()
+		ns.Play(ns.SND.click)
+		self:Paint()
+		return
+	end
+	self.armed = nil
+	local ok, won, stake = T:AllIn(self:Stake())
+	if not ok then
+		ns.Play(ns.SND.close)
+		self:Paint()
+		return
+	end
+	self.last = nil
+	self.anim = { t = 0, won = won, stake = stake }
+	self.frame.result:SetText("")
+	CuratorOctoFull.SetEnabled(self.frame.bet, false)
+	ns.Play(ns.SND.cardFlip)
+end
+
+-- The coin that spins (its width as it turns), then falls.
+local SPIN = 1.8
+function AU:Tick(elapsed)
+	local a = self.anim
+	local f = self.frame
+	if not (a and f) then
+		return
+	end
+	a.t = a.t + (elapsed or 0)
+	local k = math.min(1, a.t / SPIN)
+	local turns = 9 * (1 - (1 - k) ^ 2)
+	local w = math.abs(math.cos(turns * math.pi))
+	CuratorOctoFull.SetSize(f.coin, math.max(4, 72 * w), 72)
+	if k < 1 then
+		return
+	end
+	CuratorOctoFull.SetSize(f.coin, 72, 72)
+	self.anim = nil
+	self.last = { won = a.won, stake = a.stake }
+	local RB = ns.Rubies
+	if a.won then
+		ns.Play(ns.SND.coins)
+		Hud.Burst(f.coin, { 1, 0.82, 0.3 }, 30, 150, 18)
+		ns.Print(string.format(L["All In: won! %s."], RB.Text(2 * a.stake)))
+	else
+		ns.Play(ns.SND.close)
+		ns.Print(string.format(L["All In: lost, %s."], RB.Text(a.stake)))
+	end
+	self:Paint()
+end
+
+ns.On("TALENTS_CHANGED", function()
+	if AU.frame and AU.frame:IsShown() and not (ns.Talents and ns.Talents:Has("allin")) then
+		AU.frame:Hide()
 	end
 end)

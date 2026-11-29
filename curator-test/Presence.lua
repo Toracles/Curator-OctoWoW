@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 local L = setmetatable({}, { __index = function(_, k) return ns.L[k] end })
 
@@ -97,7 +98,7 @@ function P:Line()
 		local ok, _, file = pcall(UnitClass, "player")
 		class = (ok and type(file) == "string" and not Secret(file) and CuratorOctoFull.Match(file, "^%u+$")) or "-"
 	end
-	return string.format(("L:1:%s,%d,%s"), ns.version or "-", level, class)
+	return string.format(("L:1:%s,%d,%s"), (ns.ShownVersion and ns.ShownVersion()) or ns.version or "-", level, class)
 end
 
 function P:Join()

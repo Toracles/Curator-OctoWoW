@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 local L = setmetatable({}, { __index = function(_, k) return ns.L[k] end })
 local MEDIA = ns.MEDIA
@@ -7,6 +8,8 @@ local S = ns.Skin
 
 local B = {}
 ns.Booster = B
+-- (1.15.0: between the button of the next boosters and those beside it, the room of its arrows, B:ShowPick)
+B.PICK_GAP = 36
 -- (the button that leaves the scene, by where the booster was opened from: its page again; 1 November, the inventory)
 B.BACK_LABEL = { boosters = "Boosters", inventory = "Inventory" }
 
@@ -396,6 +399,14 @@ function B:Build()
 	s.all = ns.Button(s, L["Open all"], 200, 26)
 	CuratorOctoFull.SetScript(s.all, "OnClick", function()
 		ns.Play(ns.SND.click)
+		-- (1.15.0, his word: so many as were chosen with its arrows, B:Picked; his word of November 12 at 17 h 36, « on ne
+		-- peut pas choisir "1" »: one, this booster, as a click on it)
+		if B:CanPick() and B.opts then
+			B.opts.count = B:Picked("all")
+			if B.opts.count <= 1 then
+				return B:Tear()
+			end
+		end
 		B:OpenAll()
 	end)
 	s.all:Hide()
@@ -436,7 +447,7 @@ function B:Build()
 		B:StartRedraw()
 	end)
 	CuratorOctoFull.SetScript(s.redraw, "OnEnter", function(b)
-		B:TalentButtonTooltip(b, B.mode == "contract" and "second" or "reroll")
+		B:TalentButtonTooltip(b, "reroll")
 	end)
 	CuratorOctoFull.SetScript(s.redraw, "OnLeave", function()
 		GameTooltip:Hide()
@@ -447,10 +458,11 @@ function B:Build()
 	s.again:SetPoint("CENTER", 0, -284)
 	CuratorOctoFull.SetScript(s.again, "OnClick", function()
 		ns.Play(ns.SND.click)
-		B:Again()
+		-- (1.15.0, his word: the next one, or so many as were chosen with its arrows)
+		B:AgainPicked()
 	end)
 	s.album = ns.Button(s, L["Album"], 150, 26)
-	s.album:SetPoint("RIGHT", s.again, "LEFT", -14, 0)
+	s.album:SetPoint("RIGHT", s.again, "LEFT", -B.PICK_GAP, 0)
 	CuratorOctoFull.SetScript(s.album, "OnClick", function()
 		ns.Play(ns.SND.click)
 		s:Hide()
@@ -470,7 +482,7 @@ function B:Build()
 		end
 	end)
 	s.close = ns.Button(s, L["Close"], 150, 26)
-	s.close:SetPoint("LEFT", s.again, "RIGHT", 14, 0)
+	s.close:SetPoint("LEFT", s.again, "RIGHT", B.PICK_GAP, 0)
 	CuratorOctoFull.SetScript(s.close, "OnClick", function()
 		ns.Play(ns.SND.close)
 		s:Hide()
@@ -788,11 +800,11 @@ function B:PlaceUI()
 	At(s.revealAll, "CENTER", s, "CENTER", 0, small and -262 or -248)
 	At(s.all, "CENTER", s, "CENTER", 0, small and -262 or -248)
 	At(s.again, "CENTER", s, "CENTER", 0, small and -322 or -284)
-	-- (beside it, at the same scale)
+	-- (beside it, at the same scale; 1.15.0: room for its arrows between them)
 	s.album:ClearAllPoints()
-	s.album:SetPoint("RIGHT", s.again, "LEFT", -14, 0)
+	s.album:SetPoint("RIGHT", s.again, "LEFT", -B.PICK_GAP, 0)
 	s.close:ClearAllPoints()
-	s.close:SetPoint("LEFT", s.again, "RIGHT", 14, 0)
+	s.close:SetPoint("LEFT", s.again, "RIGHT", B.PICK_GAP, 0)
 	At(s.summary, "CENTER", s, "CENTER", 0, -190)
 	if self.PlaceCaseResult then self:PlaceCaseResult() end
 	self:PlaceHint(self.hintY or -206)
@@ -1378,6 +1390,8 @@ function B:ResetScene()
 	s.again:Hide()
 	s.album:Hide()
 	s.close:Hide()
+	-- (1.15.0: the arrows of the number to open, until a button shows them again)
+	self:HidePick()
 	s.summary:SetText("")
 	s.hint:SetText("")
 	s.bar:Hide()
@@ -1586,7 +1600,8 @@ function B:PackLands()
 			end, self)
 		elseif self:CanOpenAll() then
 			local s = self.frame
-			s.all:SetLabel(string.format(L["Open all (%d)"], ns.Packs(self.series)))
+			-- (1.15.0, his word: how many at once, chosen with its arrows; all of them, ten at most)
+			self:PaintAll()
 			-- (a sealed pack: under the words under its chains)
 			local small = self:Small()
 			At(s.all, "CENTER", s, "CENTER", 0, self.lair and (small and -318 or -308) or (small and -262 or -248))
@@ -1814,6 +1829,16 @@ function B:GambleNote(picks)
 			col = { 1, 0.45, 0.4 }
 		else
 			text, col = L["Double or Nothing: nothing won, nothing lost."], { 0.85, 0.85, 0.85 }
+		end
+	end
+	-- (1.15.3, the tickets of players: Side Bet never seen at work) its stake on this booster, its result after the cards
+	-- (Talents.lua: TL:Kept)
+	if picks.sidebet then
+		local side = L["Side Bet: 1 000 rubies on this booster, its result after the cards."]
+		if text then
+			text = text .. "  ·  " .. side
+		else
+			text, col = side, { 1, 0.82, 0.3 }
 		end
 	end
 	if not text then
@@ -2405,7 +2430,7 @@ function B:TellUntold()
 	for _, pick in ipairs(self.picks) do
 		if not pick.told and (pick.card.rarity >= 4 or pick.finish) then
 			pick.told = true
-			ns.Guild:Announce(pick.card, pick.finish)
+			ns.Guild:Announce(pick.card, pick.finish, pick.ci)
 		end
 	end
 end
@@ -2680,7 +2705,7 @@ function B:OnRevealed(c, auto, cine)
 	-- the guild hears about the best pulls (not about test boosters)
 	if (r >= 4 or pick.finish) and not self.opts.test and self.mode ~= "contract" and not pick.told then
 		pick.told = true
-		ns.Guild:Announce(pick.card, pick.finish)
+		ns.Guild:Announce(pick.card, pick.finish, pick.ci)
 	end
 	-- (1.12.0) a card of Hallow's End: a swarm of bats out of it, a puff of smoke (UI/HallowLair.lua)
 	if c.hallowBack and self.HallowBurst then
@@ -2842,16 +2867,15 @@ function B:CanRedraw()
 	if not TL or (self.opts and self.opts.test) or self.autoAll then
 		return false
 	end
-	if self.mode == "contract" then
-		return self.result ~= nil and TL:Ready("second")
-	end
+	-- (1.15.3, his words of November 23: Second Chance a talent of the cases only, Cases.lua: CS:Redraw; no card of a
+	-- contract drawn again)
 	return self.mode == "booster" and TL:Ready("reroll")
 end
 
 function B:OfferRedraw()
 	local s = self.frame
 	if self.state == "done" and self:CanRedraw() then
-		s.redraw:SetLabel(self.mode == "contract" and L["Second chance"] or L["Redraw a card"])
+		s.redraw:SetLabel(L["Redraw a card"])
 		FadeIn(s.redraw, 0.3, self)
 	else
 		s.redraw:Hide()
@@ -2879,13 +2903,7 @@ function B:RedrawCard(i)
 	end
 	self.redrawing = nil
 	local np
-	if self.mode == "contract" then
-		local r = ns.Contract:Redraw(self.result, i)
-		if r then
-			np = { card = r.card, finish = r.finish, shiny = r.finish == "shiny", holo = r.finish == "holo", new = r.new, count = r.count,
-				look = C:FinishLook(r.card, r.finish), redrawn = true }
-		end
-	elseif TL:Ready("reroll") then
+	if self.mode == "booster" and TL:Ready("reroll") then
 		np = C:Redraw(self.series, self.picks, i)
 		if np then
 			TL:Use("reroll")
@@ -3306,6 +3324,10 @@ function B:CheckDone()
 		if CuratorOctoFull.Length(self.picks) > 1 then
 			-- several contracts: their new cards; the place of the finest of them takes the screen
 			s.summary:SetText(string.format(L["New cards: %d"], new))
+			if self.ctAll and self.ctFrom then
+				s.summary:SetText(string.format(L["New cards: %d"], new) .. "   ·   " .. string.format(L["Cards %d to %d of %d"], self.ctFrom,
+					self.ctFrom + CuratorOctoFull.Length(self.picks) - 1, CuratorOctoFull.Length(self.ctAll)))
+			end
 			local best = p
 			for _, q in ipairs(self.picks) do
 				if q.card.rarity > best.card.rarity then
@@ -3352,8 +3374,15 @@ function B:CheckDone()
 			self:FillXP()
 		end
 		if self.mode == "contract" then
+			self:HidePick()
 			CuratorOctoFull.SetEnabled(s.again, true)
-			s.again:SetLabel(L["New contract"])
+			-- (1.15.0: up to a hundred contracts at once, their new cards ten at a time: UI/Contract.lua, B:ContractNextPage)
+			local all, from = self.ctAll, self.ctFrom
+			if all and from and from + B.CT_PAGE <= CuratorOctoFull.Length(all) then
+				s.again:SetLabel(string.format(L["Next cards (%d / %d)"], math.min(CuratorOctoFull.Length(all), from + B.CT_PAGE - 1), CuratorOctoFull.Length(all)))
+			else
+				s.again:SetLabel(L["New contract"])
+			end
 			s.album:SetLabel(L["Album"])
 			FadeIn(s.album, 0.3, self)
 			FadeIn(s.close, 0.3, self)
@@ -3363,8 +3392,8 @@ function B:CheckDone()
 			return
 		end
 		local left = self:Left()
-		CuratorOctoFull.SetEnabled(s.again, left > 0)
-		s.again:SetLabel(L["Open another"] .. " (" .. left .. ")")
+		-- (1.15.0, his word: the next one, or so many as are chosen with its arrows)
+		self:PaintAgain(left)
 		s.album:SetLabel(L[(self.opts and B.BACK_LABEL[self.opts.from or ""]) or "Album"])
 		FadeIn(s.album, 0.3, self)
 		FadeIn(s.close, 0.3, self)
@@ -3379,6 +3408,197 @@ function B:CheckDone()
 			end
 		end
 	end) end, self)
+end
+
+-------------------------------------------------------------------------------
+-- (1.15.0, his word of November 12: « Sur la page ou on va ouvrir les boosters y'a pas le choix d'ouvrir X boosters, il
+-- faut le mettre. ») How many boosters the scene opens next: chosen with the arrows on each side of its button, or the
+-- wheel of the mouse over it (Shift: straight to the end); one to ten, never more than the album has left; kept with
+-- the choice of the page of the boosters (db.packsAtOnce, UI/Boosters.lua: A:AtOnce). Its buttons: the one under a
+-- sealed booster ("all"; his word of November 12 at 17 h 36: one too, this booster as a click on it opens it), the one
+-- of the end of a booster
+-- ("again") and the one of the end of several ("next": UI/OpenAll.lua, B:BatchButtons; as many as the last ones until
+-- the arrows change it).
+-------------------------------------------------------------------------------
+B.PICK_MAX = 10
+
+-- Whether the scene offers the choice: boosters of an album (not golden ones, not a test, not a contract), a character
+-- that opens them.
+function B:CanPick()
+	return self.mode == "booster" and self.series ~= nil and not (self.opts and (self.opts.test or self.opts.golden))
+		and not (ns.Reroll and ns.Reroll:NoOpening())
+end
+
+-- The number chosen for a button (what: "all", "again", "next"; left: the boosters of the album).
+function B:Picked(what, left)
+	left = left or (self.series and ns.Packs(self.series)) or 0
+	local most = math.max(1, math.min(self.PICK_MAX, left))
+	local least = 1
+	local saved = math.floor(tonumber(ns.db and ns.db.packsAtOnce) or 0)
+	local n
+	if what == "all" then
+		n = saved >= 1 and saved or most
+	elseif what == "next" then
+		local b = self.batch
+		n = (b and tonumber(b.count)) or self.PICK_MAX
+	else
+		n = saved >= 1 and saved or 1
+	end
+	return math.max(least, math.min(most, math.floor(n)))
+end
+
+-- The arrows of a button of the choice, made with their first use (they go with it: hidden, faded, scaled with it).
+function B:PickArrows(btn)
+	if btn.fewer then
+		return
+	end
+	local function Tip(a)
+		GameTooltip:SetOwner(a, "ANCHOR_TOP")
+		GameTooltip:AddLine(string.format(L["Boosters to open at once: %d"], B:Picked(B.pickWhat)), 1, 1, 1)
+		GameTooltip:AddLine(L["One to ten (Shift: straight to the end). The wheel of the mouse over the button changes it too."], 0.85, 0.85, 0.85, true)
+		GameTooltip:Show()
+	end
+	for _, dir in ipairs({ -1, 1 }) do
+		local _, dir = _, dir; local a = S.Arrow(btn, dir, 22)
+		a:SetPoint(dir < 0 and "RIGHT" or "LEFT", btn, dir < 0 and "LEFT" or "RIGHT", 0, 0)
+		CuratorOctoFull.SetScript(a, "OnClick", function()
+			B:StepPick(dir * ((IsShiftKeyDown and IsShiftKeyDown()) and B.PICK_MAX or 1))
+		end)
+		CuratorOctoFull.SetScript(a, "OnEnter", Tip)
+		CuratorOctoFull.SetScript(a, "OnLeave", function()
+			GameTooltip:Hide()
+		end)
+		if a.SetMotionScriptsWhileDisabled then
+			CuratorOctoFull.SetMotionScriptsWhileDisabled(a, true)
+		end
+		a:Hide()
+		if dir < 0 then
+			btn.fewer = a
+		else
+			btn.more = a
+		end
+	end
+	if btn.EnableMouseWheel then
+		btn:EnableMouseWheel(true)
+		CuratorOctoFull.SetScript(btn, "OnMouseWheel", function(_, delta)
+			if btn.more:IsShown() then
+				B:StepPick(delta > 0 and 1 or -1)
+			end
+		end)
+	end
+end
+
+-- The arrows of a button shown (what: the choice it serves), else hidden. True when shown.
+function B:ShowPick(btn, what, left)
+	self:PickArrows(btn)
+	local on = what ~= nil and self:CanPick() and (left or 0) >= 2
+	if on then
+		self.pickWhat = what
+		local n = self:Picked(what, left)
+		CuratorOctoFull.SetEnabled(btn.fewer, n > 1)
+		CuratorOctoFull.SetEnabled(btn.more, n < math.min(self.PICK_MAX, left))
+	end
+	CuratorOctoFull.SetShown(btn.fewer, on)
+	CuratorOctoFull.SetShown(btn.more, on)
+	return on
+end
+
+function B:HidePick()
+	local s = self.frame
+	for _, btn in ipairs({ s and s.all, s and s.again, s and s.batchNext }) do
+		if btn and btn.fewer then
+			btn.fewer:Hide()
+			btn.more:Hide()
+		end
+	end
+	self.pickWhat = nil
+end
+
+-- A button as wide as its words need (as the one of the end of several, UI/OpenAll.lua).
+local function Fit(btn, least)
+	local w = (btn.label and ns.TextWidth and ns.TextWidth(btn.label)) or 0
+	btn:SetWidth(math.max(least, math.ceil(w) + 44))
+end
+
+-- One more, or fewer (d), for the button that shows the arrows; kept for the next time.
+function B:StepPick(d)
+	local what = self.pickWhat
+	if not (what and ns.db and self.series) then
+		return
+	end
+	local left = ns.Packs(self.series)
+	local was = self:Picked(what, left)
+	local n = math.max(1, math.min(math.min(self.PICK_MAX, left), was + (tonumber(d) or 0)))
+	if n == was then
+		return
+	end
+	ns.db.packsAtOnce = n
+	if what == "next" and self.batch then
+		self.batch.count = n
+	end
+	ns.Play(ns.SND.click)
+	if what == "all" then
+		self:PaintAll()
+	elseif what == "again" then
+		self:PaintAgain()
+	elseif self.BatchButtons then
+		self:BatchButtons(false)
+	end
+	-- (its tooltip, with the new number)
+	local owner = GameTooltip:IsShown() and GameTooltip:GetOwner()
+	if owner and owner:IsShown() and owner:GetScript("OnEnter") and (owner == (self.frame.all and self.frame.all.fewer)
+		or owner == (self.frame.all and self.frame.all.more) or owner == (self.frame.again and self.frame.again.fewer)
+		or owner == (self.frame.again and self.frame.again.more)
+		or owner == (self.frame.batchNext and self.frame.batchNext.fewer) or owner == (self.frame.batchNext and self.frame.batchNext.more)) then
+		owner:GetScript("OnEnter")(owner)
+	end
+end
+
+-- The button under a sealed booster: all of them, ten at most, or so many as are chosen (one: this booster).
+function B:PaintAll()
+	local s = self.frame
+	local left = ns.Packs(self.series)
+	local n = self:Picked("all", left)
+	if n <= 1 then
+		s.all:SetLabel(L["Open 1 booster"])
+	else
+		s.all:SetLabel(n >= left and string.format(L["Open all (%d)"], left) or string.format(L["Open %d at once"], n))
+	end
+	Fit(s.all, 200)
+	self:ShowPick(s.all, "all", left)
+end
+
+-- The button of the end of a booster: the next one, or so many as are chosen.
+function B:PaintAgain(left)
+	local s = self.frame
+	left = left or self:Left()
+	local n = self:CanPick() and self:Picked("again", left) or 1
+	CuratorOctoFull.SetEnabled(s.again, left > 0)
+	if n >= 2 and left >= 2 then
+		s.again:SetLabel(left > n and string.format(L["Open the next %d (%d left)"], n, left) or string.format(L["Open the last %d"], n))
+	else
+		s.again:SetLabel(L["Open another"] .. " (" .. left .. ")")
+	end
+	Fit(s.again, 200)
+	self:ShowPick(s.again, "again", left)
+end
+
+-- Its click: so many as are chosen (two or more: they open together, UI/OpenAll.lua), else the next one.
+function B:AgainPicked()
+	local what = self.pickWhat
+	if self:CanPick() and (what == "again" or what == "next") then
+		local left = ns.Packs(self.series)
+		local n = self:Picked(what, left)
+		if n >= 2 and left >= 2 then
+			if what == "next" and self.batch and self.BatchAgain then
+				self.batch.count = n
+				return self:BatchAgain()
+			end
+			self.state = "done"
+			return self:Open(self.series, { from = self.opts and self.opts.from, all = true, count = n })
+		end
+	end
+	return self:Again()
 end
 
 -------------------------------------------------------------------------------
@@ -3609,6 +3829,10 @@ end
 function B:Again()
     if self.opts and self.opts.test then return end
 	if self.mode == "contract" then
+		-- (1.15.0: the next ten new cards of the contracts signed at once, before the desk)
+		if self.ContractNextPage and self:ContractNextPage() then
+			return
+		end
 		self.frame:Hide()
 		return ns.Album:Open("contract")
 	end

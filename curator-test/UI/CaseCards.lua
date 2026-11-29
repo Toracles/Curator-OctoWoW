@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 local L = setmetatable({}, { __index = function(_, k) return ns.L[k] end })
 local MEDIA = ns.MEDIA
@@ -123,7 +124,7 @@ function CM.New(parent, w)
 	local gp = CreateFrame("Frame", nil, o)
 	CuratorOctoFull.SetSize(gp, math.max(18, 104 * k), math.max(14, 70 * k))
 	gp:SetPoint("CENTER", f, "TOPRIGHT", -60 * k, -60 * k)
-	gp:SetFrameLevel(o:GetFrameLevel() + 2)
+	gp:SetFrameLevel(o:GetFrameLevel() + 3)
 	gp.bg = gp:CreateTexture(nil, "BACKGROUND")
 	gp.bg:SetAllPoints()
 	CuratorOctoFull.ColorTexture(gp.bg, 0.94, 0.92, 0.86, 0.96)
@@ -149,10 +150,55 @@ function CM.New(parent, w)
 	wf:Hide()
 	f.wearF = wf
 	f.wearFlip, f.wearTurn = {}, {}
-	-- (its count over its wear)
+	-- (1.15.0, his word: frosted by Jaina) its frost over all of it, its wear too, as on the cards of the cases (the stage
+	-- reached, whole; the next as far as it went; their sheen of ice, still); its flake and its share in its corner, the gem
+	-- of its forged finish under them
+	local fzf = CreateFrame("Frame", nil, f)
+	fzf:SetAllPoints()
+	fzf:SetFrameLevel(o:GetFrameLevel() + 2)
+	fzf:Hide()
+	f.frostF = fzf
+	f.frostL = {}
+	for i = 1, 2 do
+		local b = fzf:CreateTexture(nil, "ARTWORK", nil, i - 1)
+		b:SetAllPoints()
+		local hl = fzf:CreateTexture(nil, "ARTWORK", nil, 2 + i)
+		hl:SetAllPoints()
+		hl:SetBlendMode("ADD")
+		f.frostL[i] = { body = b, holo = hl }
+	end
+	-- (his word of November 11, 20 h 54: « personnage en premier plan pour cette caisse ») its figure over its frost: the
+	-- part of its picture its window shows, where its figure is (Media\\VeilFig<name>, UI/CrateCard.lua); a weapon of
+	-- legend, its icon in its ring
+	f.frostFig = fzf:CreateTexture(nil, "ARTWORK", nil, 6)
+	Place(f.frostFig, f, unpack(WIN))
+	f.frostFig:Hide()
+	f.frostIcon = fzf:CreateTexture(nil, "ARTWORK", nil, 6)
+	f.frostIcon:SetPoint("CENTER", f.aura, "CENTER")
+	CuratorOctoFull.SetSize(f.frostIcon, isz, isz)
+	f.frostIcon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+	local round2 = CuratorOctoFull.CreateMaskTexture(fzf)
+	round2:SetTexture(MEDIA .. "CircleMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+	round2:SetAllPoints(f.frostIcon)
+	CuratorOctoFull.AddMaskTexture(f.frostIcon, round2)
+	f.frostIcon:Hide()
+	f.frostRing = Tex(fzf, "ARTWORK", 7, "IconRing")
+	f.frostRing:SetPoint("CENTER", f.frostIcon, "CENTER")
+	CuratorOctoFull.SetSize(f.frostRing, isz * 1.24, isz * 1.24)
+	f.frostRing:SetVertexColor(1, 0.84, 0.4, 1)
+	f.frostRing:Hide()
+	-- (his word of November 11, 22 h 03: « le % sur la carte dans la DA »: its share on its badge, as on the cards of
+	-- the cases, UI/CrateCard.lua)
+	f.flake = Tex(fzf, "OVERLAY", 0, "VeilBadge")
+	CuratorOctoFull.SetSize(f.flake, math.max(26, 150 * k), math.max(13, 75 * k))
+	f.flake:SetPoint("CENTER", f, "TOPLEFT", 102 * k, -66 * k)
+	f.frostPct = Text(fzf, math.max(7, 38 * k), "OUTLINE")
+	f.frostPct:SetPoint("CENTER", f.flake, "LEFT", f.flake:GetWidth() * 0.6, -f.flake:GetHeight() * 0.055)
+	f.frostPct:SetTextColor(0.88, 0.97, 1)
+	-- (its count over its wear, its frost)
 	local top = CreateFrame("Frame", nil, f)
 	top:SetAllPoints()
-	top:SetFrameLevel(o:GetFrameLevel() + 2)
+	top:SetFrameLevel(o:GetFrameLevel() + 3)
 	f.count:SetParent(top)
 	for key, fn in pairs(M) do
 		f[key] = fn
@@ -162,7 +208,8 @@ end
 
 -- Its rank (1 to 5): its frame, its ground, the light behind its picture.
 function M:SetRank(tier)
-	tier = math.max(1, math.min(5, tonumber(tier) or 1))
+	-- (1.16.0: the industrial rank, 0, its frame CrateRank0)
+	tier = math.max(0, math.min(5, tonumber(tier) or 1))
 	self.tier = tier
 	local file = MEDIA .. "CrateRank" .. tier
 	self.frame:SetTexture(file)
@@ -195,12 +242,17 @@ function M:Set(x)
 	self.pic:Hide()
 	self.icon:Hide()
 	self.ring:Hide()
+	-- (1.15.0: its figure over its frost, M:SetFrost: the part of its picture its window shows, or the icon of its weapon)
+	self.figFile, self.figTC, self.figIcon = nil, nil, nil
 	local name
 	if secret then
 		name = L["Priceless card"]
 	elseif weapon then
 		name = CC and CC.WeaponName(weapon) or nil
-		self.icon:SetTexture((CC and CC.WeaponIcon(weapon)) or "Interface\\Icons\\INV_Misc_QuestionMark")
+		local icon = (CC and CC.WeaponIcon(weapon)) or "Interface\\Icons\\INV_Misc_QuestionMark"
+		self.icon:SetTexture(icon)
+		local wx = CC and CC.WeaponArt(weapon)
+		self.figIcon = (type(wx) == "table" and wx.fig) and icon or nil
 		self.icon:Show()
 		self.ring:SetVertexColor(1, 0.84, 0.4, 1)
 		self.ring:Show()
@@ -209,12 +261,24 @@ function M:Set(x)
 		name = CI and CI:Name(entry) or "?"
 		local portrait = entry.kind == "npc" and entry.display and SetPortraitTextureFromCreatureDisplayID
 			and pcall(SetPortraitTextureFromCreatureDisplayID, self.pic, entry.display)
+		-- (1.16.0: a weapon of the Weapon Case Classic, the middle of its picture, the weapon on its diagonal)
+		local art = (not portrait) and (entry.kind == "npc" or entry.kind == "item") and CI and CI:Pic(entry) or nil
 		if portrait then
 			-- (the window taller than wide: the middle of the portrait)
 			local ww, wh = WIN[3] - WIN[1], WIN[4] - WIN[2]
 			local kk = (1 - ww / wh) / 2
 			self.pic:SetTexCoord(kk, 1 - kk, 0, 1)
 			self.pic:Show()
+		elseif art then
+			-- (1.15.0, the Winter Veil Collection: a figure of another time of the game, no creature of its own: its picture,
+			-- the part of it the tiles of its case show, in the window)
+			self.pic:SetTexture(art)
+			self.pic:SetTexCoord(CI.TileCoords(entry.tile, WIN[3] - WIN[1], WIN[4] - WIN[2], false))
+			self.pic:Show()
+			if entry.fig then
+				self.figFile = MEDIA .. entry.fig
+				self.figTC = { CI.TileCoords(entry.tile, WIN[3] - WIN[1], WIN[4] - WIN[2], false) }
+			end
 		else
 			self.icon:SetTexture((CI and CI:Icon(entry)) or (entry.kind == "npc" and "Interface\\Icons\\Spell_Holy_HolyBolt") or "Interface\\Icons\\INV_Misc_QuestionMark")
 			self.icon:Show()
@@ -230,6 +294,11 @@ function M:Set(x)
 	local fin = FIN[x.finish or ""]
 	CuratorOctoFull.SetShown(self.gem, fin ~= nil)
 	CuratorOctoFull.SetShown(self.edge, fin ~= nil)
+	-- (1.15.0: frosted by Jaina: its frost over it, its flake in its corner, the gem of its forged finish under it)
+	local fz = tonumber(x.frost)
+	self:SetFrost(fz)
+	self.gem:ClearAllPoints()
+	self.gem:SetPoint("CENTER", self, "TOPLEFT", 64 * self.k, -(fz and 150 or 64) * self.k)
 	if fin then
 		self.gem:SetTexture(MEDIA .. fin.gem)
 		-- (1.14.0: titanforged, its edge in the colour of its pattern, Patterns.lua)
@@ -253,6 +322,49 @@ function M:Set(x)
 		self.count:SetText("x" .. ns.Num(x.count))
 	end
 	self:SetMissing(x.missing)
+end
+
+-- (1.15.0) Frosted by Jaina (p: its share, 1 to 100; nil: not): its frost as the cards of the cases have it
+-- (UI/CrateCard.lua: CC.FrostFiles), still, its sheen of ice over it, from the blue of ice on its left to white on its
+-- right (never the colours of a rainbow: his word of November 11, 20 h 55); its figure over it.
+local FROST_HOLO = { { 0.55, 0.8, 1 }, { 1, 1, 1 } }
+function M:SetFrost(p)
+	local CC = ns.CrateCard
+	p = (p and p >= 1 and CC and CC.FrostFiles) and math.min(100, math.floor(p)) or nil
+	CuratorOctoFull.SetShown(self.frostF, p ~= nil)
+	if not p then
+		return
+	end
+	local f1, f2, t = CC.FrostFiles(p)
+	for i, file in ipairs({ f1 or false, f2 or false }) do
+		local l = self.frostL[i]
+		local a = (i == 1) and 1 or t
+		for _, tex in ipairs({ l.body, l.holo }) do
+			if file then
+				tex:SetTexture(MEDIA .. file)
+				tex:SetTexCoord(0, 1, 0, 1)
+			end
+			CuratorOctoFull.SetShown(tex, file ~= false)
+		end
+		l.body:SetAlpha(a)
+		local c1, c2 = FROST_HOLO[1], FROST_HOLO[2]
+		if CreateColor and l.holo.SetGradient then
+			l.holo:SetGradient("HORIZONTAL", CreateColor(c1[1], c1[2], c1[3], 0.38 * a), CreateColor(c2[1], c2[2], c2[3], 0.38 * a))
+		else
+			l.holo:SetVertexColor(0.8, 0.92, 1, 0.38 * a)
+		end
+	end
+	self.frostPct:SetText(string.format(("%d %%"), p))
+	CuratorOctoFull.SetShown(self.frostFig, self.figFile ~= nil)
+	if self.figFile then
+		self.frostFig:SetTexture(self.figFile)
+		self.frostFig:SetTexCoord(unpack(self.figTC))
+	end
+	CuratorOctoFull.SetShown(self.frostIcon, self.figIcon ~= nil)
+	CuratorOctoFull.SetShown(self.frostRing, self.figIcon ~= nil)
+	if self.figIcon then
+		self.frostIcon:SetTexture(self.figIcon)
+	end
 end
 
 -- Its name on its plate, made smaller until it fits; still too long, on two lines. A small card says its rank by its
@@ -291,11 +403,11 @@ end
 function M:SetMissing(on)
 	on = on and true or false
 	self.missing = on
-	for _, t in ipairs({ self.ground, self.pic, self.icon, self.ring, self.frame, self.medal }) do
+	for _, t in ipairs({ self.ground, self.pic, self.icon, self.ring, self.frame, self.medal, self.frostFig, self.frostIcon, self.frostRing }) do
 		CuratorOctoFull.SetDesaturated(t, on)
 	end
 	local a = on and 0.42 or 1
-	for _, t in ipairs({ self.ground, self.pic, self.icon, self.frame, self.aura }) do
+	for _, t in ipairs({ self.ground, self.pic, self.icon, self.frame, self.aura, self.frostFig, self.frostIcon }) do
 		t:SetAlpha(a)
 	end
 	self.name:SetAlpha(on and 0.6 or 1)
@@ -309,7 +421,7 @@ function CM.Look(w, count)
 		return nil
 	end
 	local x = { tier = tonumber(w.r) or 1, wear = ns.Cases.WearOf(w), finish = w.f, grade = w.ap and tonumber(w.g) or nil, count = count,
-		pt = ns.Cases.Pattern(w) }
+		pt = ns.Cases.Pattern(w), frost = ns.Cases.Frost and ns.Cases.Frost(w) or nil }
 	if w.w then
 		x.tier = CR.TOP
 		x.weapon = { id = w.w, line = w.l, class = w.cl, faction = w.fa }
@@ -324,7 +436,8 @@ end
 function CM.Entry(case, key)
 	local CI = ns.CrateItems
 	local own = CI and CI:Case(case or (ns.Cases and ns.Cases.EDITION) or "paladin1")
-	for r = 1, 4 do
+	-- (1.16.0: the industrial rank, 0, of a case that has it)
+	for r = 0, 4 do
 		for _, e in ipairs((own and own[r]) or {}) do
 			if e.key == key then
 				return e, r

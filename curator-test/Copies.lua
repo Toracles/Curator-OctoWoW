@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 
 -------------------------------------------------------------------------------
@@ -478,7 +479,38 @@ function CP:Reconcile(key)
 	-- (his idea, 31 October: every copy its condition, Wear.lua)
 	if ns.Wear then
 		ns.Wear:Fill(key, list)
+		-- (1.15.1: a copy appraised before the three marks, its grade raised to them, never lowered: W.MarkFix)
+		if ns.Wear.MarkFix then
+			for _, r in ipairs(list) do
+				ns.Wear.MarkFix(r)
+			end
+		end
 	end
+end
+
+-- (1.15.1, his word of November 17: « On va mettre que trois notes ») Every copy appraised before, once a session: its
+-- grade raised to the mean of its three marks when that is higher, never lowered (Wear.lua, W.MarkFix), its save written
+-- so (the website reads them in it).
+function CP:MarkPass()
+	local all = self:Db()
+	local W = ns.Wear
+	if not (all and W and W.MarkFix) then
+		return 0
+	end
+	local n = 0
+	for _, list in pairs(all) do
+		if type(list) == "table" then
+			for _, r in ipairs(list) do
+				if W.MarkFix(r) then
+					n = n + 1
+				end
+			end
+		end
+	end
+	if n > 0 then
+		ns.Fire("COPIES_CHANGED")
+	end
+	return n
 end
 
 -- (1.14.0) Each titanforged copy has its pattern: one without (a titanforged copy of before, one of which nothing is
@@ -1155,6 +1187,8 @@ events:RegisterEvent("PLAYER_LOGIN")
 CuratorOctoFull.SetScript(events, "OnEvent", function()
 	if ns.db then
 		CP:Migrate()
+		-- (1.15.1: three marks, the copies appraised before)
+		CP:MarkPass()
 	end
 end)
 

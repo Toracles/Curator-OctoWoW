@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 local L = setmetatable({}, { __index = function(_, k) return ns.L[k] end })
 local MEDIA = ns.MEDIA
@@ -67,17 +68,45 @@ local function Short(name)
 end
 
 -- The windows beside the innkeeper's (or in the middle of the screen); (1.14.0) beside the counter, open with his window
--- (UI/Inns.lua).
+-- (UI/Inns.lua). (1.15.0, his word, the players with Dialogue UI: where the player moved them, else never over the
+-- window of another addon; UI/Gossip.lua.)
 local function Place(f)
 	f:ClearAllPoints()
+	local G = ns.Gossip
+	-- (the patch list, bug 9: out of the interface, seen with Dialogue UI; UI/Gossip.lua, G:Free)
+	if G and G.Free then
+		G:Free(f)
+	end
+	if G and G.Kept and G:Kept(f, "tavern") then
+		return
+	end
 	local counter = ns.InnsUI and ns.InnsUI.panel
 	local g = rawget(_G, "GossipFrame")
 	if counter and counter:IsShown() then
-		f:SetPoint("TOPLEFT", counter, "TOPRIGHT", 12, 0)
+		if G and G.Beside then
+			G:Beside(f, counter, 12)
+		else
+			f:SetPoint("TOPLEFT", counter, "TOPRIGHT", 12, 0)
+		end
 	elseif g and g.IsShown and g:IsShown() then
-		f:SetPoint("TOPLEFT", g, "TOPRIGHT", 14, 0)
+		if G and G.Beside then
+			G:Beside(f, g)
+		else
+			f:SetPoint("TOPLEFT", g, "TOPRIGHT", 14, 0)
+		end
 	else
 		f:SetPoint("CENTER", UIParent, "CENTER", 120, 40)
+	end
+	if G and G.Clear and G:Other() then
+		G:Clear(f)
+	end
+end
+UI.Place = Place
+
+-- (1.15.0) A window of the tavern the player moves (key: "tavern", the rumors; "bet", the table of the bet).
+local function Movable(f, key, handle, replace)
+	if ns.Gossip and ns.Gossip.Movable then
+		ns.Gossip:Movable(f, key, handle, replace)
 	end
 end
 
@@ -116,8 +145,12 @@ end
 
 function UI.RumorText(card)
 	local say = string.format(RumorLine(card.rarity), C:Name(card), C:SeriesName(card.series))
-	-- (1.14.0: a lead, for days)
+	-- (1.14.0: a lead, for days; 28 November: its bar, its card for sure once full, Tavern.lua: T:HuntNeed)
 	local days = T.LeadDays and T:LeadDays() or 1
+	local need = T.HuntNeed and T:HuntNeed(card)
+	if need then
+		return say .. "\n\n" .. string.format(L["(A lead for %d days: defeat it %d times and its card is yours. Until then, three times as easy to find.)"], days, need)
+	end
 	return say .. "\n\n" .. string.format(((card.rarity or 0) >= 6 and L["(A lead: its card twice as easy to find, for %d days.)"]
 		or L["(A lead: its card three times as easy to find, for %d days.)"]), days)
 end
@@ -136,6 +169,9 @@ function UI:Note()
 	CuratorOctoFull.SetClampedToScreen(f, true)
 	f:EnableMouse(true)
 	f:Hide()
+	Movable(f, "tavern", nil, function(w)
+		UI.Place(w)
+	end)
 	tinsert(UISpecialFrames, "CuratorRumor")
 	f.paper = f:CreateTexture(nil, "BACKGROUND")
 	f.paper:SetAllPoints()
@@ -318,6 +354,10 @@ function UI:Frame()
 	f:EnableMouse(true)
 	CuratorOctoFull.SetClampedToScreen(f, true)
 	f:Hide()
+	f.drag = S.DragBar(f, 24)
+	Movable(f, "bet", f.drag, function(w)
+		UI.PlaceBet(w)
+	end)
 	tinsert(UISpecialFrames, "CuratorTavernBet")
 	if f.SetPortraitToAsset then
 		f:SetPortraitToAsset(MEDIA .. "Icon")
@@ -563,6 +603,24 @@ function UI:Frame()
 	return f
 end
 
+-- (1.14.0) The table of the bet in the middle of the screen, his counter beside his window; (1.15.0) where the player
+-- moved it, else never over the window of dialogue of another addon (UI/Gossip.lua).
+function UI.PlaceBet(f)
+	f:ClearAllPoints()
+	local G = ns.Gossip
+	-- (the patch list, bug 9: Peach774#1396, the bet not seen with Dialogue UI; UI/Gossip.lua, G:Free)
+	if G and G.Free then
+		G:Free(f)
+	end
+	if G and G.Kept and G:Kept(f, "bet") then
+		return
+	end
+	f:SetPoint("CENTER", UIParent, "CENTER", 0, 20)
+	if G and G.Clear and G:Other() then
+		G:Clear(f)
+	end
+end
+
 -- The table of the bet, at this innkeeper: the choice of the duplicate, or the cards of a bet waiting. (1.14.0: in the
 -- middle of the screen, his counter beside his window.)
 function UI:IsBetOpen()
@@ -585,8 +643,7 @@ function UI:OpenBet(npc)
 	if self.picker then
 		self.picker:Hide()
 	end
-	f:ClearAllPoints()
-	f:SetPoint("CENTER", UIParent, "CENTER", 0, 20)
+	UI.PlaceBet(f)
 	self.npc = npc
 	S.Fit(f.name, I:Name(npc), 170, 16, 11)
 	self:Keeper(npc)
@@ -1158,9 +1215,19 @@ function UI:Result(res)
 	else
 		pk.status:SetText(string.format(L["%s is yours."], name))
 	end
+	-- (1.15.1, Martingale: the luck turned after the bets lost)
+	if res.turned then
+		pk.status:SetText(pk.status:GetText() .. "  " .. L["(Martingale: the luck turns!)"])
+	end
 	pk.sub:SetText(string.format(L["Your stake, %s, stays with the innkeeper."], StakeName(res.stake, res.m)))
 	pk.done:Show()
 	self:KeeperAnim(res.up and 68 or 66)
+	-- (1.15.1, the Croupier: a second bet offered today)
+	if res.extra then
+		pk.sub:SetText(L["Croupier: the innkeeper offers you a second bet today."])
+		self:KeeperSay(L["Another round? The house offers you a second bet today."], true)
+		return
+	end
 	self:KeeperSay(res.up and L["Well played! The house pays up."] or L["A bet is a bet! Come back tomorrow for another."], true)
 end
 
@@ -1204,6 +1271,9 @@ function UI:Picker()
 	CuratorOctoFull.SetClampedToScreen(f, true)
 	f:EnableMouse(true)
 	f:Hide()
+	Movable(f, "tavern", nil, function(w)
+		UI.Place(w)
+	end)
 	tinsert(UISpecialFrames, "CuratorRumorBuy")
 	f.paper = f:CreateTexture(nil, "BACKGROUND")
 	f.paper:SetAllPoints()
@@ -1308,8 +1378,8 @@ function UI:BuyRumor(npc)
 	if self.note then
 		self.note:Hide()
 	end
-	-- (1.14.0: a rumor bought is a lead too, for days)
-	f.sub:SetText(string.format(L["Choose a card missing from this album: a lead for %d days, three times as easy to find (twice for a mythic card)."], T.LeadDays and T:LeadDays() or 3))
+	-- (1.14.0: a rumor bought is a lead too, for days; 28 November: its bar, Tavern.lua: T:HuntNeed)
+	f.sub:SetText(string.format(L["Choose a card missing from this album: a lead for %d days. Defeat its creature enough times and its card is yours (a mythic card: only twice as easy to find)."], T.LeadDays and T:LeadDays() or 3))
 	self.pickNpc, self.pickCard, self.pickPage = npc, nil, 1
 	self.pickList = T:Wanted(npc)
 	Place(f)
@@ -1367,7 +1437,7 @@ function UI:PaintPicker()
 	local price = T:RumorPrice()
 	f.price:SetText(price > 0 and string.format(L["Price: %s"], RB.Text(price, 14)) or string.format(L["Price: %s"], L["Free"]))
 	local have = RB:Balance()
-	f.have:SetText(string.format(L["Your rubies: %s"], RB.Text(have, 12)))
+	f.have:SetText(string.format(L["Your rubies: %s"], RB.Purse(12)))
 	local ok = self.pickCard ~= nil and T:CanBuy(self.pickNpc, self.pickCard)
 	CuratorOctoFull.SetEnabled(f.buy, ok and true or false)
 	f.buy:SetPulse(ok and true or false)

@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 local L = setmetatable({}, { __index = function(_, k) return ns.L[k] end })
 local MEDIA = ns.MEDIA
@@ -18,7 +19,7 @@ local GOLD = { 1, 0.82, 0.36 }
 local GREEN = { 0.55, 1, 0.5 }
 local REST_ICON = "Interface\\Icons\\Spell_Nature_Sleep"
 local LEAD_ICON = "Interface\\Icons\\Ability_Tracking"
-local TRACK_W = 270
+local TRACK_W = 300 -- (28 November: 270 before, the bar of each lead beside it now)
 
 local function Now()
 	return (GetServerTime and CuratorOctoFull.ServerTime()) or time()
@@ -86,6 +87,7 @@ function UI:Build()
 		return b
 	end
 	local level = b.bar.over:GetFrameLevel() + 2
+	self.level = level
 	self.rest = Slot(b, level)
 	self.rest.icon:SetTexture(REST_ICON)
 	self.rest.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
@@ -168,10 +170,242 @@ function UI:Paint()
 			dish.text:SetTextColor(GREEN[1], GREEN[2], GREEN[3])
 		end
 		dish:Show()
+		x = x + 40
 	else
 		dish.key = nil
 		dish:Hide()
 	end
+	-- (1.15.0: the bonuses of the gift codes under way, after the dish; 1.15.1: the potion under way, after them)
+	x = self:PaintBoosts(b, x)
+	self:PaintPotion(b, x)
+end
+
+-------------------------------------------------------------------------------
+-- (1.15.0, his word: the bonuses a gift code gives for a time of play, Gifts.lua) After the dish of the day, one for each
+-- kind of bonus under way: its time of play left (the soonest over of that kind), grey and waiting on a reroll; over it,
+-- what it does and the time of each.
+-------------------------------------------------------------------------------
+UI.BOOST_ORDER = { "xp", "ruby", "pack", "case", "luck" }
+local BOOST_TEXT = {
+	xp = "The experience of the collector you earn: +%d%% (not that of a gift code).",
+	ruby = "The rubies you earn: +%d%% (not those of a gift code, nor of the reseller).",
+	pack = "In your boosters, the chances of the rare cards and better: +%d%%.",
+	case = "In your cases, the chances of the better ranks (all but the lowest): +%d%%.",
+	luck = "In your boosters, the chances of the rare cards and better, and in your cases those of the better ranks: +%d%%.",
+}
+
+-- The bonuses under way, by kind: { [kind] = { list, left (the soonest over), p (their percent together) } }.
+local function BoostsByKind()
+	local G = ns.Gifts
+	local by = {}
+	for _, bo in ipairs((G and G.Boosts) and G:Boosts() or {}) do
+		-- (1.15.1: a potion of experience, a slot of its own: UI:PaintPotion)
+		local t = (not bo.po) and by[bo.k] or nil
+		if not bo.po then
+			if not t then
+				t = { list = {}, left = CuratorOctoFull.Huge, p = 0 }
+				by[bo.k] = t
+			end
+			t.list[CuratorOctoFull.Length(t.list) + 1] = bo
+			t.left = math.min(t.left, tonumber(bo.left) or 0)
+			t.p = t.p + (tonumber(bo.p) or 0)
+		end
+	end
+	return by
+end
+
+-- (1.15.6) The buff of the Winter Veil or of a souvenir package under way (the first, as they came), those that wait their
+-- turn shown over it (UI:BoostTooltip); nil when none.
+local function HeadBuff()
+	local G = ns.Gifts
+	for _, bo in ipairs((G and G.Boosts) and G:Boosts() or {}) do
+		if bo.v and not bo.po then
+			return bo
+		end
+	end
+	return nil
+end
+
+function UI:PaintBoosts(b, x)
+	local G = ns.Gifts
+	self.boosts = self.boosts or {}
+	local by = BoostsByKind()
+	local waiting = G ~= nil and G.BoostWaiting ~= nil and G.BoostWaiting()
+	for _, k in ipairs(self.BOOST_ORDER) do
+		local _, k = _, k; local it, t = self.boosts[k], by[k]
+		if t then
+			if not it then
+				it = Slot(b, self.level or (b:GetFrameLevel() + 4))
+				it.kind = k
+				Hud.SetIcon(it.icon, { G.BOOST_ICON[k] })
+				CuratorOctoFull.SetScript(it, "OnEnter", function(slot)
+					UI:BoostTooltip(slot)
+				end)
+				CuratorOctoFull.SetScript(it, "OnClick", nil)
+				CuratorOctoFull.SetScript(it, "OnUpdate", function(slot, elapsed)
+					slot.tick = (slot.tick or 0) + elapsed
+					if slot.tick >= 10 then
+						slot.tick = 0
+						UI:Paint()
+					end
+				end)
+				self.boosts[k] = it
+			end
+			it:ClearAllPoints()
+			it:SetPoint("CENTER", b, "RIGHT", x, 1)
+			CuratorOctoFull.SetDesaturated(it.icon, waiting)
+			it.text:SetText(waiting and L["Waiting"] or Short(t.left))
+			if waiting then
+				it.text:SetTextColor(1, 0.82, 0.36)
+			else
+				it.text:SetTextColor(GREEN[1], GREEN[2], GREEN[3])
+			end
+			it:Show()
+			x = x + 40
+		elseif it then
+			it:Hide()
+		end
+	end
+	return x
+end
+
+-- (1.15.1, his words of November 20: the potions of experience of the masters of the alchemists, Gifts.lua: ns.Potions)
+-- After the bonuses of the codes, the potion under way: its icon, its time of play left (grey and waiting on a reroll);
+-- over it, what it does.
+function UI:PaintPotion(b, x)
+	local PO, G = ns.Potions, ns.Gifts
+	local bo, def
+	if PO then
+		bo, def = PO:Active()
+	end
+	local it = self.potion
+	if not def then
+		if it then
+			it:Hide()
+		end
+		return x
+	end
+	if not it then
+		it = Slot(b, self.level or (b:GetFrameLevel() + 4))
+		CuratorOctoFull.SetScript(it, "OnEnter", function(slot)
+			UI:PotionTooltip(slot)
+		end)
+		CuratorOctoFull.SetScript(it, "OnClick", nil)
+		-- (its ring in the colour of its quality: the gold of the ring made grey first)
+		if it.ring.SetDesaturated then
+			CuratorOctoFull.SetDesaturated(it.ring, true)
+		end
+		CuratorOctoFull.SetScript(it, "OnUpdate", function(slot, elapsed)
+			slot.tick = (slot.tick or 0) + elapsed
+			if slot.tick >= 10 then
+				slot.tick = 0
+				UI:Paint()
+			end
+		end)
+		self.potion = it
+	end
+	if it.key ~= def.key then
+		it.key = def.key
+		Hud.SetIcon(it.icon, { def.icon })
+	end
+	local c = PO:Color(def)
+	it.ring:SetVertexColor(c[1], c[2], c[3])
+	local waiting = G ~= nil and G.BoostWaiting ~= nil and G.BoostWaiting()
+	it:ClearAllPoints()
+	it:SetPoint("CENTER", b, "RIGHT", x, 1)
+	CuratorOctoFull.SetDesaturated(it.icon, waiting)
+	it.text:SetText(waiting and L["Waiting"] or Short(bo.left))
+	if waiting then
+		it.text:SetTextColor(1, 0.82, 0.36)
+	else
+		it.text:SetTextColor(GREEN[1], GREEN[2], GREEN[3])
+	end
+	it:Show()
+	return x + 40
+end
+
+function UI:PotionTooltip(it)
+	local PO, G, LG = ns.Potions, ns.Gifts, ns.Lodging
+	local bo, def
+	if PO then
+		bo, def = PO:Active()
+	end
+	if not (def and G) then
+		return
+	end
+	GameTooltip:SetOwner(it, "ANCHOR_TOP")
+	local c = PO:Color(def)
+	GameTooltip:AddLine(L[def.name], c[1], c[2], c[3])
+	GameTooltip:AddLine(string.format(L[BOOST_TEXT.xp], def.p), 1, 1, 1, true)
+	local left = LG and LG.Duration(bo.left) or ns.Duration(bo.left)
+	if G.BoostWaiting() then
+		GameTooltip:AddLine(string.format(L["It waits: you are playing a reroll (%s left)."], left), 1, 0.82, 0.36, true)
+	else
+		GameTooltip:AddLine(string.format(L["%s left, while you play."], left), GREEN[1], GREEN[2], GREEN[3], true)
+	end
+	GameTooltip:AddLine(L["A potion of a master of the alchemists."], 0.7, 0.7, 0.7, true)
+	GameTooltip:Show()
+end
+
+function UI:BoostTooltip(it)
+	local G, LG = ns.Gifts, ns.Lodging
+	local t = it and BoostsByKind()[it.kind]
+	if not (G and t) then
+		return
+	end
+	GameTooltip:SetOwner(it, "ANCHOR_TOP")
+	GameTooltip:AddLine(L[G.BOOST_NAME[it.kind]], 1, 0.86, 0.55)
+	GameTooltip:AddLine(string.format(L[BOOST_TEXT[it.kind]], math.min(t.p, G.BOOST_MAX)), 1, 1, 1, true)
+	local waiting = G.BoostWaiting()
+	local V = ns.Veil
+	local author = false
+	for _, bo in ipairs(t.list) do
+		local left = LG and LG.Duration(bo.left) or ns.Duration(bo.left)
+		if waiting then
+			GameTooltip:AddLine(string.format(L["+%d%%: %s"], bo.p, string.format(L["It waits: you are playing a reroll (%s left)."], left)), 1, 0.82, 0.36, true)
+		else
+			GameTooltip:AddLine(string.format(L["+%d%%: %s"], bo.p, string.format(L["%s left, while you play."], left)), GREEN[1], GREEN[2], GREEN[3], true)
+		end
+		-- (1.15.3: a buff of the Winter Veil, who gave it; one of rubies, how many it gave of those it gives)
+		if bo.v then
+			if bo.cap then
+				GameTooltip:AddLine(string.format(L["Up to %s more rubies (%s given so far)."], ns.Num(bo.cap), ns.Num(tonumber(bo.got) or 0)), 1, 0.6, 0.6, true)
+			end
+			-- (12 h 05: one of luck, how many boosters or cases opened with it of those it counts for)
+			if bo.n and G.OPENS_SO_FAR and G.OPENS_SO_FAR[bo.k] then
+				GameTooltip:AddLine(string.format(L[G.OPENS_SO_FAR[bo.k]], tonumber(bo.n) or 0, tonumber(bo.o) or 0), 0.6, 1, 0.68, true)
+			end
+			-- (13 h 09: never on the golden boosters)
+			if bo.k == "pack" or bo.k == "luck" then
+				GameTooltip:AddLine(L["Never on the golden boosters."], 0.85, 0.85, 0.88, true)
+			end
+			-- (1.15.4: the bonus of a souvenir package, Souvenirs.lua: SV:GiveBonus)
+			if bo.sv then
+				GameTooltip:AddLine(L["A bonus of a souvenir package."], 1, 0.84, 0.42, true)
+			else
+				GameTooltip:AddLine(string.format(L["A buff of the Winter Veil from %s."], (V and V.Show(bo.fr)) or bo.fr or "?"), 0.84, 0.95, 1, true)
+			end
+		else
+			author = true
+		end
+	end
+	-- (1.15.3: those of the Winter Veil that wait their turn behind it; 1.15.4: those of the souvenir packages too. 1.15.6,
+	-- his words of November 24, 22 h 07: « quand j'ai déjà un bonus il faut que le nouveau soit en file d'attente avant que
+	-- l'autre s'expire »: in one line whatever their kind, all of them over the buff under way, each with its kind, its
+	-- percent and its time, in the order they come)
+	local head = HeadBuff()
+	for _, bo in ipairs((head and head.k == it.kind and G.Queued) and G:Queued() or {}) do
+		local line = G:BoostLine(bo.k, bo.p, bo.left)
+		if bo.sv then
+			GameTooltip:AddLine(string.format(L["Waits its turn: %s, from a souvenir package."], line), 0.7, 0.74, 0.8, true)
+		else
+			GameTooltip:AddLine(string.format(L["Waits its turn: %s, from %s."], line, (V and V.Show(bo.fr)) or bo.fr or "?"), 0.7, 0.74, 0.8, true)
+		end
+	end
+	if author then
+		GameTooltip:AddLine(L["A gift of the author of Curator."], 0.7, 0.7, 0.7, true)
+	end
+	GameTooltip:Show()
 end
 
 function UI:RestTooltip(it)
@@ -272,11 +506,15 @@ function UI:Tracker()
 		row:SetPoint("TOPLEFT", 10, -26 - (i - 1) * 17)
 		row.name = S.Text(row, "GameFontHighlightSmall", "LEFT")
 		row.name:SetPoint("LEFT")
-		row.name:SetPoint("RIGHT", -60, 0)
+		row.name:SetPoint("RIGHT", -104, 0)
 		CuratorOctoFull.SetWordWrap(row.name, false)
 		row.left = S.Text(row, "GameFontHighlightSmall", "RIGHT")
 		row.left:SetPoint("RIGHT")
-		row.left:SetWidth(58)
+		row.left:SetWidth(50)
+		-- (28 November: its bar, its creatures defeated out of those its card needs, Tavern.lua: T:HuntOf)
+		row.prog = S.Text(row, "GameFontHighlightSmall", "RIGHT")
+		row.prog:SetPoint("RIGHT", row.left, "LEFT", -4, 0)
+		row.prog:SetWidth(46)
 		CuratorOctoFull.SetScript(row, "OnEnter", function(self)
 			UI:LeadTooltip(self)
 		end)
@@ -361,6 +599,9 @@ function UI:UpdateTracker()
 			local name = Colored(C:Name(l.card), l.card.rarity)
 			row.name:SetText(name .. "  |cff9a9a9a" .. C:SeriesName(l.card.series) .. "|r")
 			row.left:SetText(Short((tonumber(l.u) or 0) - now))
+			local k, need = ns.Tavern:HuntOf(l.card)
+			row.prog:SetText(need and string.format(("%d/%d"), k, need) or "")
+			row.prog:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
 			if l.here then
 				row.left:SetTextColor(GREEN[1], GREEN[2], GREEN[3])
 			else
@@ -386,6 +627,11 @@ function UI:LeadTooltip(row)
 	GameTooltip:AddLine(C:SeriesName(l.card.series), 1, 1, 1)
 	local k = (l.card.rarity or 0) >= 6 and T.RUMOR_FIND_MYTHIC or T:RumorFind()
 	GameTooltip:AddLine(string.format(L["A lead: its card %d times as easy to find on its creature."], k), GREEN[1], GREEN[2], GREEN[3], true)
+	-- (28 November: its bar, Tavern.lua: T:HuntOf)
+	local done, need = T:HuntOf(l.card)
+	if need then
+		GameTooltip:AddLine(string.format(L["Defeated: %d / %d. Full, its card is yours for sure."], done, need), GOLD[1], GOLD[2], GOLD[3], true)
+	end
 	GameTooltip:AddLine(string.format(L["%s left."], ns.Duration(math.max(0, (tonumber(l.u) or 0) - Now()))), 0.8, 0.8, 0.8)
 	if l.n and ns.Inns then
 		GameTooltip:AddLine(string.format((l.w == "bought" and L["Bought from %s."] or L["Told by %s."]), ns.Inns:Name(l.n)), 0.7, 0.7, 0.7, true)
@@ -500,7 +746,7 @@ ns.On("TAVERN_ROUND", function(res)
 	end
 end)
 
-for _, e in ipairs({ "TAVERN_LEAD", "TAVERN_RUMOR_BOUGHT", "CHANGED" }) do
+for _, e in ipairs({ "TAVERN_LEAD", "TAVERN_RUMOR_BOUGHT", "TAVERN_HUNT", "CHANGED" }) do
 	local _, e = _, e; ns.On(e, function()
 		if UI.updating then
 			return
@@ -513,11 +759,64 @@ for _, e in ipairs({ "TAVERN_LEAD", "TAVERN_RUMOR_BOUGHT", "CHANGED" }) do
 	end)
 end
 
-for _, e in ipairs({ "REST_CHANGED", "DISH_TAKEN", "XP_GAINED" }) do
+for _, e in ipairs({ "REST_CHANGED", "DISH_TAKEN", "XP_GAINED", "BOOSTS_CHANGED" }) do
 	local _, e = _, e; ns.On(e, function()
 		UI:Paint()
 	end)
 end
+
+-- (1.15.0: a bonus of a gift code over, its time of play gone by)
+ns.On("BOOST_ENDED", function(bo)
+	local G = ns.Gifts
+	if not (bo and G and ns.Toast) then
+		return
+	end
+	-- (1.15.1: a potion of experience over)
+	local PO = ns.Potions
+	local def = bo.po and PO and PO:Def(bo.po)
+	if def then
+		ns.Toast:Push({
+			title = L["The potion wears off"],
+			name = L[def.name],
+			color = PO:Color(def),
+			line = L["A potion of a master of the alchemists."],
+			tex = { def.icon },
+			sound = ns.SND.close,
+		})
+		return
+	end
+	-- (1.15.3: a buff of the Winter Veil over, its time gone by or all it gives given: the friend who gave it, not the author)
+	local V = ns.Veil
+	ns.Toast:Push({
+		title = L["Bonus of a gift over"],
+		name = L[G.BOOST_NAME[bo.k] or "Experience bonus"] .. " " .. string.format(L["+%d%%"], tonumber(bo.p) or 0),
+		color = { 1, 0.86, 0.55 },
+		line = (bo.sv and L["A bonus of a souvenir package."])
+			or (bo.v and string.format(L["A buff of the Winter Veil from %s."], (V and V.Show(bo.fr)) or bo.fr or "?"))
+			or L["A gift of the author of Curator."],
+		tex = { G.BOOST_ICON[bo.k] },
+		sound = ns.SND.close,
+	})
+end)
+
+-- (1.15.6, his words of November 24, 22 h 07: the buffs in one line) A buff that waited its turn, under way now that the one
+-- before is over (Gifts.lua: NextVeil, after its toast): who gave it, or its souvenir package.
+ns.On("BOOST_STARTED", function(bo, waited)
+	local G = ns.Gifts
+	if not (waited and bo and G and ns.Toast) then
+		return
+	end
+	local V = ns.Veil
+	ns.Toast:Push({
+		title = L["Next bonus under way"],
+		name = L[G.BOOST_NAME[bo.k] or "Experience bonus"] .. " " .. string.format(L["+%d%%"], tonumber(bo.p) or 0),
+		color = { 1, 0.86, 0.55 },
+		line = (bo.sv and L["A bonus of a souvenir package."])
+			or string.format(L["A buff of the Winter Veil from %s."], (V and V.Show(bo.fr)) or bo.fr or "?"),
+		tex = { G.BOOST_ICON[bo.k] },
+		sound = ns.SND.potionChime,
+	})
+end)
 
 ns.On("LOGIN", function()
 	ns.Delay(1, function()

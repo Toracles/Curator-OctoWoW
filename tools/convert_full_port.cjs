@@ -2,7 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const parser = require("../.port-runtime/package");
 
-const staging = path.resolve(__dirname, "../full-port-work/Curator");
+const staging = process.argv[2] ? path.resolve(process.argv[2]) : path.resolve(__dirname, "../full-port-work/Curator");
 const tocFile = path.join(staging, "Curator.toc");
 const toc = fs.readFileSync(tocFile, "utf8");
 const files = toc.split(/\r?\n/).filter(line => line.endsWith(".lua") && line !== "OctoCompat.lua");

@@ -1,12 +1,18 @@
 # Curator OctoWoW
 
-**Préversion v0.5.1-alpha.3** — [ZIP complet](https://github.com/Toracles/Curator-OctoWoW/releases/download/v0.5.1-alpha.3/Curator-OctoWoW-v0.5.1-alpha.3.zip). Navigation d’inventaire optimisée, préparation progressive de l’interface et correctifs des menus Vanilla. Mesures simulées ; validation en jeu restante.
+**Préversion v0.6.0-alpha.6** — [ZIP complet installable](https://github.com/Toracles/Curator-OctoWoW/releases/download/v0.6.0-alpha.6/Curator-OctoWoW-v0.6.0-alpha.6.zip). Base officielle Curator 1.15.7, avec les 9 686 médias, les nouvelles collections de caisses et les correctifs d’interface Vanilla.
+
+Caisses Paladin, Armes et Voile d’hiver, palettes de 16 caisses, souvenirs et trois arbres de talents inclus. Entrées légendaires/mythiques, corruption, Sanssaint et voix SoftSpoken facultatives conservées. Les ouvertures parallèles (jusqu’à cinq) et les lots accélérés 5/10/20 disposent de commandes séparées. Libellés contenus dans les boutons et fonds natifs des panneaux hiver. Le correctif du collecteur minimap DragonflightUI-Reforged et l’affichage corrigé ont été confirmés en jeu par l’utilisateur.
+
+Disponibilités annuelles, heure de Paris : display Sanssaint du 16 octobre à 0 h au 29 octobre à 5 h ; obtention des caisses Voile d’hiver 1 du 1er décembre à 5 h au 2 janvier à 5 h. Début inclus, fin exclue. Les stocks possédés conservent leurs règles d’ouverture. Les autres calendriers événementiels et éditions des cartes ne changent pas.
+
+Sauvegardes locales, reçus de récompenses, albums OctoWoW et optimisations conservés. Les services officiels app/site/Exchange et Battle.net nécessitent leur infrastructure ; catalogues exclusifs à d’autres serveurs et fonctions désactivées par la source restent désactivés. Tests natifs Lua 5.0 et régressions simulées réussis ; tous les effets et échanges réels à deux clients ne sont pas attestés en jeu. Admin créateur privé exclu du dépôt et de la release.
 
 [English](README.md) · **Français**
 
-Portage de Curator 1.14.3 adapté par CloudNine_Ex à **OctoWoW 1.18.1 sur le client WoW 1.12.1**. Collectionne les cartes de créatures, complète les albums, ouvre des boosters et des caisses, et échange avec d’autres joueurs. La collection est sauvegardée localement. [Périmètre de la licence](LICENSE-SCOPE.md#français)
+Portage de Curator 1.15.7 adapté par CloudNine_Ex à **OctoWoW 1.18.1 sur le client WoW 1.12.1**. Collectionne les cartes de créatures, complète les albums, ouvre des boosters et des caisses, et échange avec d’autres joueurs. La collection est sauvegardée localement. [Périmètre de la licence](LICENSE-SCOPE.md#français)
 
-[Télécharger Curator OctoWoW v0.5.0](https://github.com/Toracles/Curator-OctoWoW/releases/download/v0.5.0/Curator-OctoWoW-v0.5.0.zip)
+[Télécharger Curator OctoWoW v0.6.0-alpha.6](https://github.com/Toracles/Curator-OctoWoW/releases/download/v0.6.0-alpha.6/Curator-OctoWoW-v0.6.0-alpha.6.zip)
 
 ![Aperçu d’un booster de la forêt d’Elwynn dans OctoWoW avec huit cartes révélées et leurs modèles 3D](docs/curator-octowow-booster-detail.webp)
 
@@ -27,24 +33,24 @@ Hoard est facultatif et sert à importer une ancienne sauvegarde. DXVK, les pack
 
 ## Installer ou mettre à jour
 
-1. Quitte OctoWoW et extrais le [ZIP complet v0.5.0](https://github.com/Toracles/Curator-OctoWoW/releases/download/v0.5.0/Curator-OctoWoW-v0.5.0.zip) dans `Interface/AddOns`. Il contient l’addon, les illustrations, les sons et tous les correctifs.
+1. Quitte OctoWoW et extrais le [ZIP complet v0.6.0-alpha.6](https://github.com/Toracles/Curator-OctoWoW/releases/download/v0.6.0-alpha.6/Curator-OctoWoW-v0.6.0-alpha.6.zip) dans `Interface/AddOns`. Il contient l’addon, les illustrations, les sons et tous les correctifs.
 2. Pour une mise à jour, remplace le dossier `Interface/AddOns/Curator` existant par celui du ZIP. Garde tes sauvegardes de compte et de personnage dans `WTF`.
 3. Vérifie que le fichier `Interface/AddOns/Curator/Curator.toc` est présent, puis lance OctoWoW. Active **Curator** à la sélection des personnages et tape `/curator`. Choisis le français ou l’anglais dans `/curator options`.
 
-Pour installer la galerie bilingue facultative, extrais le [ZIP de la galerie](https://github.com/Toracles/Curator-OctoWoW/releases/download/v0.5.0/Curator-OctoWoW-Galerie-FR-EN.zip) dans `Interface/AddOns` et relance le jeu. Ouvre-la avec `/curatorgalerie` ou `/curatorgallery`, puis utilise **English / Français**. La galerie contient 259 cartes illustrées dans chaque langue.
+Pour installer la galerie bilingue facultative, extrais le [ZIP de la galerie](https://github.com/Toracles/Curator-OctoWoW/releases/download/v0.6.0-alpha.6/Curator-OctoWoW-Galerie-FR-EN.zip) dans `Interface/AddOns` et relance le jeu. Ouvre-la avec `/curatorgalerie` ou `/curatorgallery`, puis utilise **English / Français**. La galerie contient 259 cartes illustrées dans chaque langue.
 
 ## Ce que contient le portage
 
 - **Catalogue et collection.** Les albums Vanilla et 20 albums OctoWoW regroupant 1 269 cartes de zones, donjons et raids. Le portage remplace l’ancien catalogue propre au serveur d’origine et retire les interfaces et hauts faits de bêta. Les modèles de créatures ont été associés aux identifiants disponibles dans le client OctoWoW.
 - **Boosters et caisses.** Des ouvertures animées, une barre ajustable et un bouton **Tester** gratuit qui retourne automatiquement les cartes. Les modèles 3D disponibles suivent les cartes pendant leurs déplacements et retournements. Les aperçus de caisses affichent les modèles de PNJ disponibles sans survol. La collection comprend aussi les finitions, l’expertise, les boîtiers de protection et la restauration.
 - **Inspection et entrées Mythic.** Inspecte une carte révélée pour la faire pivoter, la retourner ou zoomer. Quand les cinématiques sont activées, les entrées Mythic se jouent à la révélation, avec un bandeau adapté au client 1.12.1. Les cartes éligibles peuvent rejouer leur entrée depuis l’inspection.
-- **Progression et économie.** Niveaux de collectionneur, quêtes, hauts faits, talents, contrats de doublons, fidélité à l’auberge, visas et paris. Les prix locaux en rubis sont divisés par deux et le prix de base d’une clé de caisse est de 250 rubis.
+- **Progression et économie.** Niveaux de collectionneur, quêtes, hauts faits, talents, contrats de doublons, fidélité à l’auberge, visas et paris. Les prix locaux en rubis sont divisés par deux ; les clés utilisent un quart du tarif officiel de leur édition.
 - **Échanges entre joueurs.** Le bouton bleu **Échange (Curator)** du menu de portrait envoie une invitation. Une fois celle-ci acceptée, chacun voit les cartes et les boosters proposés par l’autre. La personne qui invite envoie l’offre finale, puis le destinataire en vérifie le contenu avant de l’accepter. L’aperçu en direct demande alpha.23 ou une version ultérieure des deux côtés. Les offres classiques restent accessibles avec `/curator trade`.
 - **Correctifs d’interface Vanilla.** Compatibilité au démarrage et pour les modèles, en-tête des albums réorganisé avec bouton Guide et ordre d’affichage des illustrations de caisse corrigé. Les notifications, les panneaux de banque et le registre des rubis ont un fond opaque. Les actions Curator sont intégrées au dialogue natif de l’aubergiste, avec des correctifs pour l’animation des tampons, les dates et le chevauchement du panneau de pari. Les infobulles de joueurs reprennent le format du jeu.
 
 ## Voix Mythic optionnelles
 
-Avec le jeu fermé, extrais le [ZIP des voix bilingues](https://github.com/Toracles/Curator-OctoWoW/releases/download/v0.5.0/Curator-SoftSpoken-Mythic-Voices-EN-FR.zip) dans `Interface/AddOns`. Relance le jeu avec SoftSpoken activé, puis coche **Voix Mythic via SoftSpoken** dans les options de Curator.
+Avec le jeu fermé, extrais le [ZIP des voix bilingues](https://github.com/Toracles/Curator-OctoWoW/releases/download/v0.6.0-alpha.6/Curator-SoftSpoken-Mythic-Voices-EN-FR.zip) dans `Interface/AddOns`. Relance le jeu avec SoftSpoken activé, puis coche **Voix Mythic via SoftSpoken** dans les options de Curator.
 
 Le pack couvre 75 cartes Mythic avec 74 répliques distinctes doublées en français et en anglais. La langue de Curator sélectionne la piste et les sous-titres. Curator utilise son audio d’origine si SoftSpoken ne peut pas démarrer la réplique immédiatement. Sur le client 1.12.1, passer une réplique jouée par SoftSpoken peut couper brièvement d’autres effets sonores. Les crédits des modèles vocaux Piper sont inclus dans le pack.
 

@@ -1,3 +1,4 @@
+-- Curator (c) 2026 Clément Hudson. Tous droits réservés, all rights reserved (LICENSE.txt) : modification interdite, modification forbidden. Un bug ? Bug? https://www.curator-wow.com/account/support
 local _, ns = "Curator", CuratorOctoFull
 local L = setmetatable({}, { __index = function(_, k) return ns.L[k] end })
 local MEDIA = ns.MEDIA
@@ -75,6 +76,19 @@ local NOTES_FOREVER = {
 	pvp = "Your main character counts, and your other characters from level %d. An enemy counts for his class, his race or his level once the game has shown him to you: your target, your mouse, his nameplate.",
 }
 Q.NOTES_FOREVER = NOTES_FOREVER
+-- (1.15.0, his word of November 12 at 17 h 34) The kinds of quest the player can leave out (Quests.lua: Q.BANNABLE), as
+-- the list names them; a quest alone changed for another: a first click arms its die, a second one within SWAP_ARM seconds
+-- changes it.
+local BAN_LABEL = {
+	quest = "Quests turned in", objective = "Quest objectives", kill = "Creatures defeated", gather = "Gathering",
+	open = "Boosters opened", earn = "Boosters earned", find = "Cards found on creatures", ctype = "Creatures of a type",
+	elite = "Rare creatures of the world", newcard = "New cards in the albums", rare = "Rare cards", epic = "Epic cards",
+	forged = "Forged cards", contract = "Exchange contracts", contractEpic = "Epic exchange contracts", stamp = "Loyalty stamps",
+	visa = "New inns", bet = "The innkeeper's bet", xp = "Collector experience", explore = "Exploration",
+	lairOpen = "Boosters of dungeons and raids",
+}
+Q.BAN_LABEL = BAN_LABEL
+local SWAP_ARM = 3
 
 -- (1.14.0, after its test, his word) This character a reroll: it does no quest, claims none (Reroll.lua: RR:Blocks).
 local function Locked()
@@ -186,6 +200,61 @@ local function NewNav(page, sec, i)
 	return b
 end
 
+-- (1.15.0, his word: a quest alone changed for another, Quests.lua: Q:RerollOne) The pill of a quest not done, where its
+-- button to claim will be: a die and its price (free: the change of the day); a first click arms it, a second one changes
+-- the quest, its card turning over to the new one.
+local function NewSwap(r, compact)
+	local b = CreateFrame("Button", nil, r)
+	CuratorOctoFull.SetSize(b, compact and 72 or 92, compact and 20 or 24)
+	b:SetFrameLevel(r:GetFrameLevel() + 4)
+	b.edge = b:CreateTexture(nil, "BACKGROUND", nil, -1)
+	b.edge:SetPoint("TOPLEFT", -1, 1)
+	b.edge:SetPoint("BOTTOMRIGHT", 1, -1)
+	CuratorOctoFull.ColorTexture(b.edge, 0.85, 0.28, 0.34, 0.6)
+	b.bg = b:CreateTexture(nil, "BACKGROUND")
+	b.bg:SetAllPoints()
+	CuratorOctoFull.ColorTexture(b.bg, 0.13, 0.03, 0.05, 0.92)
+	b.hl = b:CreateTexture(nil, "HIGHLIGHT")
+	b.hl:SetAllPoints()
+	CuratorOctoFull.ColorTexture(b.hl, 1, 0.45, 0.5, 0.16)
+	b.dice = b:CreateTexture(nil, "ARTWORK")
+	b.dice:SetTexture("Interface\\Icons\\INV_Misc_Dice_01")
+	b.dice:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+	CuratorOctoFull.SetSize(b.dice, compact and 14 or 17, compact and 14 or 17)
+	b.dice:SetPoint("LEFT", 4, 0)
+	b.price = ns.RubiesUI.Tag(b, compact and 12 or 14, compact and 10 or 11)
+	b.price:SetPoint("LEFT", b.dice, "RIGHT", 4, 0)
+	b.word = Hud.Text(b, compact and 10 or 11, "OUTLINE")
+	b.word:SetPoint("LEFT", b.dice, "RIGHT", 4, 0)
+	b.compact = compact
+	CuratorOctoFull.SetScript(b, "OnClick", function(self)
+		A:SwapClick(r, self)
+	end)
+	CuratorOctoFull.SetScript(b, "OnEnter", function(self)
+		A:SwapTooltip(r, self)
+	end)
+	CuratorOctoFull.SetScript(b, "OnLeave", function()
+		GameTooltip:Hide()
+		A:SwapRest(r)
+	end)
+	b.t = 0
+	CuratorOctoFull.SetScript(b, "OnUpdate", function(self, elapsed)
+		if self.armed then
+			self.t = self.t + elapsed
+			CuratorOctoFull.ColorTexture(self.bg, 0.42 + 0.16 * math.sin(self.t * 8), 0.05, 0.09, 0.96)
+			if GetTime() - self.armed >= SWAP_ARM then
+				self.armed = nil
+				A:PaintSwap(r)
+				if self:IsMouseOver() then
+					A:SwapTooltip(r, self)
+				end
+			end
+		end
+	end)
+	b:Hide()
+	return b
+end
+
 -- A card of a quest: its icon in a ring of gold, what to do, how far in a bar of gold, its period,
 -- its rewards (the orb of the experience, the boosters to choose), the button to claim them.
 local function NewCard(parent, w)
@@ -265,6 +334,9 @@ local function NewCard(parent, w)
 	r.claimed = Hud.Text(r, 13, "OUTLINE")
 	r.claimed:SetPoint("RIGHT", r, "BOTTOMRIGHT", -20, 22)
 	r.claimed:SetTextColor(0.55, 0.95, 0.45)
+	-- (1.15.0) this quest alone changed for another, in the place of the button to claim
+	r.swap = NewSwap(r, false)
+	r.swap:SetPoint("RIGHT", r, "BOTTOMRIGHT", -14, 22)
 	CuratorOctoFull.SetScript(r, "OnClick", function(self)
 		if self.waiting then
 			A:ClaimCards({ self })
@@ -272,9 +344,11 @@ local function NewCard(parent, w)
 	end)
 	CuratorOctoFull.SetScript(r, "OnEnter", function(self)
 		A:QuestTooltip(self)
+		self.swap:SetAlpha(1)
 	end)
-	CuratorOctoFull.SetScript(r, "OnLeave", function()
+	CuratorOctoFull.SetScript(r, "OnLeave", function(self)
 		GameTooltip:Hide()
+		A:SwapRest(self)
 	end)
 	-- its glow breathes while its rewards wait (1.14.0: not on a reroll, which cannot claim them)
 	r.t = 0
@@ -365,6 +439,9 @@ local function NewRow(parent, w)
 	r.claimed = Hud.Text(r, 12, "OUTLINE")
 	r.claimed:SetPoint("RIGHT", -18, 0)
 	r.claimed:SetTextColor(0.55, 0.95, 0.45)
+	-- (1.15.0) this quest alone changed for another: under its period
+	r.swap = NewSwap(r, true)
+	r.swap:SetPoint("BOTTOMRIGHT", -12, 5)
 	CuratorOctoFull.SetScript(r, "OnClick", function(self)
 		if self.waiting then
 			A:ClaimCards({ self })
@@ -372,9 +449,11 @@ local function NewRow(parent, w)
 	end)
 	CuratorOctoFull.SetScript(r, "OnEnter", function(self)
 		A:QuestTooltip(self)
+		self.swap:SetAlpha(1)
 	end)
-	CuratorOctoFull.SetScript(r, "OnLeave", function()
+	CuratorOctoFull.SetScript(r, "OnLeave", function(self)
 		GameTooltip:Hide()
+		A:SwapRest(self)
 	end)
 	r.t = 0
 	CuratorOctoFull.SetScript(r, "OnUpdate", function(self, elapsed)
@@ -496,6 +575,37 @@ function A:BuildQuests()
 	CuratorOctoFull.SetWordWrap(page.stockNote, true)
 	page.stockNote:SetTextColor(DIM[1], DIM[2], DIM[3])
 	st.note = page.stockNote
+	-- (1.15.0, his word: a kind of quest left out, one at most, Quests.lua: Q:Ban) under the rewards to choose, in the place
+	-- of their note (it is in the tooltip of their slot; the golden quest under it, UI/Golden.lua): its title, its list, the
+	-- button that confirms a kind chosen beside it. Not on a reroll (its note in its place again).
+	local ban = CreateFrame("Frame", nil, page)
+	CuratorOctoFull.SetSize(ban, NAV_W, 44)
+	ban:SetPoint("TOPLEFT", st, "BOTTOMLEFT", 0, -8)
+	ban.title = S.Text(ban, "GameFontNormalSmall", "LEFT")
+	ban.title:SetPoint("TOPLEFT", 2, 0)
+	ban.title:SetWidth(NAV_W - 4)
+	CuratorOctoFull.SetWordWrap(ban.title, false)
+	ban.title:SetText(L["Leave out a kind of quest:"])
+	ban.dd = S.Dropdown(ban, NAV_W)
+	ban.dd:SetPoint("TOPLEFT", 0, -15)
+	ban.dd:SetupMenu(function(_, root)
+		A:BanMenu(root)
+	end)
+	ban.dd:SetTooltip(function(tooltip)
+		A:BanTooltip(tooltip)
+	end)
+	ban.ok = Hud.ClaimButton(ban, 84, 24, L["Confirm"])
+	ban.ok:SetPoint("LEFT", ban.dd, "RIGHT", 4, 0)
+	CuratorOctoFull.SetScript(ban.ok, "OnClick", function()
+		A:BanConfirm()
+	end)
+	ban.ok.tip = function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		A:BanTooltip(GameTooltip)
+		GameTooltip:Show()
+	end
+	ban.ok:Hide()
+	page.ban = ban
 
 	-- the quests of the section, on their cards
 	local bd = CreateFrame("Frame", nil, page)
@@ -651,6 +761,7 @@ function A:RefreshQuests()
 	self:PaintStock(self.shownStock)
 	page.board:Show()
 	self:PaintBoard()
+	self:PaintBan()
 	self:PaintBadges()
 end
 
@@ -954,6 +1065,8 @@ function A:PaintCard(r)
 		Each(r.glow, "SetAlpha", 0)
 	end
 	r:SetAlpha(claimed and 0.78 or 1)
+	-- (1.15.0) a quest not done: changed for another
+	self:PaintSwap(r)
 end
 
 -------------------------------------------------------------------------------
@@ -1121,12 +1234,21 @@ function A:ClaimCards(cards)
 	ns.Play(ns.SND.claim)
 	for i, r in ipairs(todo) do
 		local i, r = i, r; local q, board = Shown(r)
-		local xp, p, kind, _, rubies = Q:Claim(board, q)
+		local xp, p, kind, _, rubies, diamonds = Q:Claim(board, q)
 		local d = (i - 1) * 0.2
 		-- (1.11.0) its rubies fly to the purse of the album
 		if (rubies or 0) > 0 and f.wallet and f.wallet:IsVisible() then
 			ns.Delay(d + 0.1, function()
-				Hud.Fly(ns.Rubies.ICON, r.ruby, f.wallet.gem, 24, 0.55, nil, ns.RubiesUI.GLOW)
+				-- (1.15.1: to the ruby of their highest part, as the purse shows it)
+				local icon, to, glow = ns.RubiesUI.FlyTo(f, rubies)
+				Hud.Fly(icon, r.ruby, to, 24, 0.55, nil, glow)
+			end, ANIM)
+		end
+		-- (1.15.1) its diamonds to theirs
+		local dw = f.diamonds
+		if (diamonds or 0) > 0 and dw and dw:IsVisible() and ns.Diamonds then
+			ns.Delay(d + 0.15, function()
+				Hud.Fly(ns.Diamonds.ICON, r.ruby, dw.gem, 22, 0.55, nil, ns.Diamonds.COLOR)
 			end, ANIM)
 		end
 		-- (claimed now; its button goes when its turn comes)
@@ -1399,7 +1521,7 @@ function A:RerollTooltip(b)
 	else
 		GameTooltip:AddLine(L["Click, then click again to confirm."], 0.3, 1, 0.3)
 	end
-	GameTooltip:AddLine(string.format(L["Your rubies: %s"], RB.Text(RB:Balance(), 13)), 1, 0.64, 0.68)
+	GameTooltip:AddLine(string.format(L["Your rubies: %s"], RB.Purse(13)), 1, 0.64, 0.68)
 	GameTooltip:Show()
 end
 
@@ -1501,6 +1623,323 @@ function A:RerollFlip(r, delay)
 end
 
 -------------------------------------------------------------------------------
+-- (1.15.0, his word of November 12 at 17 h 34: « relancer une autre quete à partir de celle qu'on veut pas ») A quest
+-- alone changed for another (Quests.lua: Q:RerollOne): the pill of a quest not done, its die and its price, or free (the
+-- change of the day); a first click arms it, a second one within three seconds changes it, its card turning over.
+-------------------------------------------------------------------------------
+local SWAP_WHY = {
+	rubies = "Not enough rubies.",
+	none = "No other kind of quest can come on this board now.",
+	closed = "Curator is closed: nothing can be bought.",
+}
+
+function A:SwapArmed(b)
+	return b.armed ~= nil and GetTime() - b.armed < SWAP_ARM
+end
+
+-- The pill of a card: shown on a quest not done (not on a reroll, nor when no other kind can come), its price or free, its
+-- width; dim until the mouse is over its card.
+function A:PaintSwap(r)
+	local b = r.swap
+	if not b then
+		return
+	end
+	local q, board = Shown(r)
+	local show = false
+	local ok, why
+	if q and board and not q.done and not q.claimed and ns.Rubies and not Locked() then
+		ok, why = Q:CanRerollOne(board, q)
+		show = ok or why == "rubies"
+	end
+	CuratorOctoFull.SetShown(b, show)
+	if not show then
+		b.armed = nil
+		return
+	end
+	local price, base = Q:RerollOnePrice(board, q)
+	b.ok, b.why, b.cost, b.base = ok, why, price, base
+	if not self:SwapArmed(b) then
+		b.armed = nil
+		CuratorOctoFull.ColorTexture(b.bg, 0.13, 0.03, 0.05, 0.92)
+	end
+	local inner
+	if b.armed then
+		b.price:Hide()
+		b.word:Show()
+		b.word:SetText(L["Confirm"])
+		b.word:SetTextColor(1, 1, 1)
+		inner = ns.TextWidth(b.word)
+	elseif price == 0 then
+		b.price:Hide()
+		b.word:Show()
+		b.word:SetText(L["Free"])
+		b.word:SetTextColor(0.45, 1, 0.45)
+		inner = ns.TextWidth(b.word)
+	else
+		b.word:Hide()
+		b.price:Show()
+		b.price:SetAmount(price)
+		inner = b.price:GetWidth()
+	end
+	local d = b.compact and 14 or 17
+	b:SetWidth(4 + d + 4 + inner + 7)
+	CuratorOctoFull.SetDesaturated(b.dice, not ok)
+	if not r:IsMouseOver() and not b.armed then
+		self:SwapRest(r)
+	else
+		b:SetAlpha(ok and 1 or 0.6)
+	end
+end
+
+-- The mouse gone from its card: dim again (armed, or the mouse still over it or its card: lit).
+function A:SwapRest(r)
+	local b = r.swap
+	if not b or b.armed then
+		return
+	end
+	if r:IsMouseOver() or b:IsMouseOver() then
+		b:SetAlpha(b.ok and 1 or 0.6)
+	else
+		b:SetAlpha(b.ok and 0.62 or 0.4)
+	end
+end
+
+function A:SwapTooltip(r, b)
+	local RB = ns.Rubies
+	GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
+	GameTooltip:AddLine(L["Change this quest"], 1, 1, 1)
+	GameTooltip:AddLine(L["Another quest of this board takes its place, drawn among the other kinds. What you did for this one is lost."], 0.85, 0.85, 0.85, true)
+	if b.cost == 0 then
+		GameTooltip:AddLine(L["Free: your change of the day."], 0.45, 1, 0.45, true)
+	else
+		GameTooltip:AddLine(string.format(L["Price: %s"], RB.Text(b.cost or 0, 13)), 1, 0.82, 0.25)
+		if b.base and b.cost and b.base > b.cost then
+			GameTooltip:AddLine(string.format(L["(%s without your talents)"], RB.Text(b.base, 12)), 0.6, 0.6, 0.62)
+		end
+		GameTooltip:AddLine(string.format(L["Your free change of the day is used: again in %s."], ns.Duration(Q:ResetLeft("day"))), 0.7, 0.7, 0.72, true)
+	end
+	if not b.ok then
+		GameTooltip:AddLine(L[SWAP_WHY[b.why or ""] or "Curator is closed: nothing can be bought."], 1, 0.45, 0.4, true)
+	elseif self:SwapArmed(b) then
+		GameTooltip:AddLine(L["Click again to confirm."], 0.3, 1, 0.3)
+	else
+		GameTooltip:AddLine(L["Click, then click again to confirm."], 0.3, 1, 0.3)
+	end
+	GameTooltip:AddLine(string.format(L["Your rubies: %s"], RB.Purse(13)), 1, 0.64, 0.68)
+	GameTooltip:Show()
+end
+
+function A:SwapClick(r, b)
+	if ns.Beta and ns.Beta:Blocked() then
+		return
+	end
+	if self.questBusy then
+		return
+	end
+	self:PaintSwap(r)
+	local q, board = Shown(r)
+	if not (q and board) then
+		return
+	end
+	if not b.ok then
+		ns.Play(ns.SND.close)
+		self:SwapTooltip(r, b)
+		return
+	end
+	if not self:SwapArmed(b) then
+		b.armed = GetTime()
+		b.t = 0
+		ns.Play(ns.SND.click)
+		self:PaintSwap(r)
+		self:SwapTooltip(r, b)
+		return
+	end
+	b.armed = nil
+	local new, why = Q:RerollOne(board, q)
+	if not new then
+		ns.Play(ns.SND.close)
+		if why == "reroll" and ns.Reroll then
+			ns.Reroll:SayNot("quests")
+		elseif why and SWAP_WHY[why] then
+			ns.Print(L[SWAP_WHY[why]])
+		end
+		self:PaintSwap(r)
+		return
+	end
+	GameTooltip:Hide()
+	ns.Play(ns.SND.cardFlip)
+	if (why or 0) > 0 then
+		ns.Play(ns.SND.coins)
+	end
+	-- (the page at once with its new quest: its card turns over)
+	self:Refresh()
+	Hud.Burst(b.dice, ns.RubiesUI.GLOW, 10, 80, 12)
+	for _, x in ipairs(self.frame.quests.board.shown or {}) do
+		if x:IsShown() and Shown(x) == new then
+			self:RerollFlip(x, 0)
+		end
+	end
+end
+
+-------------------------------------------------------------------------------
+-- (1.15.0, his word: « une option qui permet de retirer un type de quete (ou il faut cocher un au max genre "pas de quêtes
+-- de récolte") ») A kind of quest left out (Quests.lua: Q:Ban): at the foot of the column, its list (none, or one kind);
+-- a kind chosen is confirmed with a click, its quests not done turning over to others; none again, at once.
+-------------------------------------------------------------------------------
+-- What the list shows chosen: the kind chosen and not confirmed yet, else the kind left out (false: none).
+local function BanShown()
+	if A.banPending ~= nil then
+		return A.banPending
+	end
+	return Q:Banned() or false
+end
+
+function A:BanMenu(root)
+	root:CreateTitle(L["No quests of:"])
+	local function Add(text, kind)
+		root:CreateRadio(text, function(data)
+			return BanShown() == data
+		end, function(data)
+			A:BanPick(data)
+		end, kind)
+	end
+	Add(L["None"], false)
+	if root.CreateDivider then
+		root:CreateDivider()
+	end
+	for _, kind in ipairs(Q.BANNABLE) do
+		Add(L[BAN_LABEL[kind] or kind], kind)
+	end
+	if root.SetScrollMode then
+		root:SetScrollMode(420)
+	end
+end
+
+function A:BanTooltip(tooltip)
+	tooltip:AddLine(L["Leave out a kind of quest"], 1, 1, 1)
+	tooltip:AddLine(L["The kind chosen no longer comes on your quest boards. Its quests not done yet make way for others at once; what you did for them is lost."], 0.85, 0.85, 0.85, true)
+	tooltip:AddLine(L["One kind at most. Another kind can be chosen once a week; none again, at any time."], 0.85, 0.85, 0.85, true)
+	local ban = Q:Banned()
+	if ban then
+		tooltip:AddLine(string.format(L["Left out now: %s"], L[BAN_LABEL[ban] or ban]), 1, 0.82, 0.25, true)
+	end
+	local left = Q:BanLeft()
+	if left > 0 then
+		tooltip:AddLine(string.format(L["Another kind in %s."], ns.Duration(left)), 1, 0.45, 0.4, true)
+	end
+	if self.banPending then
+		tooltip:AddLine(string.format(L["Click « %s » to leave out: %s."], L["Confirm"], L[BAN_LABEL[self.banPending] or self.banPending]), 0.3, 1, 0.3, true)
+	end
+end
+
+-- Why a kind cannot be chosen now, in the chat.
+function A:BanSay(why)
+	if why == "wait" then
+		ns.Print(L["Another kind in %s."], ns.Duration(Q:BanLeft()))
+	elseif why == "reroll" and ns.Reroll then
+		ns.Reroll:SayNot("quests")
+	end
+end
+
+-- A line of the list chosen: none (at once), the kind left out already, or another kind (to confirm).
+function A:BanPick(kind)
+	local cur = Q:Banned() or false
+	if kind == false or kind == nil then
+		self.banPending = nil
+		if cur then
+			Q:Ban(nil)
+			ns.Play(ns.SND.click)
+		end
+	elseif kind == cur then
+		self.banPending = nil
+	else
+		local ok, why = Q:CanBan(kind)
+		if ok then
+			self.banPending = kind
+			ns.Play(ns.SND.click)
+		else
+			self.banPending = nil
+			ns.Play(ns.SND.close)
+			self:BanSay(why)
+		end
+	end
+	-- (on the next frame: the menu of the game still closes)
+	ns.Delay(0, function()
+		A:PaintBan()
+	end)
+end
+
+-- The kind chosen confirmed: left out, its quests not done turning over to others.
+function A:BanConfirm()
+	local kind = self.banPending
+	if not kind or self.questBusy then
+		return
+	end
+	self.banPending = nil
+	local changed, why = Q:Ban(kind)
+	if not changed then
+		ns.Play(ns.SND.close)
+		self:BanSay(why)
+		self:PaintBan()
+		return
+	end
+	GameTooltip:Hide()
+	ns.Play(ns.SND.page)
+	self:Refresh()
+	local new = {}
+	for _, c in ipairs(changed) do
+		new[c.new] = true
+	end
+	local k = 0
+	for _, r in ipairs(self.frame.quests.board.shown or {}) do
+		local q = Shown(r)
+		if r:IsShown() and q and new[q] then
+			k = k + 1
+			self:RerollFlip(r, (k - 1) * 0.05)
+		end
+	end
+	if CuratorOctoFull.Length(changed) > 0 then
+		ns.Print(L["%s left out. Quests replaced: %d."], L[BAN_LABEL[kind] or kind], CuratorOctoFull.Length(changed))
+	end
+end
+
+-- Under the rewards to choose: the list (the kind shown), and beside it the button that confirms a kind chosen (the list
+-- narrower meanwhile); the golden quest under them. Not on a reroll: the note of the rewards to choose in its place.
+function A:PaintBan()
+	local page = self.frame and self.frame.quests
+	local ban = page and page.ban
+	if not ban then
+		return
+	end
+	local rr = Locked()
+	CuratorOctoFull.SetShown(ban, not rr)
+	CuratorOctoFull.SetShown(page.stockNote, rr)
+	local golden = page.golden
+	if golden then
+		golden:ClearAllPoints()
+		if rr then
+			golden:SetPoint("TOPLEFT", page.stockNote, "BOTTOMLEFT", -4, -10)
+		else
+			golden:SetPoint("TOPLEFT", ban, "BOTTOMLEFT", 0, -10)
+		end
+	end
+	if rr then
+		self.banPending = nil
+		return
+	end
+	local pend = self.banPending
+	ban.dd:SetWidth(pend and (NAV_W - 88) or NAV_W)
+	if ban.dd.GenerateMenu then
+		ban.dd:GenerateMenu()
+	end
+	CuratorOctoFull.SetShown(ban.ok, pend ~= nil)
+	if pend then
+		CuratorOctoFull.SetEnabled(ban.ok, true)
+		ban.ok:SetPulse(true)
+	end
+end
+
+-------------------------------------------------------------------------------
 -- Tooltips
 -------------------------------------------------------------------------------
 -- The rewards of a quest, in words: "+200 XP", "1 booster of a zone to choose", "+25 points on the
@@ -1513,14 +1952,26 @@ function A:RewardLine(board, q)
 	if (tonumber(q.pts) or 0) > 0 then
 		parts[CuratorOctoFull.Length(parts) + 1] = string.format(L["+%s points on the booster bar"], ns.Num(q.pts))
 	end
-	-- (1.14.0: the case of the discovery of the Paladin Collection Case No. 1)
-	if (tonumber(q.c) or 0) > 0 then
-		parts[CuratorOctoFull.Length(parts) + 1] = string.format(L["+%d case of the Paladin Collection"], q.c)
+	-- (1.14.0: the case of the discovery of the Paladin Collection Case No. 1; 1.15.1: the case of its board, the Winter Veil,
+	-- the Weapon Case Classic, by its name; as many as it gives now, Quests.lua: Q:Cases)
+	local cases = Q.Cases and Q:Cases(board, q) or (tonumber(q.c) or 0)
+	if cases > 0 then
+		local def = ns.Crates and board and board.case and ns.Crates[board.case]
+		if def and board.case ~= "paladin1" then
+			parts[CuratorOctoFull.Length(parts) + 1] = cases == 1 and string.format(L["+1 case: %s"], L[def.title]) or string.format(L["+%d cases: %s"], cases, L[def.title])
+		else
+			parts[CuratorOctoFull.Length(parts) + 1] = string.format(L["+%d case of the Paladin Collection"], cases)
+		end
 	end
 	-- (1.11.0) its rubies
 	local rubies = Q:Rubies(board, q)
 	if rubies > 0 then
-		parts[CuratorOctoFull.Length(parts) + 1] = ns.Rubies.Gem(13) .. " " .. string.format(L["+%s rubies"], ns.Num(rubies))
+		parts[CuratorOctoFull.Length(parts) + 1] = ns.Rubies.Plus(rubies, 13, true)
+	end
+	-- (1.15.1) its diamonds
+	local dm = Q.Diamonds and Q:Diamonds(board) or 0
+	if dm > 0 and ns.Diamonds then
+		parts[CuratorOctoFull.Length(parts) + 1] = ns.Diamonds.Plus(dm, 13, true)
 	end
 	return table.concat(parts, "  ·  ")
 end
@@ -1546,7 +1997,12 @@ function Q:RewardShort(board, q)
 	-- (1.11.0) its rubies
 	local rubies = Q:Rubies(board, q)
 	if rubies > 0 then
-		text = text .. "  ·  " .. ns.Rubies.Gem(12) .. " " .. string.format(L["+%s rubies"], ns.Num(rubies))
+		text = text .. "  ·  " .. ns.Rubies.Plus(rubies, 12, true)
+	end
+	-- (1.15.1) its diamonds
+	local dm = Q.Diamonds and Q:Diamonds(board) or 0
+	if dm > 0 and ns.Diamonds then
+		text = text .. "  ·  " .. ns.Diamonds.Plus(dm, 12, true)
 	end
 	return text
 end
