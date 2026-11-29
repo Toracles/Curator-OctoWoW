@@ -19,6 +19,15 @@ Validation: all 239 files compile in Lua 5.0; native mocked startup/UI/reward/sa
 
 Scope: verified 1.15.7 source, not the advertised 1.15.8 archive. Official app/site/Exchange and Battle.net infrastructure is not reproduced. Other servers’ exclusive catalogues and upstream-disabled features, including diamonds, stay disabled; OctoWoW albums remain.
 
+### Screenshots
+
+<p align="center">
+<a href="https://raw.githubusercontent.com/Toracles/Curator-OctoWoW/63312b43b30a7e17b1067e3d24eb391ab06c7014/docs/release-0.6.0-alpha.6/weapon-case-classic.png"><img src="https://raw.githubusercontent.com/Toracles/Curator-OctoWoW/63312b43b30a7e17b1067e3d24eb391ab06c7014/docs/release-0.6.0-alpha.6/weapon-case-classic.png" width="49%" alt="Weapon Case Classic"></a>
+<a href="https://raw.githubusercontent.com/Toracles/Curator-OctoWoW/63312b43b30a7e17b1067e3d24eb391ab06c7014/docs/release-0.6.0-alpha.6/winter-veil.png"><img src="https://raw.githubusercontent.com/Toracles/Curator-OctoWoW/63312b43b30a7e17b1067e3d24eb391ab06c7014/docs/release-0.6.0-alpha.6/winter-veil.png" width="49%" alt="Winter Veil"></a>
+</p>
+
+*Weapon Case Classic (left) · Winter Veil (right).*
+
 ### 0.6.0-alpha.5 — local
 
 Fixes the minimap button losing its anchor inside DragonflightUI-Reforged’s collector. The collector reparents the button and locks SetPoint; Curator’s delayed placement cleared its anchors without being able to restore them. Collected buttons now remain under their manager’s positioning, including MBB, with normal rim placement restored when released. Failure reproduced before the fix; native Lua 5.0 tests cover reparenting, locked SetPoint, 2/8-second timers, MBB and standalone restoration. Alpha.4 click-routing compatibility retained. Complete ZIP; saves and private admin preserved. User confirmed the click works after /reload and a ten-second wait.
@@ -83,6 +92,8 @@ Installation : quitter le jeu, extraire le dossier Curator du ZIP complet dans I
 Vérifications : 239/239 compilations Lua 5.0 ; scénarios natifs simulés de démarrage, interfaces, récompenses, migration synthétique, caisses/palettes/souvenirs et lots ; 34/34 blocs de régression adaptés ; tests ciblés des saisons, du collecteur, des libellés et du cache. ZIP : TOC, sources, notices, médias, CRC et intégrité contrôlés. Les tests simulés ne mesurent pas les FPS du client. Tous les effets et les échanges réels à deux clients restent à vérifier.
 
 Périmètre : base 1.15.7 vérifiée, pas l’archive 1.15.8 annoncée sur le site. Services officiels app/site/Exchange et Battle.net non reproduits ; catalogues exclusifs d’autres serveurs et fonctions désactivées par la source, notamment les diamants, restent désactivés. Albums OctoWoW conservés.
+
+Captures ci-dessus : caisse d’armes classique à gauche, Voile d’hiver à droite.
 
 ### 0.6.0-alpha.5 — locale
 
