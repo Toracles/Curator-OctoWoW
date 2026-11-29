@@ -21,10 +21,12 @@ Scope: verified 1.15.7 source, not the advertised 1.15.8 archive. Official app/s
 
 ### Screenshots
 
-<p align="center">
-<a href="https://raw.githubusercontent.com/Toracles/Curator-OctoWoW/63312b43b30a7e17b1067e3d24eb391ab06c7014/docs/release-0.6.0-alpha.6/weapon-case-classic.png"><img src="https://raw.githubusercontent.com/Toracles/Curator-OctoWoW/63312b43b30a7e17b1067e3d24eb391ab06c7014/docs/release-0.6.0-alpha.6/weapon-case-classic.png" width="49%" alt="Weapon Case Classic"></a>
-<a href="https://raw.githubusercontent.com/Toracles/Curator-OctoWoW/3a3bc6f0b0cb5d37785cdc43f3bbed4089c4f557/docs/release-0.6.0-alpha.6/winter-veil.png"><img src="https://raw.githubusercontent.com/Toracles/Curator-OctoWoW/3a3bc6f0b0cb5d37785cdc43f3bbed4089c4f557/docs/release-0.6.0-alpha.6/winter-veil.png" width="49%" alt="Winter Veil"></a>
-</p>
+<table>
+<tr>
+<td width="50%" valign="top"><a href="https://raw.githubusercontent.com/Toracles/Curator-OctoWoW/63312b43b30a7e17b1067e3d24eb391ab06c7014/docs/release-0.6.0-alpha.6/weapon-case-classic.png"><img src="https://raw.githubusercontent.com/Toracles/Curator-OctoWoW/63312b43b30a7e17b1067e3d24eb391ab06c7014/docs/release-0.6.0-alpha.6/weapon-case-classic.png" width="960" alt="Weapon Case Classic"></a></td>
+<td width="50%" valign="top"><a href="https://raw.githubusercontent.com/Toracles/Curator-OctoWoW/3a3bc6f0b0cb5d37785cdc43f3bbed4089c4f557/docs/release-0.6.0-alpha.6/winter-veil.png"><img src="https://raw.githubusercontent.com/Toracles/Curator-OctoWoW/3a3bc6f0b0cb5d37785cdc43f3bbed4089c4f557/docs/release-0.6.0-alpha.6/winter-veil.png" width="960" alt="Winter Veil"></a></td>
+</tr>
+</table>
 
 *Weapon Case Classic (left) · Winter Veil (right).*
 
